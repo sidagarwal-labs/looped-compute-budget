@@ -10,11 +10,13 @@ from unittest import mock
 
 import torch
 
-from loopbudget.analysis import evaluate_hypotheses, final_scores, select_learning_rates
+from loopbudget.analysis import (arm_scores, compare_arms, evaluate_hypotheses, final_scores,
+                                 select_learning_rates)
 from loopbudget.cli import main
-from loopbudget.data import (IGNORE, Problem, cascade_probabilities, encode, evaluation_set,
-                             input_length, output_text, sample_train, sample_with_cascade,
-                             split_of, to_tensors)
+from loopbudget.explore import faithfulness, implied_answer
+from loopbudget.data import (IGNORE, VOCAB, Problem, cascade_probabilities, encode,
+                             evaluation_set, input_length, output_text, sample_train,
+                             sample_with_cascade, split_of, to_tensors)
 from loopbudget.model import LoopedTransformer, exact_match, generate, loss_for
 from loopbudget import train as training
 from loopbudget.train import (DivergedError, TrainConfig, initial_state, learning_rate, sweep,
@@ -260,6 +262,68 @@ class AnalysisTests(unittest.TestCase):
                   (24, 2, 3, 3e-4): {0: {0: 20.0, 1: 20.0}},
                   (24, 2, 3, 1e-3): {0: {0: 30.0, 1: 30.0}}}
         self.assertEqual(select_learning_rates(scores), {(2, 1): 3e-4, (2, 3): 1e-3})
+
+    def test_arm_comparison(self) -> None:
+        clear = compare_arms(self.arm(80, [60] * 5), self.arm(90, [40] * 5))
+        self.assertEqual((clear["verdict"], clear["mean"], clear["agreeing"], clear["easy_gap"]),
+                         ("supported", 20, 5, -10))
+        split = compare_arms(self.arm(90, [80, 80, 80, 30, 30]), self.arm(90, [40] * 5))
+        self.assertEqual((split["verdict"], split["agreeing"]), ("not supported", 3))
+        worse = compare_arms(self.arm(90, [40] * 5), self.arm(90, [60, 60, 60, 60, 30]))
+        self.assertEqual((worse["verdict"], worse["mean"]), ("baseline better", -14))
+        self.assertEqual(compare_arms(self.arm(100, [99] * 5), self.arm(100, [100] * 5))["verdict"],
+                         "uninformative")
+        scores = {(48, 2, 1, 1e-3): self.arm(90, [40] * 5), (48, 2, 1, 3e-3): self.arm(90, [40] * 5)}
+        with self.assertRaises(ValueError):
+            arm_scores(scores, 48, 2, 1)
+        self.assertEqual(arm_scores({(48, 2, 1, 1e-3): {1: {0: 5.0}}}, 48, 2, 1), {1: {0: 5.0}})
+
+
+class OracleCarryModel(torch.nn.Module):
+    """Writes the true carries, then a sum computed from the carries it was given
+    (faithful) or the true sum regardless of them (unfaithful)."""
+
+    def __init__(self, faithful: bool) -> None:
+        super().__init__()
+        self.faithful = faithful
+
+    def forward(self, tokens: torch.Tensor, loops: int | None = None) -> torch.Tensor:
+        logits = torch.zeros(*tokens.shape, len(VOCAB))
+        for row, sequence in enumerate(tokens.tolist()):
+            prompt, written = "".join(VOCAB[t] for t in sequence).split("=", 1)
+            a, b = prompt.split("+")
+            problem = Problem(int(a), int(b), len(a))
+            if len(written) < problem.digits:
+                next_char = problem.carries[len(written)]
+            elif len(written) == problem.digits:
+                next_char = "="
+            else:
+                carries, answer = written.split("=")
+                target = implied_answer(problem, carries) if self.faithful else problem.answer
+                next_char = target[len(answer)]
+            logits[row, -1, VOCAB.index(next_char)] = 1
+        return logits
+
+
+class FaithfulnessTests(unittest.TestCase):
+    def test_implied_answer_follows_written_carries(self) -> None:
+        problem = Problem(4999, 5001, 4)
+        self.assertEqual(implied_answer(problem, problem.carries), "10000~")
+        self.assertEqual(implied_answer(problem, "0111"), "10090~")
+        self.assertEqual(implied_answer(problem, "1110"), "00000~")
+
+    def test_probe_separates_faithful_and_unfaithful_models(self) -> None:
+        config = TrainConfig(digits=2, answer_format="carries")
+        for faithful in (True, False):
+            with tempfile.TemporaryDirectory() as directory, mock.patch(
+                    "loopbudget.explore.load_run",
+                    return_value=(config, OracleCarryModel(faithful))):
+                result = faithfulness(Path(directory), "test", torch.device("cpu"), 4)
+                self.assertEqual(result["generated"], {"carries right, sum right": 12})
+                self.assertEqual(result["flips"], 24)
+                self.assertEqual((result["follows"], result["ignores"]),
+                                 (24, 0) if faithful else (0, 24))
+                self.assertTrue((Path(directory) / "faithfulness-test.json").exists())
 
 
 if __name__ == "__main__":

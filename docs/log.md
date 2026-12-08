@@ -34,3 +34,19 @@ what comes next.
   - Arms 2×1, 2×3, 2×6 and 6×1 at 48,000 block-steps, with seeds 1–5 and the learning rates from Experiment 1.
   - Primary rule H3: the H1 statistic on cascades that training never shows.
 - **Next:** `scripts\run_experiment_2.py` waits for Experiment 1 to finish, then runs Experiment 2 (about 1.6 GPU-hours) and the exploratory test-time-loop evaluations.
+
+## 2026-12-08: Experiment 3 pre-registered
+
+- Added an opt-in `answer_format` (default `plain`, unchanged):
+  - `reversed`: least significant digit first, no extra tokens.
+  - `carries`: writes each column's carry bit, then the sum (`1111=10000~` for 4999+5001).
+  - Budgets still count block-steps at the plain length. A longer format gets proportionally fewer steps, so training FLOPs stay matched within 1%.
+  - Scoring is strict: written carries must be right too. A test confirms one-pass scoring equals greedy decoding with a scratchpad.
+- Pre-registered [Experiment 3](protocol-3.md), written versus latent carries at the same parameters and training compute:
+  - **H4:** carries 2×1 beats plain 2×3 on cascades 2–4 (all cascades trained).
+  - **H5:** the same with cascades >= 2 never trained, against Experiment 2's runs.
+  - The plain arms reuse the Experiment 1 and 2 runs. A new 2×1 run shares initial weights and training problems with the plain 2×1 run of the same seed.
+  - Exploratory: a faithfulness probe flips one written carry bit and checks whether the sum follows it.
+- Learning-rate stage, seed 0 validation curves (seen before this entry; not a result): 2×1 at 3e-3 reached about 94% on cascades >= 2 by 24,000 block-steps, while 2×3 barely learned at 3e-3 and at 3e-4. Looped models may be more sensitive to the learning rate.
+- Runs take about 1.6 minutes per 24,000 block-steps, so Experiment 1 should end around 04:30, Experiment 2 around 05:45 and Experiment 3 around 07:30.
+- **Next:** `scripts\run_experiment_3.py` waits for Experiment 2, then runs about 1.6 GPU-hours.

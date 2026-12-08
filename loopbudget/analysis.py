@@ -116,6 +116,42 @@ def evaluate_hypotheses(scores: Scores) -> dict[int, dict]:
     return results
 
 
+def arm_scores(scores: Scores, budget: int, blocks: int, loops: int) -> dict[int, dict[int, float]]:
+    """One arm's per-seed accuracy at one budget; it must have exactly one learning rate."""
+    matches = [by_seed for (b, bl, lo, _), by_seed in scores.items()
+               if (b, bl, lo) == (budget, blocks, loops)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one learning rate for {blocks}x{loops} at budget {budget}, "
+                         f"found {len(matches)}")
+    return matches[0]
+
+
+def compare_arms(candidate: dict[int, dict[int, float]],
+                 baseline: dict[int, dict[int, float]]) -> dict:
+    """Candidate minus baseline on hard cascades, paired by seed (docs/protocol-3.md).
+
+    Supported if the mean gap is >= THRESHOLD points and positive in >= AGREEING_SEEDS
+    seeds; 'baseline better' under the mirrored rule; uninformative if both arms'
+    seed-mean accuracy is >= 98% or <= 2% everywhere."""
+    seeds = sorted(set(candidate) & set(baseline))
+    if not seeds:
+        raise ValueError("The two arms share no seeds")
+    hard = lambda acc: statistics.mean(acc[k] for k in HARD)
+    gaps = [hard(candidate[s]) - hard(baseline[s]) for s in seeds]
+    mean, agreeing, supported = _rule(gaps)
+    opposite = _rule([-gap for gap in gaps])[2]
+    cascades = sorted(baseline[seeds[0]])
+    means = {name: {k: statistics.mean(arm[s][k] for s in seeds) for k in cascades}
+             for name, arm in (("candidate", candidate), ("baseline", baseline))}
+    saturated = all(v >= 98 or v <= 2 for by_cascade in means.values()
+                    for v in by_cascade.values())
+    return {"seeds": seeds, "gaps": gaps, "mean": mean, "agreeing": agreeing,
+            "easy_gap": statistics.mean(candidate[s][0] - baseline[s][0] for s in seeds),
+            "mean_accuracy": means,
+            "verdict": "uninformative" if saturated else "supported" if supported
+            else "baseline better" if opposite else "not supported"}
+
+
 def report(results: dict[int, dict], failed: list[str]) -> str:
     """Markdown summary of the decision rules."""
     lines = ["| Budget | H1: mean D | Seeds with D > 0 | H1 | Best loops by cascade | H2 | H0 |",

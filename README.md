@@ -27,7 +27,12 @@ Experiment 2:
 
 - **H3:** with cascades 2–4 removed from training, the H1 gap appears on those unseen cascades.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md) and [Experiment 2](docs/protocol-2.md).
+Experiment 3 (explicit versus latent, same parameters and training compute):
+
+- **H4:** writing the carries before the sum (2 blocks × 1 loop) beats looping (2 blocks × 3 loops) on cascades 2–4.
+- **H5:** the same holds when cascades 2–4 never appear in training.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md) and [Experiment 3](docs/protocol-3.md).
 
 ## Status
 
@@ -36,6 +41,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [0. Pilot](docs/experiment-0.md) | 2-digit addition, equal steps: does looping 2 blocks 3 times beat 1 pass? | Done |
 | [1. Matched compute](docs/protocol.md) | Loops versus steps, by cascade length | Running |
 | [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Queued after Experiment 1 |
+| [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
 
 Progress is recorded in the [research log](docs/log.md).
 
@@ -65,8 +71,8 @@ py -3.11 -m venv .venv
 ```
 
 `python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`,
-`analyze` and `explore` commands. `scripts\run_experiment_1.py` and
-`scripts\run_experiment_2.py` run each experiment end to end.
+`analyze` and `explore` commands. `scripts\run_experiment_1.py`, `scripts\run_experiment_2.py`
+and `scripts\run_experiment_3.py` run each experiment end to end.
 
 ## Layout
 
@@ -79,9 +85,8 @@ py -3.11 -m venv .venv
 | [results/](results/) | Committed result tables |
 | [tests/](tests/) | Unit tests |
 
-## Next, after Experiment 1
+## Next
 
-- Compare explicit reasoning (reversed digits, scratchpad) with latent reasoning (loops) at matched compute.
 - Try input injection and adaptive halting.
 
 ## License

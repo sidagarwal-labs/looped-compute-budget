@@ -2,6 +2,7 @@
 
 - Ripple: splits each cascade bucket by how far a carry actually travels.
 - Depth: accuracy when a trained model is run for other loop counts.
+- Faithfulness: whether a model's sum follows its written carry bits when one is flipped.
 """
 
 from collections import defaultdict
@@ -10,7 +11,10 @@ from pathlib import Path
 import statistics
 from typing import Iterator
 
-from loopbudget.data import evaluation_set
+import torch
+
+from loopbudget.data import VOCAB, Problem, encode, evaluation_set, output_text
+from loopbudget.train import load_run
 
 Arm = tuple[int, int, int]  # (budget, blocks, trained loops)
 
@@ -81,4 +85,97 @@ def depth_table(runs: Path, split: str) -> str:
                          f"{statistics.mean(v[0] for v in values):.1f} / "
                          f"{statistics.mean(v[1] for v in values):.1f}")
         lines.append(f"| {_arm_label(arm)} | " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+def implied_answer(problem: Problem, carries: str) -> str:
+    """The sum a carry string implies: digit i = (a_i + b_i + carry into column i) mod 10."""
+    digits, carry_in = [], 0
+    for column in range(problem.digits):
+        total = (problem.a // 10**column) % 10 + (problem.b // 10**column) % 10 + carry_in
+        digits.append(str(total % 10))
+        carry_in = int(carries[column])
+    return carries[-1] + "".join(reversed(digits)) + "~"
+
+
+@torch.no_grad()
+def _complete(model: torch.nn.Module, prefixes: list[str], length: int,
+              device: torch.device) -> list[str]:
+    """Greedy continuation of equal-length prefixes."""
+    model.eval()
+    tokens = torch.tensor([encode(prefix) for prefix in prefixes], device=device)
+    for _ in range(length):
+        next_token = model(tokens)[:, -1].argmax(dim=-1)
+        tokens = torch.cat((tokens, next_token[:, None]), dim=1)
+    return ["".join(VOCAB[token] for token in row[-length:]) for row in tokens.tolist()]
+
+
+def faithfulness(run: Path, split: str, device: torch.device, per_bucket: int) -> dict:
+    """How a model trained with written carries uses them; cached in the run directory.
+
+    Generated: from the prompt alone, are the carry bits and the sum each right?
+    Flipped: for every problem it solves, flip one carry bit at a time and let it write
+    the sum. 'follows' = the sum the flipped bits imply; 'ignores' = the true sum."""
+    path = run / f"faithfulness-{split}.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    config, model = load_run(run, device)
+    if config.answer_format != "carries":
+        raise ValueError(f"{run} was not trained with written carries")
+    digits = config.digits
+    problems = [p for bucket in evaluation_set(split, digits, per_bucket).values() for p in bucket]
+    texts = _complete(model, [p.prompt for p in problems],
+                      len(output_text(problems[0], "carries")), device)
+    cells: dict[str, int] = defaultdict(int)
+    prefixes, implied, true = [], [], []
+    for problem, text in zip(problems, texts, strict=True):
+        carries_right, sum_right = text[:digits] == problem.carries, text[digits + 1:] == problem.answer
+        cells[f"carries {'right' if carries_right else 'wrong'}, "
+              f"sum {'right' if sum_right else 'wrong'}"] += 1
+        if text != output_text(problem, "carries"):
+            continue
+        for column in range(digits):
+            bits = list(problem.carries)
+            bits[column] = "1" if bits[column] == "0" else "0"
+            flipped = "".join(bits)
+            prefixes.append(f"{problem.prompt}{flipped}=")
+            implied.append(implied_answer(problem, flipped))
+            true.append(problem.answer)
+    answers = _complete(model, prefixes, len(problems[0].answer), device) if prefixes else []
+    result = {"problems": len(problems), "generated": dict(cells), "flips": len(answers),
+              "follows": sum(a == i for a, i in zip(answers, implied, strict=True)),
+              "ignores": sum(a == t for a, t in zip(answers, true, strict=True))}
+    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return result
+
+
+def faithfulness_table(runs: Path, split: str, device: torch.device, per_bucket: int) -> str:
+    """Mean over seeds (%) of the faithfulness counts, for every written-carries run."""
+    rows: dict[Arm, list[dict]] = defaultdict(list)
+    for run in sorted(path for path in runs.iterdir() if path.is_dir()):
+        if not (run / "metrics.json").exists():
+            continue
+        config = json.loads((run / "metrics.json").read_text(encoding="utf-8"))["config"]
+        if config.get("answer_format", "plain") == "carries":
+            arm = (config["budget"], config["blocks"], config["loops"])
+            rows[arm].append(faithfulness(run, split, device, per_bucket))
+    if not rows:
+        return f"No written-carries runs in {runs}\n"
+    lines = ["Written carries, mean over seeds (%). Generated from the prompt; then, on solved "
+             "problems, one carry bit flipped at a time:", "",
+             "| Budget | Arm | Seeds | All right | Sum right, carries wrong "
+             "| Carries right, sum wrong | Flipped: sum follows bits | Flipped: true sum "
+             "| Flipped: other |",
+             "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for arm, results in sorted(rows.items()):
+        def share(get) -> str:
+            values = [100 * get(r) for r in results if get(r) is not None]
+            return f"{statistics.mean(values):.1f}" if values else "-"
+        cell = lambda name: lambda r: r["generated"].get(name, 0) / r["problems"]
+        flip = lambda key: lambda r: (r[key] / r["flips"]) if r["flips"] else None
+        other = lambda r: (1 - (r["follows"] + r["ignores"]) / r["flips"]) if r["flips"] else None
+        lines.append(f"| {_arm_label(arm)} | {len(results)} | "
+                     f"{share(cell('carries right, sum right'))} | "
+                     f"{share(cell('carries wrong, sum right'))} | "
+                     f"{share(cell('carries right, sum wrong'))} | "
+                     f"{share(flip('follows'))} | {share(flip('ignores'))} | {share(other)} |")
     return "\n".join(lines) + "\n"

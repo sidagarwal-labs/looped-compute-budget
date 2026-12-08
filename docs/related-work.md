@@ -35,5 +35,7 @@ publishing results.
 
 ## Explicit versus latent reasoning
 
+- Nye et al. 2021, *Show Your Work: Scratchpads for Intermediate Computation with Language Models* ([2112.00114](https://arxiv.org/abs/2112.00114)): writing intermediate steps lets Transformers do multi-step computations such as long addition.
+- Wei et al. 2022, *Chain-of-Thought Prompting Elicits Reasoning in Large Language Models* ([2201.11903](https://arxiv.org/abs/2201.11903)), NeurIPS 2022: written intermediate reasoning improves multi-step problems.
 - Lee et al. 2023, *Teaching Arithmetic to Small Transformers* ([2307.03381](https://arxiv.org/abs/2307.03381)), ICLR 2024: output format (including reversed digits) and scratchpads change arithmetic accuracy and sample efficiency.
 - Hao et al. 2024, *Training Large Language Models to Reason in a Continuous Latent Space* ([2412.06769](https://arxiv.org/abs/2412.06769)), COLM 2025: Coconut reasons through continuous hidden states instead of written chain-of-thought.
