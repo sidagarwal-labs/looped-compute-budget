@@ -47,7 +47,7 @@ class _Cache:
         if hit and hit[0] == stamp:
             return hit[1]
         try:
-            value = parse(path.read_text(encoding="utf-8", errors="replace"))
+            value = parse(_decode(path.read_bytes()))
         except (OSError, ValueError):
             return None
         with self._lock:
@@ -56,6 +56,14 @@ class _Cache:
 
 
 CACHE = _Cache()
+
+
+def _decode(data: bytes) -> str:
+    """Text of a log that may mix UTF-8 and UTF-16 (Windows PowerShell 5.1 appends UTF-16)."""
+    if b"\x00" in data:
+        # The logs are ASCII, so dropping the byte-order marks and zero high bytes recovers them.
+        data = data.replace(b"\xff\xfe", b"").replace(b"\x00", b"")
+    return data.decode("utf-8", errors="replace").replace("\r\n", "\n")
 
 
 def parse_log(text: str) -> dict:

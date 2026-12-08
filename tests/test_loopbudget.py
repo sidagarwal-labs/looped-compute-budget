@@ -452,6 +452,16 @@ class DashboardTests(unittest.TestCase):
             finished = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 2))
             self.assertEqual((finished["status"], finished["current"]), ("done", None))
 
+    def test_logs_mixing_utf8_and_utf16_are_parsed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "exp9-pipeline.log"
+            head, tail = LOG.split("2026-12-08 10:01:00 [2/3]")
+            log.write_bytes(head.encode() + ("2026-12-08 10:01:00 [2/3]" + tail).replace(
+                "\n", "\r\n").encode("utf-16"))
+            summary = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 1, 30))
+            self.assertEqual((summary["runs_finished"], summary["runs_started"]), (1, 2))
+            self.assertEqual(summary["current"]["name"], "b2-l3-B100-lr0.001-s1")
+
     def test_state_combines_runs_live_progress_and_readme_status(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

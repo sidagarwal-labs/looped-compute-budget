@@ -147,7 +147,7 @@ function chart(series, o = {}) {
   series = series.map((s) => ({...s, points: s.points.filter((p) => p[1] != null)}));
   const pts = series.flatMap((s) => s.points);
   if (!pts.length) return '<p class="muted small">No validation checkpoints yet.</p>';
-  let x0 = 0, x1 = Math.max(...pts.map((p) => p[0]));
+  let x0 = 0, x1 = Math.max(o.xmax || 0, ...pts.map((p) => p[0]));
   let y0 = o.ymin ?? Math.min(...pts.map((p) => tf(p[1]))), y1 = o.ymax ?? Math.max(...pts.map((p) => tf(p[1])));
   if (y1 === y0) { y1 += 0.5; y0 -= 0.5; }
   if (x1 === x0) x1 += 1;
@@ -196,7 +196,7 @@ function renderOverview() {
   $("stats").innerHTML = [
     ["Pipelines running", S.pipelines.filter((p) => p.status === "running").length],
     ["Runs training", count("training")], ["Runs finished", count("done")],
-    ["Diverged", count("failed")], ["Training GPU-hours", hours.toFixed(1)],
+    ["Diverged", count("failed")], ["Training job-hours (summed)", hours.toFixed(1)],
   ].map(([k, v]) => `<div class="stat"><span class="muted small">${k}</span><b>${v}</b></div>`).join("");
   const order = {running: 0, stalled: 1, waiting: 2, ended: 3, done: 4};
   const ps = [...S.pipelines].sort((a, b) => order[a.status] - order[b.status] || (b.updated || "").localeCompare(a.updated || ""));
@@ -223,7 +223,7 @@ function pipelineCard(p) {
       body += `<div class="small muted">run ${c.sweep[0]} of ${c.sweep[1]} in this stage`
         + (c.stage_eta_seconds != null ? ` · stage ends ≈ ${clock(S.now, c.stage_eta_seconds)} (rough: mean of this stage's finished runs)` : "") + "</div>";
     }
-    body += cascadeChart(c.history, {height: 150, title: "validation accuracy (%) by carry cascade"});
+    body += cascadeChart(c.history, {height: 150, xmax: c.steps, title: "validation accuracy (%) by carry cascade"});
   }
   const quiet = p.quiet_minutes < 1 ? "just now" : `${dur(60 * p.quiet_minutes)} ago`;
   body += `<div class="small muted" style="margin-top:6px">${p.runs_finished}/${p.runs_started} runs finished`
