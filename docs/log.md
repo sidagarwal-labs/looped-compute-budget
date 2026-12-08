@@ -191,3 +191,15 @@ what comes next.
 - One 2x3 training step (batch 64), five ways, 3 interleaved rounds of 150 steps, while two 96,000 grid runs shared the GPU (absolute times are inflated). Median ms per step: eager (current code) 38.0; eager without data generation 36.7; eager at batch 320 47.8 (5x the examples for 1.26x the time); the whole step captured as one CUDA graph 11.7 (3.25x faster); 5 independent models in one process with `torch.func.vmap` 108.9 per step, 21.8 per model (1.74x; PyTorch has no batching rule for the attention backward and falls back to a slower path).
 - The CUDA graph needs `AdamW(capturable=True)` with the rate held in a tensor. Replaying the graph matched eager training with the capturable optimizer exactly (largest parameter difference 0 after 1, 10 and 300 steps). The capturable optimizer itself differs from the default by 7.5e-9 after 1 step, growing to 1.4e-3 after 300, so it cannot reproduce existing runs bit for bit: new experiments only.
 - `torch.compile` was not tried (triton is not installed).
+
+## 2026-12-08: Rate grid at 96,000: the loop lead survives tuning (exploratory)
+
+- Finished at 13:24 ([rate check](rate-check.md)). By the rule stated before the runs, both arms keep Experiment 1's rates: 2x1 at 3e-3 (validation macro 92.5; 88.5 at 1e-3, 87.5 at 3e-4) and 2x3 at 1e-3 (95.9; 95.0 at 3e-3, 84.5 at 3e-4). The tuned gap is therefore Experiment 6's H8 gap: +6.3 points, 95% interval [-0.7, +13.4], 4/5 seeds, which meets the rule.
+- 2x1's selected rate is the top of the grid; a higher rate was not run. Rates were selected and scored on the same seeds.
+- With Experiment 7: once both arms are tuned, 3 loops do not beat 1 at 48,000 but lead modestly at 96,000. A pre-registered test at 96,000 on fresh seeds would decide it.
+- Checked against the raw files with a separate script. The 15 runs used `sweep --workers 2` with no errors.
+
+## 2026-12-08: CUDA graphs on an idle GPU (benchmark only, nothing changed)
+
+- Same 2x3 step as above, 45 s per setting, k processes started together, nothing else training. Total steps/s: eager 33.3 (1 process), 87.1 (3), 126.6 (5); CUDA graph 182.4 (1), 146.1 (3), 146.8 (5). nvidia-smi utilization: eager 35, 97, 99%; graph 92, 100, 100%. CPU: eager 94% and 98% with 3 and 5 processes; graph 38-61%.
+- One graph process ran 5.5x the steps of one eager process and 2.1x three eager workers (the current setup). With graphs, one process keeps the GPU busy, so more processes lower the total. By `training_flops`, 182.4 steps/s is 1.27 TFLOP/s (0.23 for one eager process), about 17% of the RTX 2070's ~7.5 TFLOP/s fp32 peak.

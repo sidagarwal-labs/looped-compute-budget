@@ -1,4 +1,4 @@
-# Rate check: is the 48,000 loop win a tuning effect?
+# Rate check: are the 48,000 and 96,000 loop wins tuning effects?
 
 Exploratory, not pre-registered as an experiment. The rule below was written in the
 [log](log.md) before the grid runs started. Results: [`results/rate-check/analysis.md`](../results/rate-check/analysis.md).
@@ -38,6 +38,26 @@ Bold: selected. Mean over seeds 1-5, %.
 - 2x3 is more sensitive to the rate: its cascade 2-3 accuracy spans 53.6-86.6 across the grid,
   against 75.4-83.5 for 2x1. At 3e-4, 2x3 seed 1 never learned (0.2% on cascade 0).
 
+## Result at 96,000
+
+The same rule, stated in the [log](log.md) before these runs: the rest of the grid (2x1 at
+3e-4, 2x3 at 3e-4 and 3e-3, seeds 1-5) was trained at 96,000 and test-scored.
+
+| Arm | Rate | Validation macro | Test cascade 0 | Test cascades 2-3 |
+| --- | ---: | ---: | ---: | ---: |
+| 2x1 | 3e-4 | 87.5 | 100.0 | 85.6 |
+| 2x1 | 1e-3 | 88.5 | 100.0 | 86.8 |
+| 2x1 | **3e-3** (Experiment 1) | 92.5 | 100.0 | 88.6 |
+| 2x3 | 3e-4 | 84.5 | 99.8 | 85.3 |
+| 2x3 | **1e-3** (Experiment 1) | 95.9 | 100.0 | 94.9 |
+| 2x3 | 3e-3 | 95.0 | 100.0 | 94.7 |
+
+- **Both arms keep Experiment 1's rates, so the tuned gap is [Experiment 6](experiment-6.md)'s
+  H8 gap: +6.3 points, 95% interval [-0.7, +13.4], 4/5 seeds > 0.** Per seed: +0.0, +1.4,
+  +12.9, +6.4, +11.0. The rule is met, but the interval includes 0.
+- 2x3 at 1e-3 or 3e-3 (94.7-94.9 on test cascades 2-3) is above every 2x1 rate (85.6-88.6).
+- 2x1's selected rate is the top of the grid; a higher rate was not run.
+
 ## Reading
 
 Experiment 1's verdict stands under its protocol, but its 48,000 loop win does not survive
@@ -45,12 +65,13 @@ tuning both arms. With each arm at its best grid rate, 3 loops and 1 loop are wi
 cascades 2-3. [Experiment 7](experiment-7.md) retested this on fresh seeds with a finer grid
 and found the same: -0.2 points, 95% interval [-21.4, +20.9], 2/5 seeds.
 
-At 96,000 the grid is partial (1e-3 and 3e-3 for 2x1, 1e-3 for 2x3). Validation picks 3e-3
-for 2x1 (macro 92.5 against 88.5), so the rate-checked gap is [Experiment 6](experiment-6.md)'s
-H8 gap: +6.3 points, [-0.7, +13.4], 4/5 seeds, which meets the rule. Unlike at 48,000, the 2x1
-rate does not explain the 96,000 gap; 2x3's rate was not tuned there.
+At 96,000 the loop lead survives the same tuning: both arms keep Experiment 1's rates and 2x3
+leads by +6.3 points (4/5 seeds), though the interval includes 0. So once both arms are tuned,
+3 loops do not beat 1 at 48,000 but lead modestly at 96,000. The 96,000 result is selected and
+scored on the same seeds; a test on fresh seeds would decide it.
 
 ## Limitations
 
 - Rates are selected and scored on the same seeds, which favours the selected cells.
-- Three rates, a factor of 3 apart; only 2x1 and 2x3; the 96,000 grid is partial.
+- Three rates, a factor of 3 apart; only 2x1 and 2x3. At 96,000, 2x1's selected rate is the
+  top of the grid.

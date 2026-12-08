@@ -73,10 +73,10 @@ Progress is recorded in the [research log](docs/log.md).
   - At the same parameters and training compute, 2x1 models that write the carries as tokens, or write the sum least significant digit first, scored 100% on every cascade, including cascades never seen in training.
   - Written carries minus 2 blocks × 3 loops on cascades 2–4 at 48,000 block-steps: +17.0 points, 95% interval [+3.8, +30.2], 4/5 seeds (seen cascades); +52.8, [+46.1, +59.5], 5/5 (unseen).
   - Exploratory: the models use the carries they write. After flipping one written carry bit, a post hoc local rule predicts the whole written sum in 98.0% of flips.
-- **At matched compute, the 48,000 loop win was a rate-tuning artifact** ([Experiment 1](docs/experiment-1.md), [rate check](docs/rate-check.md), [Experiment 7](docs/experiment-7.md), [Experiment 6](docs/experiment-6.md)).
+- **At matched compute, the 48,000 loop win was a rate-tuning artifact; a smaller lead remains at 96,000** ([Experiment 1](docs/experiment-1.md), [rate check](docs/rate-check.md), [Experiment 7](docs/experiment-7.md), [Experiment 6](docs/experiment-6.md)).
   - Experiment 1 (rates tuned on one seed at 24,000): at 48,000 block-steps, 2 blocks × 3 loops beat 1 loop on cascades 2–4 by 21 points (5/5 seeds). At 12,000 and 24,000, 1 loop was as good or better.
   - Experiment 7 tuned each arm's rate at each budget (both picked 1e-3) and decided on fresh seeds: at 48,000, 3 loops minus 1 loop on cascades 2–3 was -0.2 points, 95% interval [-21.4, +20.9], 2/5 seeds. At 24,000, 1 loop was better: -45.9, [-82.5, -9.2], 0/5; 3 loops learned in only 2/5 seeds.
-  - At 96,000, 3 loops beat 1 on cascades 2–3 by +6.3 points, [-0.7, +13.4], 4/5 seeds (Experiment 6). 2x1's validation-best rate there was Experiment 1's; 2x3's rate was not tuned. 2 loops scored highest (97.6% against 88.6% for 1 loop).
+  - At 96,000, 3 loops beat 1 on cascades 2–3 by +6.3 points, [-0.7, +13.4], 4/5 seeds (Experiment 6). An exploratory rate grid at 96,000 leaves both arms at those rates (2x1's at the top of the grid). 2 loops scored highest (97.6% against 88.6% for 1 loop).
 - **Loops do not cut the optimizer steps needed to start learning** ([Experiment 4](docs/experiment-4.md), [Experiment 5](docs/experiment-5.md)).
   - Slope of log(onset steps) on log(loops) = +0.14, 95% interval [-0.19, +0.47], at rate 1e-3.
   - The same holds with each loop count at its best rate: +0.14, [-0.19, +0.47] (different per-seed slopes).
@@ -141,6 +141,8 @@ figures.
 
 ## Next
 
+- Test the 96,000 loop lead on fresh seeds with both arms' rates tuned (pre-registered).
+- Train new experiments with CUDA graphs: one process ran 5.5x more steps per second ([log](docs/log.md)).
 - Try input injection and adaptive halting.
 
 ## License

@@ -47,10 +47,11 @@ Mean test accuracy on cascades 2-3 (%), 12,000-48,000 from Experiment 1:
 ## Rate check at 96,000 (exploratory)
 
 At 48,000, the 2x1 rate that maximized validation (1e-3) removed most of the loop win
-([rate check](rate-check.md)). At 96,000 it does not: 2x1 scores 88.5 validation macro at
-1e-3 and 92.5 at 3e-3 (test cascades 2-3: 86.8 and 88.6). Validation picks 3e-3, so the
-rate-checked comparison is the H8 comparison above. Only these two 2x1 rates and one 2x3 rate
-(1e-3) were run at 96,000.
+([rate check](rate-check.md)). At 96,000 it does not. With Experiment 1's three-rate grid
+filled for both arms (seeds 1-5), validation keeps both arms' Experiment 1 rates: 2x1 at 3e-3
+(macro 92.5, against 88.5 at 1e-3 and 87.5 at 3e-4) and 2x3 at 1e-3 (95.9, against 95.0 at
+3e-3 and 84.5 at 3e-4). So the H8 comparison above is also the rate-checked one. 2x1's
+selected rate is the top of the grid.
 
 ## Interpretation
 
@@ -65,7 +66,8 @@ up with 1 loop at any budget.
 
 - Rates were chosen at 24,000 on seed 0 and not re-tuned. 2x2 and 2x4 use 3e-3 and 2x3 uses
   1e-3, so the loop-count ranking is confounded with the rate.
-- The 96,000 rate check covers two 2x1 rates and one 2x3 rate, selected and scored on the
-  same seeds. [Experiment 7](protocol-7.md) tunes rates at 24,000 and 48,000 only.
+- The 96,000 rate check covers three rates for 2x1 and 2x3 only, selected and scored on the
+  same seeds, and 2x1's best rate is the top of the grid. [Experiment 7](experiment-7.md)
+  tuned rates on fresh seeds at 24,000 and 48,000 only.
 - The H8 interval includes 0, so the 96,000 gap is weaker evidence than the rule alone suggests.
 - One task, one width, tiny models.
