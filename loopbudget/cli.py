@@ -1,4 +1,4 @@
-"""Command line: python -m loopbudget {train,sweep,evaluate,summarize,select-lr,analyze} ..."""
+"""Command line: python -m loopbudget {train,sweep,evaluate,summarize,select-lr,analyze,explore} ..."""
 
 import argparse
 from pathlib import Path
@@ -6,6 +6,7 @@ import sys
 
 from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
 from loopbudget.data import EVAL_SPLITS
+from loopbudget.explore import depth_table, ripple_breakdown
 from loopbudget.report import collect, plot, table, write_csv
 from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
                               train, write_json)
@@ -78,6 +79,11 @@ def main(argv: list[str] | None = None) -> None:
     analysis.add_argument("--split", choices=EVAL_SPLITS, default="test")
     analysis.add_argument("--output", type=Path, help="write the markdown report here")
 
+    explore = commands.add_parser("explore", help="exploratory ripple and test-time-loop tables")
+    explore.add_argument("--runs", type=Path, required=True)
+    explore.add_argument("--split", choices=EVAL_SPLITS, default="test")
+    explore.add_argument("--output", type=Path, help="write the markdown here")
+
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)  # show progress even when output is piped
@@ -107,6 +113,14 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "analyze":
         scores, failed = final_scores(args.runs, args.split)
         text = report(evaluate_hypotheses(scores), failed)
+        print(text)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(text, encoding="utf-8")
+            print(f"Saved {args.output}")
+    elif args.command == "explore":
+        text = (ripple_breakdown(args.runs, args.split) + "\n"
+                + depth_table(args.runs, args.split))
         print(text)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

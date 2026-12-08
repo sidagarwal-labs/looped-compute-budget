@@ -31,6 +31,13 @@ class DataTests(unittest.TestCase):
             self.assertEqual((problem.prompt, problem.answer, problem.cascade),
                              (prompt, answer, cascade))
 
+    def test_ripple_counts_columns_a_carry_passes_through(self) -> None:
+        self.assertEqual([Problem(a, b, 4).ripple for a, b in
+                          [(4999, 5001), (1234, 8765), (5, 5), (95, 5), (1909, 1), (1990, 10)]],
+                         [3, 0, 0, 1, 0, 1])
+        problems = [Problem(a, b, 3) for a in range(1000) for b in range(0, 1000, 7)]
+        self.assertTrue(all(p.ripple <= p.cascade and p.ripple < 3 for p in problems))
+
     def test_cascade_probabilities_and_sampler_match_exhaustive_enumeration(self) -> None:
         counts = Counter(Problem(a, b, 2).cascade for a in range(100) for b in range(100))
         for cascade, probability in enumerate(cascade_probabilities(2)):
@@ -150,6 +157,13 @@ class ModelAndTrainingTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 main(["evaluate", "--runs", str(runs), "--split", "test", "--per-bucket", "5",
                       "--device", "cpu"])
+                main(["evaluate", "--runs", str(runs), "--split", "test", "--per-bucket", "5",
+                      "--loops", "1", "3", "--device", "cpu"])
+            with redirect_stdout(io.StringIO()) as printed:
+                main(["explore", "--runs", str(runs), "--split", "test"])
+            self.assertIn("| c3 r0 (n=5) |", printed.getvalue())
+            self.assertIn("| 8 | 1x2 | ", printed.getvalue())
+            self.assertIn("| 1 loops | 3 loops |", printed.getvalue())
             for split in ("validation", "test"):
                 csv_path, plot_path = Path(directory) / f"{split}.csv", Path(directory) / f"{split}.png"
                 with redirect_stdout(io.StringIO()) as printed:

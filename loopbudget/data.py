@@ -44,6 +44,19 @@ class Problem:
             for column in range(self.digits)
         ])
 
+    @property
+    def ripple(self) -> int:
+        """Longest run of sum-9 columns that a carry actually passes through.
+
+        4999+5001 has ripple 3; 1234+8765 has ripple 0. Never exceeds the cascade.
+        """
+        carry, flags = 0, []
+        for column in range(self.digits):
+            total = (self.a // 10**column) % 10 + (self.b // 10**column) % 10
+            flags.append(total == 9 and carry == 1)
+            carry = int(total + carry >= 10)
+        return longest_run(flags)
+
 
 def longest_run(flags: list[bool] | tuple[bool, ...]) -> int:
     longest = current = 0

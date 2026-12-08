@@ -15,13 +15,19 @@ steps**, and whether the answer depends on how long a dependency chain the probl
 3. Publish code, raw results and negative results.
 4. Rent GPUs to test a larger scale only if a stable effect appears locally.
 
-## Hypotheses (Experiment 1)
+## Hypotheses
+
+Experiment 1:
 
 - **H1:** at matched compute, 2 blocks × 3 loops beats 2 blocks × 1 loop by more on hard problems (cascade 2–4) than on easy ones (cascade 0).
 - **H2:** the best loop count grows with cascade length.
 - **H0:** one loop is never beaten. Schwethelm et al. 2026 predict this.
 
-Design, thresholds and commands are fixed in the [protocol](docs/protocol.md).
+Experiment 2:
+
+- **H3:** with cascades 2–4 removed from training, the H1 gap appears on those unseen cascades.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md) and [Experiment 2](docs/protocol-2.md).
 
 ## Status
 
@@ -29,6 +35,7 @@ Design, thresholds and commands are fixed in the [protocol](docs/protocol.md).
 | --- | --- | --- |
 | [0. Pilot](docs/experiment-0.md) | 2-digit addition, equal steps: does looping 2 blocks 3 times beat 1 pass? | Done |
 | [1. Matched compute](docs/protocol.md) | Loops versus steps, by cascade length | Running |
+| [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Queued after Experiment 1 |
 
 Progress is recorded in the [research log](docs/log.md).
 
@@ -57,8 +64,9 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m loopbudget train --loops 3 --budget 24000 --output runs\example --device cuda
 ```
 
-`python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`
-and `analyze` commands. `scripts\run_experiment_1.py` runs Experiment 1 end to end.
+`python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`,
+`analyze` and `explore` commands. `scripts\run_experiment_1.py` and
+`scripts\run_experiment_2.py` run each experiment end to end.
 
 ## Layout
 
