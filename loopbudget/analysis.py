@@ -1,7 +1,8 @@
-"""Learning-rate selection and the decision rules fixed in docs/protocol.md."""
+"""Learning-rate selection and the decision rules fixed in docs/protocol*.md."""
 
 from collections import defaultdict
 import json
+import math
 from pathlib import Path
 import statistics
 
@@ -181,3 +182,70 @@ def report(results: dict[int, dict], failed: list[str]) -> str:
     if failed:
         lines += ["", "Diverged runs, scored 0: " + ", ".join(failed)]
     return "\n".join(lines) + "\n"
+
+
+SLOPE_BAND = 0.3  # docs/protocol-4.md
+T_975 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306,
+         9: 2.262}
+
+# {(blocks, loops, lr): {seed: first optimizer step at the threshold, None if never}}
+Onsets = dict[tuple[int, int, float], dict[int, int | None]]
+
+
+def onset_steps(runs: Path, threshold: float = 0.9, cascade: int = 0) -> Onsets:
+    """First validation checkpoint where accuracy on one cascade reaches `threshold`.
+
+    None if no checkpoint does; a diverged run counts as never reaching it."""
+    found: Onsets = defaultdict(dict)
+    for run in sorted(path for path in runs.iterdir() if path.is_dir()):
+        if (run / "metrics.json").exists():
+            metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
+            config = metrics["config"]
+            hit = next((h["step"] for h in metrics["history"]
+                        if h["validation"][str(cascade)] >= threshold), None)
+        elif (run / "failed.json").exists():
+            config, hit = json.loads((run / "failed.json").read_text(encoding="utf-8"))["config"], None
+        else:
+            continue
+        found[(config["blocks"], config["loops"], config["lr"])][config["init_seed"]] = hit
+    return dict(found)
+
+
+def _slope(x: list[float], y: list[float]) -> float:
+    mx, my = statistics.mean(x), statistics.mean(y)
+    return sum((a - mx) * (b - my) for a, b in zip(x, y)) / sum((a - mx) ** 2 for a in x)
+
+
+def loop_slope(onsets: dict[int, dict[int, int | None]], censor: int) -> dict:
+    """Slope b of log(onset step) on log(loops), fitted per seed (docs/protocol-4.md).
+
+    `onsets` is {loops: {seed: step or None}} at one block count and learning rate. A run
+    that never reaches the threshold counts as `censor` steps. b = 0: loops do not change the
+    optimizer steps needed (block-steps grow as loops); b = -1: loops replace steps one for
+    one (block-steps constant). H6 is supported if the 95% t-interval of the mean slope lies
+    above -SLOPE_BAND and rejected if it lies below SLOPE_BAND - 1. Censoring at the fewest
+    loops would bias b upwards, so it rules out 'supported'."""
+    loops = sorted(onsets)
+    if len(loops) < 2:
+        raise ValueError("Need at least two loop counts")
+    seeds = sorted(set.intersection(*(set(onsets[count]) for count in loops)))
+    if len(seeds) < 2:
+        raise ValueError("Need at least two seeds shared by every loop count")
+    x = [math.log(count) for count in loops]
+    slopes = [_slope(x, [math.log(onsets[count][s] or censor) for count in loops])
+              for s in seeds]
+    mean = statistics.mean(slopes)
+    half = T_975[min(len(seeds) - 1, max(T_975))] * statistics.stdev(slopes) / math.sqrt(len(seeds))
+    low, high = mean - half, mean + half
+    censored = {count: sum(onsets[count][s] is None for s in seeds) for count in loops}
+    if low > -SLOPE_BAND and not censored[loops[0]]:
+        verdict = "supported"
+    elif high < SLOPE_BAND - 1:
+        verdict = "rejected"
+    else:
+        verdict = "inconclusive"
+    shape = ("step-invariant" if -SLOPE_BAND <= low and high <= SLOPE_BAND
+             else "compute-invariant" if -1 - SLOPE_BAND <= low and high <= SLOPE_BAND - 1
+             else "slower per step" if low > SLOPE_BAND else "between bands")
+    return {"loops": loops, "seeds": seeds, "slopes": slopes, "mean": mean, "low": low,
+            "high": high, "censored": censored, "verdict": verdict, "shape": shape}

@@ -61,3 +61,13 @@ what comes next.
 - 2×6 scores about 0% on cascades 0–3 but 45–48% on cascade 4, whose only answer is `09999~`. This is the cascade-4 caveat in the [protocol](protocol.md) seen in practice: a collapsed model can score there.
 - **Exploratory, seed 0 only, coarse checkpoints:** cascade-0 accuracy jumps up sharply. At each arm's best rate, the first checkpoint at >= 90% comes after a similar number of *optimizer steps*: 3,600 (2×1), 2,400 (2×2), 2,400 (2×3), 2,700 (2×4), 1,600 (6×1). In block-steps the jump comes later as loops increase: 7,200, 9,600, 14,400 and 21,600. If this holds across seeds, then at matched compute, loops delay the point where learning starts.
 - **Next:** test the optimizer-step pattern on the 5-seed confirmatory runs.
+
+## 2026-12-08: Experiment 4 pre-registered
+
+- The onset pattern above came from one seed, checkpoints up to 1,200 steps apart and cosine schedules of different lengths, so it cannot separate loops from schedule length.
+- [Experiment 4](protocol-4.md) isolates it:
+  - every arm (2×1 to 2×6, plus 6×1) gets 6,000 optimizer steps at a constant rate after warmup;
+  - validation every 100 steps; 5 seeds at 1e-3 (primary), then at 3e-3.
+- **H6:** the slope b of log(onset steps) on log(loops) has a 95% interval above -0.3. b = 0 means loops do not change the steps needed; b = -1 means loops replace steps one for one.
+- Added `onset_steps` and `loop_slope` (`loopbudget/analysis.py`) and tests, including a check that a censored 2×1 run blocks "supported".
+- Experiment 4 shares the GPU with Experiments 1–3 (GPU utilization was 25%). Only wall-clock times change.

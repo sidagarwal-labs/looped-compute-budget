@@ -32,7 +32,11 @@ Experiment 3 (explicit versus latent, same parameters and training compute):
 - **H4:** writing the carries before the sum (2 blocks × 1 loop) beats looping (2 blocks × 3 loops) on cascades 2–4.
 - **H5:** the same holds when cascades 2–4 never appear in training.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md) and [Experiment 3](docs/protocol-3.md).
+Experiment 4 (learning onset, equal optimizer steps):
+
+- **H6:** more loops do not substantially cut the optimizer steps needed before the model learns (cascade-0 accuracy >= 90%). If so, at matched compute, loops delay learning.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md) and [Experiment 4](docs/protocol-4.md).
 
 ## Status
 
@@ -42,6 +46,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [1. Matched compute](docs/protocol.md) | Loops versus steps, by cascade length | Running |
 | [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Queued after Experiment 1 |
 | [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
+| [4. Learning onset](docs/protocol-4.md) | Do loops change how many optimizer steps it takes to start learning? | Running |
 
 Progress is recorded in the [research log](docs/log.md).
 
@@ -71,8 +76,8 @@ py -3.11 -m venv .venv
 ```
 
 `python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`,
-`analyze` and `explore` commands. `scripts\run_experiment_1.py`, `scripts\run_experiment_2.py`
-and `scripts\run_experiment_3.py` run each experiment end to end.
+`analyze` and `explore` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_4.py`
+run each experiment end to end.
 
 ## Layout
 

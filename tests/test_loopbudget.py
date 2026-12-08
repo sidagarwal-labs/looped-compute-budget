@@ -11,7 +11,7 @@ from unittest import mock
 import torch
 
 from loopbudget.analysis import (arm_scores, compare_arms, evaluate_hypotheses, final_scores,
-                                 select_learning_rates)
+                                 loop_slope, onset_steps, select_learning_rates)
 from loopbudget.cli import main
 from loopbudget.explore import faithfulness, implied_answer
 from loopbudget.data import (IGNORE, VOCAB, Problem, cascade_probabilities, encode,
@@ -223,6 +223,9 @@ class ModelAndTrainingTests(unittest.TestCase):
             self.assertEqual(failed, ["b1-l2-B4-lr0.001-s0"])
             self.assertEqual(scores[(4, 1, 2, 1e-3)], {0: {k: 0.0 for k in range(4)}})
             self.assertIn((4, 1, 1, 1e-3), scores)
+            self.assertEqual(onset_steps(runs, threshold=0.0),
+                             {(1, 1, 1e-3): {0: 4}, (1, 2, 1e-3): {0: None}})
+            self.assertEqual(onset_steps(runs, threshold=1.01)[(1, 1, 1e-3)], {0: None})
 
 
 class AnalysisTests(unittest.TestCase):
@@ -278,6 +281,24 @@ class AnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             arm_scores(scores, 48, 2, 1)
         self.assertEqual(arm_scores({(48, 2, 1, 1e-3): {1: {0: 5.0}}}, 48, 2, 1), {1: {0: 5.0}})
+
+    def test_loop_slope(self) -> None:
+        def onsets(exponent: float) -> dict[int, dict[int, int | None]]:
+            return {loops: {seed: round(3000 * loops ** exponent
+                                        * (1 + 0.04 * ((seed + loops) % 3 - 1)))
+                            for seed in range(1, 6)} for loops in (1, 2, 3, 4, 6)}
+
+        cases = {0.0: ("supported", "step-invariant"), -1.0: ("rejected", "compute-invariant"),
+                 -0.5: ("inconclusive", "between bands"), 0.6: ("supported", "slower per step")}
+        for exponent, expected in cases.items():
+            result = loop_slope(onsets(exponent), censor=8000)
+            self.assertAlmostEqual(result["mean"], exponent, delta=0.05)
+            self.assertEqual((result["verdict"], result["shape"]), expected)
+        censored = onsets(0.0)
+        censored[1][1] = None
+        result = loop_slope(censored, censor=3200)
+        self.assertGreater(result["low"], -0.3)
+        self.assertEqual((result["verdict"], result["censored"][1]), ("inconclusive", 1))
 
 
 class OracleCarryModel(torch.nn.Module):
