@@ -62,7 +62,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [3. Written vs latent carries](docs/experiment-3.md) | Write carries as tokens, or loop, at the same compute? | Done: H4 and H5 supported (written carries or reversed output reached 100% on every cascade, including unseen ones) |
 | [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | Done: H6 supported at rate 1e-3; inconclusive at 3e-3 |
 | [5. Onset at best rates](docs/experiment-5.md) | Does that hold when each loop count gets its own best learning rate? | Done: H7 supported |
-| [6. More compute](docs/protocol-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Running |
+| [6. More compute](docs/experiment-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Done: H8 narrowly supported (3 loops beat 1 by +6.3 points, 4/5 seeds); H9 not supported (2 loops best) |
 | [7. Tuned rates, fresh seeds](docs/protocol-7.md) | Does it survive when each arm's rate is tuned at each budget? | Running |
 
 Progress is recorded in the [research log](docs/log.md).
@@ -73,10 +73,11 @@ Progress is recorded in the [research log](docs/log.md).
   - At the same parameters and training compute, 2x1 models that write the carries as tokens, or write the sum least significant digit first, scored 100% on every cascade, including cascades never seen in training.
   - Written carries minus 2 blocks × 3 loops on cascades 2–4 at 48,000 block-steps: +17.0 points, 95% interval [+3.8, +30.2], 4/5 seeds (seen cascades); +52.8, [+46.1, +59.5], 5/5 (unseen).
   - Exploratory: the models use the carries they write. After flipping one written carry bit, a post hoc local rule predicts the whole written sum in 98.0% of flips.
-- **Loops paid off at matched compute only above a budget threshold, and that win did not survive tuning both arms' rates** ([Experiment 1](docs/experiment-1.md), [rate check](docs/rate-check.md)).
+- **Loops paid off at matched compute only at large budgets, and only modestly** ([Experiment 1](docs/experiment-1.md), [rate check](docs/rate-check.md), [Experiment 6](docs/experiment-6.md)).
   - At 48,000 block-steps, 2 blocks × 3 loops beat 1 loop on cascades 2–4 by 21 points (5/5 seeds); both were at least 99.9% on cascade 0.
   - At 12,000 and 24,000, 1 loop was as good or better, and 4–6 loops had mostly not learned. (H1 formally passes at 12,000, but only because most runs had not learned; see the report.)
   - Exploratory rate check: Experiment 1 tuned rates on one seed at 24,000. Filling the rate grid at 48,000 and selecting each arm's rate on validation picks 1e-3 for both. 3 loops then lead on cascades 2–3 by only +3.1 points (3/5 seeds), below the rule. [Experiment 7](docs/protocol-7.md) retests this on fresh seeds.
+  - At 96,000, 3 loops still beat 1 on cascades 2–3 by +6.3 points, 95% interval [-0.7, +13.4], 4/5 seeds; 2x1's validation-best rate there was Experiment 1's. But 2 loops scored highest (97.6% against 88.6% for 1 loop), and 2–4 loops were within 3 points of each other.
 - **Loops do not cut the optimizer steps needed to start learning** ([Experiment 4](docs/experiment-4.md), [Experiment 5](docs/experiment-5.md)).
   - Slope of log(onset steps) on log(loops) = +0.14, 95% interval [-0.19, +0.47], at rate 1e-3.
   - The same holds with each loop count at its best rate: +0.14, [-0.19, +0.47] (different per-seed slopes).

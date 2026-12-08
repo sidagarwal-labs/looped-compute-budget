@@ -44,10 +44,12 @@ Experiment 1's verdict stands under its protocol, but its 48,000 loop win does n
 tuning both arms. With each arm at its best grid rate, 3 loops and 1 loop are within noise on
 cascades 2-3. [Experiment 7](protocol-7.md) retests this on fresh seeds with a finer grid.
 
-At 96,000, 2x1 at 1e-3 scores 86.8% on test cascades 2-3. The comparison with Experiment 6's
-arms waits until those are test-scored.
+At 96,000 the grid is partial (1e-3 and 3e-3 for 2x1, 1e-3 for 2x3). Validation picks 3e-3
+for 2x1 (macro 92.5 against 88.5), so the rate-checked gap is [Experiment 6](experiment-6.md)'s
+H8 gap: +6.3 points, [-0.7, +13.4], 4/5 seeds, which meets the rule. Unlike at 48,000, the 2x1
+rate does not explain the 96,000 gap; 2x3's rate was not tuned there.
 
 ## Limitations
 
 - Rates are selected and scored on the same seeds, which favours the selected cells.
-- Three rates, a factor of 3 apart; only 2x1 and 2x3; one budget so far.
+- Three rates, a factor of 3 apart; only 2x1 and 2x3; the 96,000 grid is partial.

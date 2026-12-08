@@ -157,3 +157,10 @@ what comes next.
 - The PyTorch profiler (run while other experiments shared the GPU) shows the GPU busy for 16-22% of each step, about 0.2 TFLOP/s against the RTX 2070's ~7.5 TFLOP/s fp32 peak. The model is tiny (width 128, batch 64, 15 tokens, fp32), so steps are bound by Python and kernel-launch overhead (115 kernels per step for 2x1, 615 for 2x6), not arithmetic. Validation takes under 1.1% of wall time and data generation 0.85 ms per step.
 - Runs inside a pipeline are sequential, and pipelines waited on each other. More parallel jobs, larger batches, CUDA graphs or a Linux GPU would help later experiments; none were changed mid-protocol.
 - Added `python -m loopbudget dashboard` (read-only, stdlib only): pipeline progress with ETAs from the logs, a run table with validation/test accuracy by cascade, per-run curves, and the reports and figures.
+
+## 2026-12-08: Experiment 6 finished: a smaller loop lead at 96,000
+
+- Finished at 10:44 ([report](experiment-6.md)). **H8 supported, narrowly:** 2x3 minus 2x1 on test cascades 2-3 at 96,000 block-steps, +6.3 points, 95% interval [-0.7, +13.4], 4/5 seeds (seed 1 tied). **H9 not supported:** 2 loops scored highest (97.6%), then 3 (94.9%) and 4 (94.8%); 1 loop 88.6%, 6 loops 85.7%.
+- Every arm learned in every seed. The 2x3 lead was +11.2 at 48,000 (separate runs).
+- Rate check at 96,000 (exploratory, partial grid): validation picks 2x1's 3e-3 over 1e-3 (92.5 against 88.5), so unlike at 48,000 the 2x1 rate does not explain the gap. 2x3 was run at 1e-3 only.
+- H8, H9 and the validation means were checked against the raw `eval-test.json` and `metrics.json` files with a separate script.
