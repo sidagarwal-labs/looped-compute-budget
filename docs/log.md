@@ -144,6 +144,13 @@ what comes next.
 - 2x3 is the more rate-sensitive arm (cascades 2-3 range 53.6-86.6 across the grid, 2x1 75.4-83.5).
 - Experiment 7 started training at 07:59 (the 24,000 grid first).
 
+## 2026-12-08: Experiment 3 finished: output format beats loops
+
+- Finished at 09:32 ([report](experiment-3.md)). **H4 and H5 supported.** Written carries on 2x1 minus plain 2x3, test cascades 2-4 at 48,000: +17.0 points, 95% interval [+3.8, +30.2], 4/5 seeds (seen cascades); +52.8, [+46.1, +59.5], 5/5 (cascades 2-4 never in training).
+- Both new formats (written carries, reversed output) scored 100% on every cascade at 48,000, in both regimes. Across all 40 new-format runs the test split had 2 errors in 80,000 problems.
+- Rate caveat (exploratory): against plain 2x1 at 1e-3, its best rate in the rate check, carries still lead by +23.9, [+9.1, +38.7], 5/5.
+- Exploratory faithfulness: flipping one written carry bit almost never leaves the sum unchanged (0.1-0.7% of flips). A post hoc rule, digit i = clamp(a_i + b_i + carry into i - 10 × carry out of i, 0, 9), predicts the whole written sum in 98.0% of flips on average (`scripts/carry_rule.py`). Found after looking at one run, so exploratory.
+- The H4/H5 numbers were checked against the raw `eval-test.json` counts with a separate script.
 ## 2026-12-08: Why runs are slow; live dashboard
 
 - From the timestamped pipeline logs (376 runs, 01:00-10:39): 19.8 job-hours of training. Median wall time per optimizer step with one job on the GPU is about 4.5 ms + 3.6 ms × block applications (11.7 ms for 2, 26.1 for 6, 47.5 for 12). A second concurrent job slowed each job by 0-9%; a third by 7-34%.

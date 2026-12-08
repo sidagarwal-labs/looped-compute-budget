@@ -59,7 +59,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [0. Pilot](docs/experiment-0.md) | 2-digit addition, equal steps: does looping 2 blocks 3 times beat 1 pass? | Done |
 | [1. Matched compute](docs/experiment-1.md) | Loops versus steps, by cascade length | Done: 3 loops beat 1 at 48,000 block-steps (H0 rejected); not at 12,000–24,000 |
 | [2. Unseen cascades](docs/experiment-2.md) | The same, when long cascades never appear in training | Done: H3 not supported (loops did not help on unseen cascades) |
-| [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Running |
+| [3. Written vs latent carries](docs/experiment-3.md) | Write carries as tokens, or loop, at the same compute? | Done: H4 and H5 supported (written carries or reversed output reached 100% on every cascade, including unseen ones) |
 | [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | Done: H6 supported at rate 1e-3; inconclusive at 3e-3 |
 | [5. Onset at best rates](docs/experiment-5.md) | Does that hold when each loop count gets its own best learning rate? | Done: H7 supported |
 | [6. More compute](docs/protocol-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Running |
@@ -69,6 +69,10 @@ Progress is recorded in the [research log](docs/log.md).
 
 ## Findings so far
 
+- **Changing the output format beat looping by a wide margin** ([Experiment 3](docs/experiment-3.md)).
+  - At the same parameters and training compute, 2x1 models that write the carries as tokens, or write the sum least significant digit first, scored 100% on every cascade, including cascades never seen in training.
+  - Written carries minus 2 blocks × 3 loops on cascades 2–4 at 48,000 block-steps: +17.0 points, 95% interval [+3.8, +30.2], 4/5 seeds (seen cascades); +52.8, [+46.1, +59.5], 5/5 (unseen).
+  - Exploratory: the models use the carries they write. After flipping one written carry bit, a post hoc local rule predicts the whole written sum in 98.0% of flips.
 - **Loops paid off at matched compute only above a budget threshold, and that win did not survive tuning both arms' rates** ([Experiment 1](docs/experiment-1.md), [rate check](docs/rate-check.md)).
   - At 48,000 block-steps, 2 blocks × 3 loops beat 1 loop on cascades 2–4 by 21 points (5/5 seeds); both were at least 99.9% on cascade 0.
   - At 12,000 and 24,000, 1 loop was as good or better, and 4–6 loops had mostly not learned. (H1 formally passes at 12,000, but only because most runs had not learned; see the report.)
