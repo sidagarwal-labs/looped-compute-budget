@@ -50,3 +50,14 @@ what comes next.
 - Learning-rate stage, seed 0 validation curves (seen before this entry; not a result): 2×1 at 3e-3 reached about 94% on cascades >= 2 by 24,000 block-steps, while 2×3 barely learned at 3e-3 and at 3e-4. Looped models may be more sensitive to the learning rate.
 - Runs take about 1.6 minutes per 24,000 block-steps, so Experiment 1 should end around 04:30, Experiment 2 around 05:45 and Experiment 3 around 07:30.
 - **Next:** `scripts\run_experiment_3.py` waits for Experiment 2, then runs about 1.6 GPU-hours.
+
+## 2026-12-08: Experiment 1 learning rates chosen
+
+- Seed 0, 24,000 block-steps, validation ([table](../results/experiment-1/lr-validation.md), [curves](../results/experiment-1/lr-curves.png)). Chosen: 2×1, 2×2, 2×4 at 3e-3; 2×3, 2×6, 6×1 at 1e-3.
+- Looped arms are far more sensitive to the learning rate. Validation macro accuracy at 3e-4 / 1e-3 / 3e-3:
+  - 2×1: 64.8 / 78.6 / 96.5
+  - 2×3: 17.0 / 84.7 / 8.8
+  - 2×6: 10.0 / 10.1 / 6.8, so no rate works in 2,000 steps.
+- 2×6 scores about 0% on cascades 0–3 but 45–48% on cascade 4, whose only answer is `09999~`. This is the cascade-4 caveat in the [protocol](protocol.md) seen in practice: a collapsed model can score there.
+- **Exploratory, seed 0 only, coarse checkpoints:** cascade-0 accuracy jumps up sharply. At each arm's best rate, the first checkpoint at >= 90% comes after a similar number of *optimizer steps*: 3,600 (2×1), 2,400 (2×2), 2,400 (2×3), 2,700 (2×4), 1,600 (6×1). In block-steps the jump comes later as loops increase: 7,200, 9,600, 14,400 and 21,600. If this holds across seeds, then at matched compute, loops delay the point where learning starts.
+- **Next:** test the optimizer-step pattern on the 5-seed confirmatory runs.

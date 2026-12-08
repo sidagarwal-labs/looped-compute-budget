@@ -129,7 +129,11 @@ def plot_curves(path: Path, output: Path) -> None:
         curves[key].append(metrics["history"])
     budgets = sorted({key[0] for key in curves})
     several_lrs = len({key[3] for key in curves}) > 1
-    figure, axes = plt.subplots(2, len(budgets), figsize=(4.5 * len(budgets), 7),
+    arms = sorted({(blocks, loops) for _, blocks, loops, _ in curves})
+    colors = {arm: plt.cm.tab10(index % 10) for index, arm in enumerate(arms)}
+    styles = {lr: ("-", "--", ":", "-.")[index % 4]
+              for index, lr in enumerate(sorted({key[3] for key in curves}))}
+    figure, axes = plt.subplots(2, len(budgets), figsize=(max(6.5, 4.5 * len(budgets)), 7),
                                 sharey=True, squeeze=False)
     for column, budget in enumerate(budgets):
         for (key_budget, blocks, loops, lr), histories in sorted(curves.items()):
@@ -143,8 +147,10 @@ def plot_curves(path: Path, output: Path) -> None:
                         statistics.mean(v for k, v in h[i]["validation"].items() if int(k) >= 2)
                         for h in histories) for i in points]
             label = f"{blocks}x{loops} ({len(histories)} seeds)" + (f", lr {lr:g}" if several_lrs else "")
-            axes[0][column].plot(x, easy, marker="o", markersize=3, label=label)
-            axes[1][column].plot(x, hard, marker="o", markersize=3, label=label)
+            style = {"color": colors[(blocks, loops)], "linestyle": styles[lr],
+                     "marker": "o", "markersize": 3, "label": label}
+            axes[0][column].plot(x, easy, **style)
+            axes[1][column].plot(x, hard, **style)
         axes[0][column].set_title(f"Budget {budget:,} block-steps")
         axes[1][column].set_xlabel("Block-steps trained")
     axes[0][0].set_ylabel("Validation accuracy, cascade 0 (%)")
