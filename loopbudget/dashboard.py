@@ -1,8 +1,9 @@
 """Read-only live dashboard: python -m loopbudget dashboard, then open http://127.0.0.1:8050.
 
-It reads only what the runners already write: runs/*.log (pipeline progress and the run in
-training), runs/**/metrics.json and eval-test.json (finished runs), README.md (status table),
-and results/ and docs/ (reports and figures). Nothing is written.
+It reads only what the runners already write: runs/*.log (pipeline progress and the runs in
+training, including parallel sweep workers), runs/**/metrics.json and eval-test.json (finished
+runs), README.md (status table), and results/ and docs/ (reports and figures). Nothing is
+written.
 """
 
 from datetime import datetime
@@ -18,9 +19,10 @@ from urllib.parse import parse_qs, urlparse
 
 
 LINE = re.compile(r"^(?:(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) )?(.*)$")
+WORKER = re.compile(r"^\[w(\d+)\] (.*)$")
 START = re.compile(r"^(\S+): parameters=([\d,]+) steps=([\d,]+) block_applications=(\d+)")
 STEP = re.compile(r"^\s+step=\s*(\d+) loss=(\S+) natural=(\S+)((?: c\d+=\S+)+)")
-SWEEP = re.compile(r"^\[(\d+)/(\d+)\] (?:skip finished )?(\S+)$")
+SWEEP = re.compile(r"^\[(\d+)/(\d+)\] (skip finished )?(\S+)$")
 STAGE = re.compile(r"^(Stage \d+|Training:|Waiting|Done)")
 RUN_NAME = re.compile(r"^b(\d+)-l(\d+)-B(\d+)-lr([\d.e-]+)-s(\d+)")
 QUIET_MINUTES = 15
@@ -67,46 +69,75 @@ def _decode(data: bytes) -> str:
 
 
 def parse_log(text: str) -> dict:
-    """Runs started by a runner log, each with its logged validation checkpoints."""
+    """Runs started by a runner log, each with its logged validation checkpoints.
+
+    Lines from parallel sweep workers start with "[w<worker>] "; each worker's lines are read
+    like a sequential log of their own. A run counts as started at its "[i/n] name" line and
+    has no step count until it logs its size (a new worker process first loads CUDA and data).
+    `position` is the furthest "[i/n]" line of the latest sweep in the current stage."""
     runs: list[dict] = []
-    stage = event = first = last = sweep = None
+    latest: dict[int | None, dict] = {}
+    stage = event = first = last = position = None
     for line in text.splitlines():
         stamp, message = LINE.match(line).groups()
         if not message.strip():
             continue
         when = datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S") if stamp else None
         first, last = first or when, when or last
+        worker = None
+        if match := WORKER.match(message):
+            worker, message = int(match[1]), match[2]
+        if not message.startswith(" "):
+            # The parent logs only between parallel phases, so a switch between parent and
+            # worker lines means the other side's unfinished runs were abandoned (a restart).
+            latest = {k: v for k, v in latest.items() if (k is None) == (worker is None)}
+        run = latest.get(worker)
         if match := STEP.match(message):
-            if runs:
+            if run and run["steps"] is not None:
                 loss = float(match[2])
-                runs[-1]["history"].append({
+                run["history"].append({
                     "step": int(match[1]), "time": when,
                     "train_loss": loss if math.isfinite(loss) else None,
                     "natural": float(match[3]),
                     "validation": dict(re.findall(r"c(\d+)=(\S+)", match[4]))})
-                runs[-1]["validation_step"] = int(match[1])
-                runs[-1]["finished"] = int(match[1]) >= runs[-1]["steps"]
+                run["validation_step"] = int(match[1])
+                run["finished"] = int(match[1]) >= run["steps"]
             continue
         if message.startswith("  stopped:") or message.startswith("  diverged:"):
-            if runs:
-                runs[-1]["finished"] = True
+            if run:
+                run["finished"] = True
             continue
         if message.startswith(" "):
             continue
         if match := SWEEP.match(message):
             sweep = (int(match[1]), int(match[2]))
+            # Parallel workers may log their "[i/n]" lines slightly out of order.
+            if position is None or sweep[0] == 1 or sweep[1] != position[1]:
+                position = sweep
+            position = max(position, sweep)
+            if not match[3]:
+                latest[worker] = {"name": match[4], "steps": None, "block_applications": None,
+                                  "queued": when, "started": None, "sweep": sweep,
+                                  "stage": stage, "worker": worker, "history": [],
+                                  "finished": False}
+                runs.append(latest[worker])
         elif match := START.match(message):
-            runs.append({"name": match[1], "steps": int(match[3].replace(",", "")),
-                         "block_applications": int(match[4]), "started": when, "sweep": sweep,
-                         "stage": stage, "history": [], "finished": False})
+            if not (run and run["name"] == match[1] and run["steps"] is None):
+                latest[worker] = run = {"name": match[1], "queued": when, "sweep": None,
+                                        "stage": stage, "worker": worker, "history": [],
+                                        "finished": False}
+                runs.append(run)
+            run.update(steps=int(match[3].replace(",", "")), block_applications=int(match[4]),
+                       started=when)
         else:
             event = message
             if STAGE.match(message):
-                stage = message
+                stage, position = message, None
     for run in runs:
         for point in run["history"]:
             point["validation"] = {k: float(v) for k, v in point["validation"].items()}
-    return {"runs": runs, "stage": stage, "event": event, "first": first, "last": last,
+    return {"runs": runs, "unfinished": [r for r in latest.values() if not r["finished"]],
+            "stage": stage, "event": event, "first": first, "last": last, "position": position,
             "done": bool(event and event.startswith("Done"))}
 
 
@@ -124,8 +155,46 @@ def _status(parsed: dict, quiet_minutes: float) -> str:
         return "running"
     if parsed["event"] and parsed["event"].startswith("Waiting"):
         return "waiting"
-    runs = parsed["runs"]
-    return "stalled" if runs and not runs[-1]["finished"] else "ended"
+    return "stalled" if parsed["unfinished"] else "ended"
+
+
+def _progress(run: dict, now: datetime) -> dict:
+    """A run in training, with its step and end time extrapolated from its logged pace."""
+    history = run["history"]
+    done = eta = progress = per_step = None
+    since = run["started"] or run["queued"]
+    elapsed = (now - since).total_seconds() if since else None
+    if run["started"] and history and history[-1]["time"]:
+        per_step = (history[-1]["time"] - run["started"]).total_seconds() / history[-1]["step"]
+        done = min(run["steps"], history[-1]["step"]
+                   + (now - history[-1]["time"]).total_seconds() / max(per_step, 1e-9))
+        eta = max(0.0, (run["steps"] - done) * per_step)
+        progress = done / run["steps"]
+    return {"name": run["name"], "worker": run["worker"], "steps": run["steps"],
+            "starting": run["steps"] is None,
+            "block_applications": run["block_applications"],
+            "validation_step": run.get("validation_step"), "estimated_step": done,
+            "progress": progress, "eta_seconds": eta, "seconds_per_step": per_step,
+            "sweep": run["sweep"], "started": _iso(since), "elapsed_seconds": elapsed,
+            "history": [{**point, "time": _iso(point["time"])} for point in history]}
+
+
+def _stage_eta(parsed: dict, active: list[dict]) -> float | None:
+    """Seconds until the current sweep ends: the active runs' remaining time plus the runs not
+    yet started at the mean duration of this stage's finished runs, shared over the workers.
+    An active run without a pace yet counts as a whole mean run."""
+    position = parsed["position"]
+    if not active or not position or position[1] <= 1:
+        return None
+    stage = parsed["unfinished"][-1]["stage"]
+    durations = [d for run in parsed["runs"] if run["stage"] == stage and run["finished"]
+                 and (d := _duration(run))]
+    if not durations:
+        return None
+    mean = sum(durations) / len(durations)
+    etas = [mean if run["eta_seconds"] is None else run["eta_seconds"] for run in active]
+    waiting = position[1] - position[0]
+    return max(max(etas), (sum(etas) + waiting * mean) / len(etas))
 
 
 def pipeline_summary(log: Path, now: datetime) -> dict | None:
@@ -136,39 +205,16 @@ def pipeline_summary(log: Path, now: datetime) -> dict | None:
     quiet = max(0.0, (now - updated).total_seconds() / 60)
     status = _status(parsed, quiet)
     runs = parsed["runs"]
-    summary = {"name": log.stem.removesuffix("-pipeline"), "log": log.name, "status": status,
-               "stage": parsed["stage"], "event": parsed["event"],
-               "started": _iso(parsed["first"]), "updated": _iso(updated),
-               "quiet_minutes": round(quiet, 1), "runs_started": len(runs),
-               "runs_finished": sum(run["finished"] for run in runs), "current": None}
-    current = runs[-1] if runs and status == "running" and not runs[-1]["finished"] else None
-    if current is None:
-        return summary
-    history = current["history"]
-    done = eta = progress = elapsed = None
-    if current["started"]:
-        elapsed = (now - current["started"]).total_seconds()
-        if history and history[-1]["time"]:
-            per_step = (history[-1]["time"] - current["started"]).total_seconds() / history[-1]["step"]
-            done = min(current["steps"], history[-1]["step"]
-                       + (now - history[-1]["time"]).total_seconds() / max(per_step, 1e-9))
-            eta = max(0.0, (current["steps"] - done) * per_step)
-            progress = done / current["steps"]
-    stage_eta = None
-    if eta is not None and current["sweep"] and current["sweep"][1] > 1:
-        index, total = current["sweep"]
-        durations = [d for run in runs[:-1] if run["stage"] == current["stage"] and run["finished"]
-                     and (d := _duration(run))]
-        if durations:
-            stage_eta = eta + (total - index) * sum(durations) / len(durations)
-    summary["current"] = {
-        "name": current["name"], "steps": current["steps"],
-        "block_applications": current["block_applications"],
-        "validation_step": current.get("validation_step"), "estimated_step": done,
-        "progress": progress, "eta_seconds": eta, "stage_eta_seconds": stage_eta,
-        "sweep": current["sweep"], "started": _iso(current["started"]), "elapsed_seconds": elapsed,
-        "history": [{**point, "time": _iso(point["time"])} for point in history]}
-    return summary
+    active = ([_progress(run, now) for run in parsed["unfinished"]]
+              if status == "running" else [])
+    active.sort(key=lambda run: (run["worker"] or 0))
+    return {"name": log.stem.removesuffix("-pipeline"), "log": log.name, "status": status,
+            "stage": parsed["stage"], "event": parsed["event"],
+            "started": _iso(parsed["first"]), "updated": _iso(updated),
+            "quiet_minutes": round(quiet, 1), "runs_started": len(runs),
+            "runs_finished": sum(run["finished"] for run in runs), "active": active,
+            "sweep_position": parsed["position"],
+            "stage_eta_seconds": _stage_eta(parsed, active)}
 
 
 def _iso(when: datetime | None) -> str | None:
@@ -335,7 +381,7 @@ def state(root: Path, now: datetime | None = None, gpu: bool = True) -> dict:
     logs = sorted(runs_root.glob("*.log")) if runs_root.is_dir() else []
     pipelines = [summary for log in logs if not log.stem.endswith("-console")
                  and (summary := pipeline_summary(log, now))]
-    live = {p["current"]["name"]: p["current"] for p in pipelines if p["current"]}
+    live = {run["name"]: run for p in pipelines for run in p["active"]}
     runs = scan_runs(runs_root, live) if runs_root.is_dir() else []
     return {"now": _iso(now), "root": str(root), "gpu": gpu_status() if gpu else None,
             "pipelines": pipelines, "runs": runs, "status": status_table(root / "README.md"),
@@ -354,8 +400,8 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/state":
             self._json(self.server.cached_state())
         elif url.path == "/api/run":
-            live = {p["current"]["name"]: p["current"]
-                    for p in self.server.cached_state()["pipelines"] if p["current"]}
+            live = {run["name"]: run for p in self.server.cached_state()["pipelines"]
+                    for run in p["active"]}
             detail = run_detail(root, query.get("id", ""), live)
             if detail is None:
                 self._send(404, b"no such run", "text/plain")

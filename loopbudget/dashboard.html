@@ -82,6 +82,8 @@ a { color: var(--accent); cursor: pointer; }
 <main>
   <section class="tab active" id="overview">
     <div class="stats" id="stats"></div>
+    <h2>Running now <span class="muted small" id="jobcount"></span></h2>
+    <div class="card"><table id="jobs"></table></div>
     <h2>Pipelines</h2>
     <div class="grid" id="pipelines"></div>
     <h2>Recently finished runs</h2>
@@ -201,6 +203,7 @@ function renderOverview() {
   ].map(([k, v]) => `<div class="stat"><span class="muted small">${k}</span><b>${v}</b></div>`).join("");
   const order = {running: 0, stalled: 1, waiting: 2, ended: 3, done: 4};
   const ps = [...S.pipelines].sort((a, b) => order[a.status] - order[b.status] || (b.updated || "").localeCompare(a.updated || ""));
+  renderJobs(ps);
   $("pipelines").innerHTML = ps.map(pipelineCard).join("");
   const recent = runs.filter((r) => r.status === "done").sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 12);
   $("recent").innerHTML = `<tr><th>finished</th><th>experiment</th><th>run</th><th class="num">validation macro</th><th class="num">test macro</th><th class="num">train time</th></tr>`
@@ -208,23 +211,44 @@ function renderOverview() {
     + `<td class="num">${pct(r.validation_macro)}</td><td class="num">${pct(r.test_macro)}</td><td class="num">${dur(r.train_seconds)}</td></tr>`).join("");
 }
 
+const worker = (c) => (c.worker == null ? "" : `w${c.worker}`);
+
+function progressText(c) {
+  if (c.starting) return "starting: setting up the device and data";
+  return c.progress == null ? "waiting for the first validation checkpoint"
+    : `≈ step ${Math.round(c.estimated_step).toLocaleString()} of ${c.steps.toLocaleString()} (${(100 * c.progress).toFixed(0)}%)`;
+}
+
+function renderJobs(ps) {
+  const jobs = ps.flatMap((p) => p.active.map((c) => ({p, c})));
+  $("jobcount").textContent = jobs.length ? `${jobs.length} job${jobs.length > 1 ? "s" : ""} sharing the GPU` : "";
+  $("jobs").innerHTML = jobs.length ? `<tr><th>pipeline</th><th>worker</th><th>run</th><th style="width:22%">progress</th><th></th>`
+    + `<th class="num">ms/step</th><th class="num">elapsed</th><th class="num">run ends</th></tr>`
+    + jobs.map(({p, c}) => `<tr class="row" data-run-name="${esc(c.name)}"><td>${esc(p.name)}</td><td>${worker(c) || "–"}</td>`
+      + `<td>${esc(c.name)}</td><td><div class="bar"><div style="width:${(100 * (c.progress ?? 0)).toFixed(1)}%"></div></div></td>`
+      + `<td class="small muted">${progressText(c)}</td>`
+      + `<td class="num">${c.seconds_per_step == null ? "–" : (1000 * c.seconds_per_step).toFixed(1)}</td>`
+      + `<td class="num">${dur(c.elapsed_seconds)}</td>`
+      + `<td class="num">${c.eta_seconds == null ? "–" : `${clock(S.now, c.eta_seconds)} (in ${dur(c.eta_seconds)})`}</td></tr>`).join("")
+    : '<tr><td class="muted">No runs are training.</td></tr>';
+}
+
 function pipelineCard(p) {
-  const c = p.current;
+  const jobs = p.active;
   let body = `<div class="muted small">${esc(p.stage || "")}${p.event && p.event !== p.stage ? `<br>latest: ${esc(p.event)}` : ""}</div>`;
-  if (c) {
-    const prog = c.progress ?? 0;
-    body += `<div style="margin-top:8px"><a data-run-name="${esc(c.name)}"><b>${esc(c.name)}</b></a>`
-      + ` <span class="muted small">${c.block_applications} block applications · ${c.steps.toLocaleString()} steps</span></div>`
-      + `<div class="bar"><div style="width:${(100 * prog).toFixed(1)}%"></div></div>`
-      + `<div class="small muted">${c.progress == null ? "waiting for the first validation checkpoint"
-          : `≈ step ${Math.round(c.estimated_step).toLocaleString()} (${(100 * prog).toFixed(0)}%)`}`
-      + ` · elapsed ${dur(c.elapsed_seconds)}`
-      + (c.eta_seconds != null ? ` · run ends ≈ ${clock(S.now, c.eta_seconds)} (in ${dur(c.eta_seconds)})` : "") + "</div>";
-    if (c.sweep && c.sweep[1] > 1) {
-      body += `<div class="small muted">run ${c.sweep[0]} of ${c.sweep[1]} in this stage`
-        + (c.stage_eta_seconds != null ? ` · stage ends ≈ ${clock(S.now, c.stage_eta_seconds)} (rough: mean of this stage's finished runs)` : "") + "</div>";
-    }
-    body += cascadeChart(c.history, {height: 150, xmax: c.steps, title: "validation accuracy (%) by carry cascade"});
+  const pos = p.sweep_position;
+  if (pos && pos[1] > 1) {
+    body += `<div class="small muted" style="margin-top:6px">${jobs.length > 1 ? `${jobs.length} runs in parallel · ` : ""}`
+      + `run ${pos[0]} of ${pos[1]} in this stage started`
+      + (p.stage_eta_seconds != null ? ` · stage ends ≈ ${clock(S.now, p.stage_eta_seconds)} (rough: mean of this stage's finished runs${jobs.length > 1 ? ", shared over the workers" : ""})` : "") + "</div>";
+  }
+  for (const c of jobs) {
+    body += `<div style="margin-top:8px">${worker(c) ? `<span class="badge running">${worker(c)}</span> ` : ""}<a data-run-name="${esc(c.name)}"><b>${esc(c.name)}</b></a>`
+      + (c.starting ? "" : ` <span class="muted small">${c.block_applications} block applications · ${c.steps.toLocaleString()} steps</span>`) + "</div>"
+      + `<div class="bar"><div style="width:${(100 * (c.progress ?? 0)).toFixed(1)}%"></div></div>`
+      + `<div class="small muted">${progressText(c)} · elapsed ${dur(c.elapsed_seconds)}`
+      + (c.eta_seconds != null ? ` · run ends ≈ ${clock(S.now, c.eta_seconds)} (in ${dur(c.eta_seconds)})` : "") + "</div>"
+      + (c.starting ? "" : cascadeChart(c.history, {height: jobs.length > 1 ? 110 : 150, xmax: c.steps, title: "validation accuracy (%) by carry cascade"}));
   }
   const quiet = p.quiet_minutes < 1 ? "just now" : `${dur(60 * p.quiet_minutes)} ago`;
   body += `<div class="small muted" style="margin-top:6px">${p.runs_finished}/${p.runs_started} runs finished`

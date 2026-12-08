@@ -4,12 +4,15 @@ from dataclasses import asdict, dataclass, replace
 from itertools import product
 import json
 import math
+import multiprocessing
 from pathlib import Path
 import platform
+import queue
 import random
 import shutil
 import subprocess
 import time
+import traceback
 from typing import Callable
 
 import torch
@@ -297,26 +300,104 @@ def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
 
 def sweep(base: TrainConfig, output: Path, blocks: list[int], loops: list[int],
           budgets: list[int], lrs: list[float], seeds: list[int], device: torch.device,
-          log: Callable[[str], None] = print) -> list[Path]:
+          log: Callable[[str], None] = print, workers: int = 1) -> list[Path]:
     """Train every combination, seed by seed; finished runs are skipped, partial ones redone.
 
-    A diverged run leaves `failed.json` (see docs/protocol.md) and the sweep moves on."""
+    A diverged run leaves `failed.json` (see docs/protocol.md) and the sweep moves on.
+    With workers > 1, that many processes share the device and each takes the next pending
+    run; their log lines start with "[w<worker>] ". A run's result does not depend on the
+    worker count. Run one sweep per output directory at a time."""
     configs = [replace(base, blocks=b, loops=l, budget=budget, lr=lr, init_seed=seed,
                        data_seed=seed)
                for seed, budget, b, l, lr in product(seeds, budgets, blocks, loops, lrs)]
-    runs = []
+    runs, pending = [], []
     for index, config in enumerate(configs, 1):
         run = output / run_name(config)
         runs.append(run)
+        label = f"[{index}/{len(configs)}] "
         if (run / "metrics.json").exists() or (run / "failed.json").exists():
-            log(f"[{index}/{len(configs)}] skip finished {run.name}")
-            continue
-        if run.exists():
-            shutil.rmtree(run)
-        log(f"[{index}/{len(configs)}] {run.name}")
-        try:
-            train(config, run, device, log)
-        except DivergedError as error:
-            write_json(run / "failed.json", {"config": asdict(config), "error": str(error)})
-            log(f"  diverged: {error}")
+            log(label + f"skip finished {run.name}")
+        elif workers > 1:
+            pending.append((label + run.name, config, run))
+        else:
+            _train_or_record(label + run.name, config, run, device, log)
+    if pending:
+        _train_parallel(pending, device, log, workers)
     return runs
+
+
+def _train_or_record(label: str, config: TrainConfig, run: Path, device: torch.device,
+                     log: Callable[[str], None]) -> None:
+    if run.exists():
+        shutil.rmtree(run)
+    log(label)
+    try:
+        train(config, run, device, log)
+    except DivergedError as error:
+        write_json(run / "failed.json", {"config": asdict(config), "error": str(error)})
+        log(f"  diverged: {error}")
+
+
+def _sweep_worker(worker: int, tasks, messages, device: str) -> None:
+    """Child process of a parallel sweep: trains queued runs until it receives None."""
+    def log(line: str) -> None:
+        messages.put(("log", worker, line))
+
+    try:
+        while (task := tasks.get()) is not None:
+            _train_or_record(*task, torch.device(device), log)
+    except BaseException:
+        messages.put(("error", worker, traceback.format_exc()))
+        return
+    messages.put(("exit", worker, None))
+
+
+def _train_parallel(pending: list[tuple[str, TrainConfig, Path]], device: torch.device,
+                    log: Callable[[str], None], workers: int) -> None:
+    """Spread runs over worker processes; only this process writes the log."""
+    context = multiprocessing.get_context("spawn")
+    tasks, messages = context.Queue(), context.Queue()
+    count = min(workers, len(pending))
+    for task in pending + [None] * count:
+        tasks.put(task)
+    processes = {worker: context.Process(target=_sweep_worker, daemon=True,
+                                         args=(worker, tasks, messages, str(device)))
+                 for worker in range(1, count + 1)}
+    for process in processes.values():
+        process.start()
+    active = set(processes)
+    try:
+        while active:
+            try:
+                kind, worker, text = messages.get(timeout=1.0)
+            except queue.Empty:
+                dead = [w for w in active if processes[w].exitcode not in (None, 0)]
+                if dead:
+                    raise RuntimeError(f"Sweep worker {dead[0]} exited with code "
+                                       f"{processes[dead[0]].exitcode}") from None
+                continue
+            if kind == "log":
+                log(f"[w{worker}] {text}")
+            elif kind == "exit":
+                active.discard(worker)
+            else:
+                raise RuntimeError(f"Sweep worker {worker} failed:\n{text}")
+    finally:
+        for process in processes.values():
+            if process.is_alive():
+                process.terminate()
+            process.join()
+
+
+def timestamped_log(path: Path | None = None) -> Callable[[str], None]:
+    """print() with a timestamp, also appended to `path`: the line format the dashboard reads."""
+    def log(message: str) -> None:
+        line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}"
+        print(line, flush=True)
+        if path is not None:
+            with path.open("a", encoding="utf-8") as file:
+                file.write(line + "\n")
+
+    if path is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    return log

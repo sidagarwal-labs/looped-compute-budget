@@ -9,7 +9,7 @@ from loopbudget.data import ANSWER_FORMATS, EVAL_SPLITS
 from loopbudget.explore import depth_table, onset_table, ripple_breakdown
 from loopbudget.report import collect, plot, plot_curves, table, write_csv
 from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
-                              train, write_json)
+                              timestamped_log, train, write_json)
 
 
 SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
@@ -54,6 +54,11 @@ def main(argv: list[str] | None = None) -> None:
     many.add_argument("--lrs", type=float, nargs="+", default=[TrainConfig().lr])
     many.add_argument("--seeds", type=int, nargs="+", default=[0],
                       help="each seed sets both the initialization and the data order")
+    many.add_argument("--workers", type=int, default=1,
+                      help="runs trained at once, each in its own process (default: 1)")
+    many.add_argument("--log", type=Path,
+                      help="also append timestamped progress here, e.g. runs/demo-pipeline.log "
+                           "(the dashboard reads runs/*.log)")
     for command in (one, many):
         _add_config_options(command, SHARED)
         command.add_argument("--output", type=Path, required=True)
@@ -110,9 +115,13 @@ def main(argv: list[str] | None = None) -> None:
         train(config, args.output, resolve_device(args.device))
         print(f"Saved {args.output / 'metrics.json'}")
     elif args.command == "sweep":
+        if args.workers < 1:
+            parser.error("--workers must be at least 1")
         base = TrainConfig(**_config(args, SHARED))
-        sweep(base, args.output, args.blocks, args.loops, args.budgets, args.lrs, args.seeds,
-              resolve_device(args.device))
+        log = timestamped_log(args.log) if args.log else print
+        runs = sweep(base, args.output, args.blocks, args.loops, args.budgets, args.lrs,
+                     args.seeds, resolve_device(args.device), log, args.workers)
+        log(f"Done: {len(runs)} runs in {args.output}")
     elif args.command == "evaluate":
         device = resolve_device(args.device)
         for run in find_runs(args.runs):

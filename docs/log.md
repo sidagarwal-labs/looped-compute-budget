@@ -164,3 +164,11 @@ what comes next.
 - Every arm learned in every seed. The 2x3 lead was +11.2 at 48,000 (separate runs).
 - Rate check at 96,000 (exploratory, partial grid): validation picks 2x1's 3e-3 over 1e-3 (92.5 against 88.5), so unlike at 48,000 the 2x1 rate does not explain the gap. 2x3 was run at 1e-3 only.
 - H8, H9 and the validation means were checked against the raw `eval-test.json` and `metrics.json` files with a separate script.
+
+## 2026-12-08: Parallel training jobs
+
+- Each training process keeps one CPU core busy while the GPU idles most of each step (see "Why runs are slow"), so several processes can share the GPU. Benchmark: k identical 2x3 jobs (1,500 steps) started together while Experiment 7 kept training, so k + 1 trainers. Total steps/s over the k jobs: 20.5, 30.6, 42.5, 44.5 for k = 1-4 (mean ms/step per job 48.8, 66.3, 72.0, 91.2). Adding Experiment 7's own rate, combined block-steps/s were 215, 257, 327 and 341 for 2-5 trainers: little gain past 4. With 4 trainers the CPU was 93-95% busy and the GPU 31%.
+- All 10 benchmark jobs ended with the same weights (identical SHA-256) and loss. Concurrency changes wall time (`train_seconds`) only, as [protocol 4](protocol-4.md) assumed.
+- Added `sweep --workers N` (N long-lived worker processes; the parent alone writes the log, prefixing each line with `[wN]`) and `sweep --log PATH` (timestamped pipeline log ending in `Done:`). A/B on a 6-run sweep (2x1 and 2x3, 6,000 block-steps, seeds 1-3, Experiment 7 training throughout): 582 s with 1 worker, 244 s with 3 (2.38x; 61.8 against 147.3 block-steps/s). All 6 runs had tensor-identical weights and identical per-example validation outcomes in both modes. The summed `train_seconds` barely moved (543.5 against 543.6 s); the gap to 3x is worker start-up (10-35 s each) and the last run training alone.
+- The dashboard's "Running now" view lists every concurrent job with its worker, progress and end time; the stage ETA counts parallel workers.
+- Experiment 7 keeps its sequential schedule: it was not changed mid-run, although protocols fix what is trained, not how runs are scheduled.

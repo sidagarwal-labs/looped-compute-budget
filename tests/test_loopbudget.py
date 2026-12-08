@@ -183,9 +183,14 @@ class ModelAndTrainingTests(unittest.TestCase):
                      "--device", "cpu"]
             with redirect_stdout(io.StringIO()):
                 main(sweep)
+            log = Path(directory) / "sweep-pipeline.log"
             with redirect_stdout(io.StringIO()) as second:
-                main(sweep)
+                main(sweep + ["--log", str(log)])
             self.assertEqual(second.getvalue().count("skip finished"), 2)
+            lines = log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 3)
+            self.assertRegex(lines[-1], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d Done: 2 runs in ")
+            self.assertEqual(dashboard.pipeline_summary(log, datetime.now())["status"], "done")
             with redirect_stdout(io.StringIO()):
                 main(["evaluate", "--runs", str(runs), "--split", "test", "--per-bucket", "5",
                       "--device", "cpu"])
@@ -234,6 +239,37 @@ class ModelAndTrainingTests(unittest.TestCase):
             self.assertEqual(onset_steps(runs, threshold=0.0),
                              {(1, 1, 1e-3): {0: 4}, (1, 2, 1e-3): {0: None}})
             self.assertEqual(onset_steps(runs, threshold=1.01)[(1, 1, 1e-3)], {0: None})
+
+    def test_parallel_sweep_matches_the_sequential_one(self) -> None:
+        base = TrainConfig(digits=3, width=16, heads=2, blocks=1, batch_size=4, evaluations=1,
+                           eval_per_bucket=5)
+        grid = ([1], [1, 2], [4], [1e-3], [0, 1])
+        with tempfile.TemporaryDirectory() as directory:
+            cpu, messages = torch.device("cpu"), []
+            alone = sweep(base, Path(directory) / "alone", *grid, cpu, lambda _: None)
+            shared = sweep(base, Path(directory) / "shared", *grid, cpu, messages.append, workers=2)
+            for one, two in zip(alone, shared):
+                first, second = (torch.load(run / "checkpoint.pt", weights_only=True)["model"]
+                                 for run in (one, two))
+                self.assertTrue(all(torch.equal(first[k], second[k]) for k in first))
+                self.assertEqual(*[json.loads((run / "metrics.json").read_text())["validation"]
+                                   for run in (one, two)])
+            self.assertTrue(messages and all(m.startswith(("[w1] ", "[w2] ")) for m in messages))
+            self.assertEqual(sorted(m.split("] ", 1)[1] for m in messages if "/4]" in m),
+                             sorted(f"[{i}/4] {run.name}" for i, run in enumerate(shared, 1)))
+            again: list[str] = []
+            sweep(base, Path(directory) / "shared", *grid, cpu, again.append, workers=2)
+            self.assertEqual(sum("skip finished" in m for m in again), 4)
+
+    def test_a_failing_parallel_worker_stops_the_sweep(self) -> None:
+        base = TrainConfig(digits=3, width=16, heads=2, blocks=1, batch_size=4, evaluations=1,
+                           eval_per_bucket=5)
+        with tempfile.TemporaryDirectory() as directory:
+            blocker = Path(directory) / "not-a-directory"
+            blocker.write_text("", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Sweep worker \\d failed"):
+                sweep(base, blocker, [1], [1, 2], [4], [1e-3], [0], torch.device("cpu"),
+                      lambda _: None, workers=2)
 
     def test_training_stops_at_the_accuracy_target(self) -> None:
         base = TrainConfig(digits=3, width=16, heads=2, blocks=1, budget=4, batch_size=4,
@@ -437,20 +473,65 @@ class DashboardTests(unittest.TestCase):
             log = Path(directory) / "exp9-pipeline.log"
             log.write_text(LOG, encoding="utf-8")
             summary = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 1, 30))
-            current = summary["current"]
+            [current] = summary["active"]
             self.assertEqual((summary["status"], summary["runs_finished"], summary["runs_started"]),
                              ("running", 1, 2))
             self.assertEqual(current["name"], "b2-l3-B100-lr0.001-s1")
             # 20 steps took 20 s, so 10 s later the run is at about step 30 of 40.
             self.assertEqual((current["estimated_step"], current["eta_seconds"], current["progress"]),
                              (30, 10, 0.75))
-            self.assertEqual(current["stage_eta_seconds"], 10 + 60)  # one more 60 s run
+            self.assertEqual(summary["stage_eta_seconds"], 10 + 60)  # one more 60 s run
             self.assertIsNone(current["history"][0]["train_loss"])
             stale = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 11, 0))
-            self.assertEqual((stale["status"], stale["current"]), ("stalled", None))
+            self.assertEqual((stale["status"], stale["active"]), ("stalled", []))
             log.write_text(LOG + "2026-12-08 10:02:00 Done: results/x.md\n", encoding="utf-8")
             finished = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 2))
-            self.assertEqual((finished["status"], finished["current"]), ("done", None))
+            self.assertEqual((finished["status"], finished["active"]), ("done", []))
+
+    def test_parallel_workers_each_have_a_live_run(self) -> None:
+        start = "parameters=1,000 steps=100 block_applications=2 device=cuda"
+        text = LOG + (
+            "2026-12-08 10:01:00 Stage 2: parallel\n"
+            "2026-12-08 10:01:00 [1/6] skip finished b2-l1-B100-lr0.001-s1\n"
+            "2026-12-08 10:01:02 [w1] [2/6] b2-l1-B100-lr0.001-s2\n"
+            "2026-12-08 10:01:02 [w2] [3/6] b2-l1-B100-lr0.001-s3\n"
+            f"2026-12-08 10:01:02 [w1] b2-l1-B100-lr0.001-s2: {start}\n"
+            f"2026-12-08 10:01:02 [w2] b2-l1-B100-lr0.001-s3: {start}\n"
+            "2026-12-08 10:02:02 [w2]   step=   100 loss=0.2000 natural=0.900 c0=1.00 c1=0.80\n"
+            "2026-12-08 10:02:02 [w2] [4/6] b2-l1-B100-lr0.001-s4\n"
+            f"2026-12-08 10:02:02 [w2] b2-l1-B100-lr0.001-s4: {start}\n"
+            "2026-12-08 10:02:42 [w1]   step=    50 loss=0.3000 natural=0.700 c0=0.97 c1=0.30\n"
+            "2026-12-08 10:02:42 [w2]   step=    50 loss=0.4000 natural=0.600 c0=0.95 c1=0.20\n")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "exp9-pipeline.log"
+            log.write_text(text, encoding="utf-8")
+            summary = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 3, 2))
+            one, two = summary["active"]
+            self.assertEqual([(r["worker"], r["name"], r["sweep"]) for r in (one, two)],
+                             [(1, "b2-l1-B100-lr0.001-s2", (2, 6)),
+                              (2, "b2-l1-B100-lr0.001-s4", (4, 6))])
+            self.assertEqual([h["validation"]["1"] for h in one["history"]], [0.3])
+            # w1 needed 100 s for 50 steps and w2 40 s; both are 20 s further on.
+            self.assertEqual((one["estimated_step"], two["estimated_step"]), (60, 75))
+            self.assertEqual((one["eta_seconds"], two["eta_seconds"]), (80, 20))
+            # Two runs wait at the stage's mean duration (60 s), shared by two workers.
+            self.assertEqual(summary["stage_eta_seconds"], (80 + 20 + 2 * 60) / 2)
+            self.assertEqual((summary["runs_finished"], summary["sweep_position"]), (2, (4, 6)))
+            # A third worker took run 5 but is still setting up: listed, counted as a mean run.
+            log.write_text(text + "2026-12-08 10:03:00 [w3] [5/6] b2-l1-B100-lr0.001-s5\n",
+                           encoding="utf-8")
+            summary = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 3, 2))
+            three = summary["active"][2]
+            self.assertEqual((three["worker"], three["starting"], three["steps"],
+                              three["elapsed_seconds"]), (3, True, None, 2))
+            self.assertEqual(summary["sweep_position"], (5, 6))
+            self.assertEqual(summary["stage_eta_seconds"], max(80, (80 + 20 + 60 + 60) / 3))
+            log.write_text(text + "2026-12-08 10:03:00 Stage 2: parallel\n"
+                           "2026-12-08 10:03:00 [6/6] b2-l1-B100-lr0.001-s6\n"
+                           f"2026-12-08 10:03:00 b2-l1-B100-lr0.001-s6: {start}\n",
+                           encoding="utf-8")
+            restarted = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 3, 2))
+            self.assertEqual([r["name"] for r in restarted["active"]], ["b2-l1-B100-lr0.001-s6"])
 
     def test_logs_mixing_utf8_and_utf16_are_parsed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -460,7 +541,7 @@ class DashboardTests(unittest.TestCase):
                 "\n", "\r\n").encode("utf-16"))
             summary = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 1, 30))
             self.assertEqual((summary["runs_finished"], summary["runs_started"]), (1, 2))
-            self.assertEqual(summary["current"]["name"], "b2-l3-B100-lr0.001-s1")
+            self.assertEqual(summary["active"][0]["name"], "b2-l3-B100-lr0.001-s1")
 
     def test_state_combines_runs_live_progress_and_readme_status(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

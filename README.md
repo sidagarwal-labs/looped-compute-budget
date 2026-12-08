@@ -119,9 +119,15 @@ py -3.11 -m venv .venv
 `analyze`, `explore` and `dashboard` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_7.py`
 run each experiment end to end.
 
+`sweep --workers 3 --log runs\<name>-pipeline.log` trains three runs at once, one process each,
+and logs them for the dashboard. Results do not depend on the worker count (same weights, checked
+tensor by tensor). On an 8-core CPU with an RTX 2070 the CPU is the limit: about 3-4 training
+processes at once; a 6-run sweep took 244 s with 3 workers against 582 s with 1 ([log](docs/log.md)).
+
 `.\.venv\Scripts\python.exe -m loopbudget dashboard` serves a read-only live view at
-http://127.0.0.1:8050: pipeline progress and ETAs, every run's accuracy by cascade and its
-curves, and the reports and figures.
+http://127.0.0.1:8050: every job running now (parallel workers included) with its progress and
+end time, pipeline ETAs, every run's accuracy by cascade and its curves, and the reports and
+figures.
 
 ## Layout
 
