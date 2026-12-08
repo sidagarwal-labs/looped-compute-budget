@@ -249,3 +249,17 @@ def loop_slope(onsets: dict[int, dict[int, int | None]], censor: int) -> dict:
              else "slower per step" if low > SLOPE_BAND else "between bands")
     return {"loops": loops, "seeds": seeds, "slopes": slopes, "mean": mean, "low": low,
             "high": high, "censored": censored, "verdict": verdict, "shape": shape}
+
+
+def select_onset_rates(onsets: Onsets, censor: int) -> dict[tuple[int, int], float]:
+    """Per arm, the learning rate with the lowest median onset over seeds (docs/protocol-5.md).
+
+    A run that never reaches the threshold counts as `censor` steps. Ties go to the lower
+    mean onset, then to the lower rate."""
+    best: dict[tuple[int, int], tuple[float, float, float]] = {}
+    for (blocks, loops, lr), by_seed in onsets.items():
+        values = [censor if v is None else v for v in by_seed.values()]
+        key = (statistics.median(values), statistics.mean(values), lr)
+        if (blocks, loops) not in best or key < best[(blocks, loops)]:
+            best[(blocks, loops)] = key
+    return {arm: key[2] for arm, key in sorted(best.items())}

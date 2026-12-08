@@ -39,6 +39,7 @@ class TrainConfig:
     eval_per_bucket: int = 200
     train_max_cascade: int = 20
     answer_format: str = "plain"
+    stop_accuracy: float | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.digits <= 20:
@@ -59,6 +60,8 @@ class TrainConfig:
         if not (math.isfinite(self.lr) and self.lr > 0 and 0 <= self.warmup < 1
                 and 0 < self.final_lr <= 1 and self.weight_decay >= 0):
             raise ValueError("Use lr > 0, 0 <= warmup < 1, 0 < final_lr <= 1, weight_decay >= 0")
+        if self.stop_accuracy is not None and not 0 <= self.stop_accuracy <= 1:
+            raise ValueError("stop_accuracy must be between 0 and 1, or None")
 
     @property
     def length(self) -> int:
@@ -173,7 +176,10 @@ def initial_state(config: TrainConfig,
 
 def train(config: TrainConfig, output: Path, device: torch.device,
           log: Callable[[str], None] = print) -> dict:
-    """Train once, evaluating validation buckets at evenly spaced steps."""
+    """Train once, evaluating validation buckets at evenly spaced steps.
+
+    With `stop_accuracy` set, training ends at the first evaluation where cascade-0
+    validation accuracy reaches it (docs/protocol-5.md)."""
     if (output / "metrics.json").exists():
         raise FileExistsError(f"{output} already holds a finished run")
     output.mkdir(parents=True, exist_ok=True)
@@ -188,6 +194,7 @@ def train(config: TrainConfig, output: Path, device: torch.device,
         f"block_applications={config.blocks * config.loops} device={device}")
     history: list[dict] = []
     scores: dict = {}
+    stopped_at = None
     running_loss, losses, train_seconds = torch.zeros((), device=device), 0, 0.0
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -228,6 +235,11 @@ def train(config: TrainConfig, output: Path, device: torch.device,
             log(f"  step={step:>6} loss={mean_loss:.4f} "
                 f"natural={scores['summary']['natural']:.3f} "
                 + " ".join(f"c{k}={s['accuracy']:.2f}" for k, s in scores["buckets"].items()))
+            if (config.stop_accuracy is not None
+                    and scores["buckets"]["0"]["accuracy"] >= config.stop_accuracy):
+                stopped_at = step
+                log(f"  stopped: cascade-0 accuracy >= {config.stop_accuracy:g}")
+                break
             synchronize(device)
             started = time.perf_counter()
     torch.save({"version": 1, "config": asdict(config), "model": model.state_dict()},
@@ -240,6 +252,8 @@ def train(config: TrainConfig, output: Path, device: torch.device,
         if device.type == "cuda" else None,
         "history": history, "validation": scores, "environment": environment(device),
     }
+    if config.stop_accuracy is not None:
+        result["stopped_at"] = stopped_at
     write_json(output / "metrics.json", result)
     return result
 

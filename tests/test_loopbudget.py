@@ -11,7 +11,8 @@ from unittest import mock
 import torch
 
 from loopbudget.analysis import (arm_scores, compare_arms, evaluate_hypotheses, final_scores,
-                                 loop_slope, onset_steps, select_learning_rates)
+                                 loop_slope, onset_steps, select_learning_rates,
+                                 select_onset_rates)
 from loopbudget.cli import main
 from loopbudget.explore import faithfulness, implied_answer
 from loopbudget.data import (IGNORE, VOCAB, Problem, cascade_probabilities, encode,
@@ -227,6 +228,24 @@ class ModelAndTrainingTests(unittest.TestCase):
                              {(1, 1, 1e-3): {0: 4}, (1, 2, 1e-3): {0: None}})
             self.assertEqual(onset_steps(runs, threshold=1.01)[(1, 1, 1e-3)], {0: None})
 
+    def test_training_stops_at_the_accuracy_target(self) -> None:
+        base = TrainConfig(digits=3, width=16, heads=2, blocks=1, budget=4, batch_size=4,
+                           evaluations=2, eval_per_bucket=5)
+        with tempfile.TemporaryDirectory() as directory:
+            cpu = torch.device("cpu")
+            stopped = training.train(replace(base, stop_accuracy=0.0), Path(directory) / "a",
+                                     cpu, lambda _: None)
+            full = training.train(replace(base, stop_accuracy=1.0), Path(directory) / "b",
+                                  cpu, lambda _: None)
+            self.assertEqual(([h["step"] for h in stopped["history"]], stopped["stopped_at"]),
+                             ([2], 2))
+            self.assertEqual(([h["step"] for h in full["history"]], full["stopped_at"]),
+                             ([2, 4], None))
+            self.assertNotIn("stopped_at", training.train(base, Path(directory) / "c", cpu,
+                                                          lambda _: None))
+        with self.assertRaises(ValueError):
+            replace(base, stop_accuracy=1.5)
+
 
 class AnalysisTests(unittest.TestCase):
     @staticmethod
@@ -299,6 +318,15 @@ class AnalysisTests(unittest.TestCase):
         result = loop_slope(censored, censor=3200)
         self.assertGreater(result["low"], -0.3)
         self.assertEqual((result["verdict"], result["censored"][1]), ("inconclusive", 1))
+
+    def test_onset_rate_choice_prefers_median_then_mean_then_lower_rate(self) -> None:
+        onsets = {(2, 1, 1e-3): {1: 2000, 2: 2400, 3: None},
+                  (2, 1, 3e-3): {1: 1000, 2: 2400, 3: 5000},
+                  (2, 2, 5e-4): {1: 1000}, (2, 2, 1e-3): {1: 1000},
+                  (2, 3, 1e-3): {1: None, 2: None, 3: None},
+                  (2, 3, 2e-3): {1: 5900, 2: None, 3: None}}
+        self.assertEqual(select_onset_rates(onsets, censor=6000),
+                         {(2, 1): 3e-3, (2, 2): 5e-4, (2, 3): 2e-3})
 
 
 class OracleCarryModel(torch.nn.Module):

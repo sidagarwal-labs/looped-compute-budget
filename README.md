@@ -36,7 +36,11 @@ Experiment 4 (learning onset, equal optimizer steps):
 
 - **H6:** more loops do not substantially cut the optimizer steps needed before the model learns (cascade-0 accuracy >= 90%). If so, at matched compute, loops delay learning.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md) and [Experiment 4](docs/protocol-4.md).
+Experiment 5 (learning onset, best rate per arm):
+
+- **H7:** H6 still holds when each loop count gets its own best learning rate.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md) and [Experiment 5](docs/protocol-5.md).
 
 ## Status
 
@@ -47,6 +51,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Queued after Experiment 1 |
 | [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
 | [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | H6 supported at rate 1e-3; rate 3e-3 running |
+| [5. Onset at best rates](docs/protocol-5.md) | Does that hold when each loop count gets its own best learning rate? | Queued after Experiment 4 |
 
 Progress is recorded in the [research log](docs/log.md).
 
@@ -84,7 +89,7 @@ py -3.11 -m venv .venv
 ```
 
 `python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`,
-`analyze` and `explore` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_4.py`
+`analyze` and `explore` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_5.py`
 run each experiment end to end.
 
 ## Layout

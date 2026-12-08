@@ -79,3 +79,10 @@ what comes next.
 - 6×1 reached onset before 2×3 in all 5 seeds, but at equal steps 2×3 beat 6×1 on cascades 2–4 by 12.9 points (0/5 seeds favour 6×1).
 - At equal steps, 2×2, 2×3 and 2×4 beat 2×1 on cascades 2–4 (+5.3, +13.8, +9.4 points); 2×6 did not pass the rule (3/5 seeds).
 - **Next:** rate 3e-3 (running), then compare with Experiment 1 at matched compute.
+
+## 2026-12-08: Experiment 5 pre-registered
+
+- Experiment 4 gave every arm the same rate. In its seed 1 at 3e-3, 2x1 reached onset only at step 5,900 and 2x2 never did, while 2x3 did at 3,300. So the best rate may depend on loops, and a shared rate could explain H6.
+- [Experiment 5](protocol-5.md) adds rates 5e-4 and 2e-3 to Experiment 4's 1e-3 and 3e-3, picks each arm's rate with the lowest median onset, and refits b (**H7**, same bands as H6). If an arm's best rate is at the grid edge, the grid is extended by one rate for that arm.
+- Added `stop_accuracy` to `TrainConfig` (off by default): new runs stop at onset, which roughly halves their cost without changing onset. Added `select_onset_rates` and tests (28 pass).
+- **Next:** Experiment 5 starts automatically when Experiment 4 finishes.

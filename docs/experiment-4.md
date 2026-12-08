@@ -60,6 +60,7 @@ compute directly; this prediction is untested.
 ## Limitations
 
 - One rate so far, a constant schedule (Experiment 1 uses cosine), 100-step resolution.
+  Every arm shares the rate; [Experiment 5](protocol-5.md) gives each arm its best rate.
 - Exploratory: the first checkpoint at >= 5% cascade-0 accuracy also comes no earlier with
   more loops (median 1,300, 1,500, 2,200, 2,100, 3,400 steps for 1, 2, 3, 4, 6 loops).
 - Cascade 4 has a single answer (`09999~`), so collapsed models can score there.
