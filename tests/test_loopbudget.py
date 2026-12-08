@@ -58,6 +58,19 @@ class DataTests(unittest.TestCase):
         self.assertTrue(all(split_of(p.a, p.b, 4) == "train"
                             for p in (sample_train(rng, 4) for _ in range(2000))))
 
+    def test_cascade_holdout_is_opt_in_and_leaves_default_runs_unchanged(self) -> None:
+        default = TrainConfig()
+        self.assertIsNone(default.max_cascade)
+        self.assertEqual(training.run_name(default), "b2-l1-B24000-lr0.001-s0")
+        first, second = random.Random(3), random.Random(3)
+        self.assertEqual([sample_train(first, 4, default.max_cascade) for _ in range(500)],
+                         [sample_train(second, 4) for _ in range(500)])
+        held_out = replace(default, train_max_cascade=1)
+        self.assertEqual(training.run_name(held_out), "b2-l1-B24000-lr0.001-s0-c1")
+        rng = random.Random(4)
+        sampled = [sample_train(rng, 4, held_out.max_cascade) for _ in range(3000)]
+        self.assertEqual({p.cascade for p in sampled}, {0, 1})
+
     def test_only_answer_tokens_are_targets(self) -> None:
         problem = Problem(47, 58, 2)
         inputs, targets = to_tensors([problem], torch.device("cpu"))

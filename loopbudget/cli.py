@@ -12,13 +12,14 @@ from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_devi
 
 
 SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
-          "evaluations", "eval_per_bucket")
+          "evaluations", "eval_per_bucket", "train_max_cascade")
 PER_RUN = ("blocks", "loops", "budget", "lr", "init_seed", "data_seed")
 HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x loops",
         "final_lr": "learning rate at the last step, as a fraction of --lr",
         "warmup": "fraction of steps spent on linear warmup",
         "evaluations": "validation checkpoints spread evenly over training",
-        "eval_per_bucket": "validation problems per cascade length"}
+        "eval_per_bucket": "validation problems per cascade length",
+        "train_max_cascade": "drop training problems with longer cascades; >= digits keeps all"}
 
 
 def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...]) -> None:

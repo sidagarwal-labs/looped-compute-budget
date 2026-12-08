@@ -37,10 +37,13 @@ class TrainConfig:
     data_seed: int = 0
     evaluations: int = 10
     eval_per_bucket: int = 200
+    train_max_cascade: int = 20
 
     def __post_init__(self) -> None:
         if not 1 <= self.digits <= 20:
             raise ValueError("digits must be between 1 and 20")
+        if self.train_max_cascade < 0:
+            raise ValueError("train_max_cascade must be non-negative")
         if min(self.blocks, self.loops, self.batch_size, self.evaluations,
                self.eval_per_bucket) < 1:
             raise ValueError("blocks, loops, batch size, and evaluation counts must be positive")
@@ -58,10 +61,17 @@ class TrainConfig:
         """Optimizer steps: the budget is spent on depth (loops) or on more updates."""
         return self.budget // (self.blocks * self.loops)
 
+    @property
+    def max_cascade(self) -> int | None:
+        """Longest cascade allowed in training data, or None when nothing is held out."""
+        return self.train_max_cascade if self.train_max_cascade < self.digits else None
+
 
 def run_name(config: TrainConfig) -> str:
     name = f"b{config.blocks}-l{config.loops}-B{config.budget}-lr{config.lr:g}-s{config.init_seed}"
-    return name if config.data_seed == config.init_seed else f"{name}-d{config.data_seed}"
+    if config.data_seed != config.init_seed:
+        name += f"-d{config.data_seed}"
+    return name if config.max_cascade is None else f"{name}-c{config.max_cascade}"
 
 
 def learning_rate(config: TrainConfig, step: int) -> float:
@@ -169,7 +179,8 @@ def train(config: TrainConfig, output: Path, device: torch.device,
         for group in optimizer.param_groups:
             group["lr"] = learning_rate(config, step)
         inputs, targets = to_tensors(
-            [sample_train(rng, config.digits) for _ in range(config.batch_size)], device)
+            [sample_train(rng, config.digits, config.max_cascade)
+             for _ in range(config.batch_size)], device)
         loss = loss_for(model, inputs, targets)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()

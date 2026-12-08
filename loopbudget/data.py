@@ -61,10 +61,12 @@ def split_of(a: int, b: int, digits: int) -> str:
     return "validation" if bucket == 0 else "test" if bucket == 1 else "train"
 
 
-def sample_train(rng: random.Random, digits: int) -> Problem:
-    """Uniform random operands, rejecting pairs that belong to validation or test."""
+def sample_train(rng: random.Random, digits: int, max_cascade: int | None = None) -> Problem:
+    """Uniform random operands, rejecting validation/test pairs and, if set, longer cascades."""
     while True:
         problem = Problem(rng.randrange(10**digits), rng.randrange(10**digits), digits)
+        if max_cascade is not None and problem.cascade > max_cascade:
+            continue
         if split_of(problem.a, problem.b, digits) == "train":
             return problem
 
