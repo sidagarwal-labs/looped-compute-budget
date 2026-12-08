@@ -50,7 +50,11 @@ Experiment 7 (each arm's rate tuned per budget on seeds 1–5, decided on fresh 
 - **H10:** at 48,000 block-steps, 2 blocks × 3 loops beats 1 loop on cascades 2–3.
 - **H11:** the same at 24,000.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md) and [Experiment 7](docs/protocol-7.md).
+Experiment 8 (96,000 block-steps, wider grid and fresh seeds 11–15):
+
+- **H12:** after tuning each arm on validation seeds 1–5, 2x3 beats 2x1 on fresh seeds.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md), [Experiment 7](docs/protocol-7.md) and [Experiment 8](docs/protocol-8.md).
 
 ## Status
 
@@ -64,6 +68,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [5. Onset at best rates](docs/experiment-5.md) | Does that hold when each loop count gets its own best learning rate? | Done: H7 supported |
 | [6. More compute](docs/experiment-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Done: H8 narrowly supported (3 loops beat 1 by +6.3 points, 4/5 seeds); H9 not supported (2 loops best) |
 | [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (tied at 48,000); H11: 1 loop better at 24,000 |
+| [8. Fresh 96k confirmation](docs/protocol-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Pre-registered; in progress |
 
 Progress is recorded in the [research log](docs/log.md).
 
@@ -115,8 +120,8 @@ py -3.11 -m venv .venv
 ```
 
 `python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`,
-`analyze`, `explore` and `dashboard` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_7.py`
-run each experiment end to end.
+`analyze`, `explore` and `dashboard` commands. Scripts in `scripts\run_experiment_*.py` run
+experiments end to end.
 
 `sweep --workers 3 --log runs\<name>-pipeline.log` trains three runs at once, one process each,
 and logs them for the dashboard. Results do not depend on the worker count (same weights, checked
@@ -141,7 +146,7 @@ figures.
 
 ## Next
 
-- Test the 96,000 loop lead on fresh seeds with both arms' rates tuned (pre-registered).
+- Finish Experiment 8's fresh-seed confirmation of the 96,000 loop lead.
 - Train new experiments with CUDA graphs: one process ran 5.5x more steps per second ([log](docs/log.md)).
 - Try input injection and adaptive halting.
 

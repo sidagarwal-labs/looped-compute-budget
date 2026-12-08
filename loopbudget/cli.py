@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
-from loopbudget.data import ANSWER_FORMATS, EVAL_SPLITS
+from loopbudget.data import ANSWER_FORMATS, EVAL_SEED, EVAL_SPLITS
 from loopbudget.explore import depth_table, onset_table, ripple_breakdown
 from loopbudget.report import collect, plot, plot_curves, table, write_csv
 from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
@@ -69,6 +69,8 @@ def main(argv: list[str] | None = None) -> None:
                             help="one run directory, or a directory of runs")
     evaluation.add_argument("--split", choices=EVAL_SPLITS, required=True)
     evaluation.add_argument("--per-bucket", type=int, default=400)
+    evaluation.add_argument("--eval-seed", type=int, default=EVAL_SEED,
+                            help=f"evaluation problem seed (default: {EVAL_SEED})")
     evaluation.add_argument("--loops", type=int, nargs="+",
                             help="test-time loop counts (exploratory; writes eval-<split>-depth.json)")
     evaluation.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
@@ -125,7 +127,9 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "evaluate":
         device = resolve_device(args.device)
         for run in find_runs(args.runs):
-            print(f"Saved {evaluate_run(run, args.split, device, args.per_bucket, args.loops, args.force)}")
+            path = evaluate_run(run, args.split, device, args.per_bucket, args.loops,
+                                args.force, args.eval_seed)
+            print(f"Saved {path}")
     elif args.command == "select-lr":
         scores, failed = final_scores(args.runs, "validation")
         choices = select_learning_rates(scores)

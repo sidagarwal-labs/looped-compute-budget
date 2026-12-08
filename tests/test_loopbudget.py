@@ -72,6 +72,8 @@ class DataTests(unittest.TestCase):
                            for problems in buckets.values() for p in problems}
             self.assertEqual(len(keys[split]), 5 * 40)
         self.assertTrue(keys["validation"].isdisjoint(keys["test"]))
+        self.assertNotEqual(evaluation_set("test", 4, 20, 20261208),
+                            evaluation_set("test", 4, 20, 20261209))
         rng = random.Random(1)
         self.assertTrue(all(split_of(p.a, p.b, 4) == "train"
                             for p in (sample_train(rng, 4) for _ in range(2000))))
@@ -193,7 +195,11 @@ class ModelAndTrainingTests(unittest.TestCase):
             self.assertEqual(dashboard.pipeline_summary(log, datetime.now())["status"], "done")
             with redirect_stdout(io.StringIO()):
                 main(["evaluate", "--runs", str(runs), "--split", "test", "--per-bucket", "5",
-                      "--device", "cpu"])
+                      "--eval-seed", "20261209", "--device", "cpu"])
+            evaluated = json.loads((runs / "b1-l1-B8-lr0.001-s0" / "eval-test.json")
+                                   .read_text(encoding="utf-8"))
+            self.assertEqual(evaluated["eval_seed"], 20261209)
+            with redirect_stdout(io.StringIO()):
                 main(["evaluate", "--runs", str(runs), "--split", "test", "--per-bucket", "5",
                       "--loops", "1", "3", "--device", "cpu"])
             with redirect_stdout(io.StringIO()) as printed:

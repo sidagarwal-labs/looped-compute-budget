@@ -282,15 +282,16 @@ def load_run(run: Path, device: torch.device) -> tuple[TrainConfig, LoopedTransf
 
 
 def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
-                 loops: list[int] | None = None, force: bool = False) -> Path:
+                 loops: list[int] | None = None, force: bool = False,
+                 eval_seed: int = EVAL_SEED) -> Path:
     """Score one run per cascade bucket; `loops` evaluates other test-time loop counts."""
     path = run / (f"eval-{split}.json" if loops is None else f"eval-{split}-depth.json")
     if path.exists() and not force:
         raise FileExistsError(f"{path} exists; pass --force to replace it")
     config, model = load_run(run, device)
-    buckets = evaluation_set(split, config.digits, per_bucket)
+    buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
     write_json(path, {
-        "split": split, "per_bucket": per_bucket, "eval_seed": EVAL_SEED,
+        "split": split, "per_bucket": per_bucket, "eval_seed": eval_seed,
         "trained_loops": config.loops,
         "results": {str(count): score_buckets(model, buckets, device, count, config.answer_format)
                     for count in (loops or [config.loops])},
