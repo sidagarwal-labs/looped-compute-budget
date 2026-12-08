@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looped Compute Budget · dashboard</title>
+<style>
+:root { --bg:#0f1419; --panel:#171d24; --line:#2a323c; --text:#e6e8eb; --muted:#8b949e;
+        --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+       background: var(--bg); color: var(--text); }
+header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; flex-wrap: wrap;
+         border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+nav button { background: none; border: 0; color: var(--muted); padding: 6px 10px; cursor: pointer;
+             font: inherit; border-radius: 6px; }
+nav button.active { color: var(--text); background: var(--panel); }
+.chips { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+        padding: 3px 10px; color: var(--muted); font-size: 12px; }
+.chip b { color: var(--text); font-weight: 600; }
+main { padding: 16px 20px; max-width: 1600px; margin: 0 auto; }
+h2 { font-size: 15px; margin: 18px 0 10px; }
+section.tab { display: none; }
+section.tab.active { display: block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.card h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor;
+         text-transform: uppercase; letter-spacing: .04em; }
+.running, .training { color: var(--ok); }
+.done { color: var(--accent); }
+.waiting, .stalled { color: var(--warn); }
+.ended, .incomplete { color: var(--muted); }
+.failed { color: var(--bad); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 6px 0; }
+.bar > div { height: 100%; background: var(--accent); transition: width .5s; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+#runtable th { cursor: pointer; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.row:hover { background: #1f2630; cursor: pointer; }
+tr.sel { background: #22303f; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+select, input { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                border-radius: 6px; padding: 5px 8px; font: inherit; }
+.tablewrap { max-height: calc(100vh - 150px); overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+svg text { fill: var(--muted); font-size: 10px; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }
+.md { line-height: 1.55; overflow-x: auto; }
+.md table { width: auto; margin: 8px 0; }
+.md th { position: static; }
+code { background: #222b35; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+.md pre { background: #11161c; padding: 10px; overflow: auto; }
+a { color: var(--accent); cursor: pointer; }
+.figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.figs img { width: 100%; background: #fff; border-radius: 6px; }
+.stats { display: flex; gap: 12px; flex-wrap: wrap; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-width: 130px; }
+.stat b { display: block; font-size: 20px; }
+.two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }
+#detail { position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow: auto; }
+.kv td:first-child { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Looped Compute Budget</h1>
+  <nav>
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="runs">Runs</button>
+    <button data-tab="results">Results</button>
+  </nav>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <section class="tab active" id="overview">
+    <div class="stats" id="stats"></div>
+    <h2>Pipelines</h2>
+    <div class="grid" id="pipelines"></div>
+    <h2>Recently finished runs</h2>
+    <div class="card"><table id="recent"></table></div>
+  </section>
+
+  <section class="tab" id="runs">
+    <div class="controls">
+      <select id="f-group" title="Experiment directory under runs/"></select>
+      <select id="f-status">
+        <option value="">any status</option><option>done</option><option>training</option>
+        <option>failed</option><option>incomplete</option>
+      </select>
+      <select id="f-split" title="Accuracy shown in the table">
+        <option value="validation">validation (final checkpoint)</option>
+        <option value="test">test (scored once)</option>
+      </select>
+      <label class="small"><input type="checkbox" id="f-arms"> mean over seeds</label>
+      <input id="f-text" placeholder="filter, e.g. b2-l3 B48000" size="26">
+      <span class="muted small" id="f-count"></span>
+    </div>
+    <div class="two">
+      <div class="tablewrap"><table id="runtable"></table></div>
+      <div class="card" id="detail"><span class="muted">Select a run to see its learning curves.</span></div>
+    </div>
+  </section>
+
+  <section class="tab" id="results">
+    <div class="two">
+      <div>
+        <div class="card"><h3>Status (from README)</h3><table id="status"></table></div>
+        <div class="card" style="margin-top:14px"><h3>Reports and result tables</h3><div id="files" class="small"></div></div>
+      </div>
+      <div class="card md" id="viewer"><span class="muted">Open a report.</span></div>
+    </div>
+    <h2>Figures</h2>
+    <div class="figs" id="figs"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const pct = (x) => (x == null ? "–" : (100 * x).toFixed(1));
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const COLORS = ["#58a6ff", "#3fb950", "#d29922", "#f778ba", "#a371f7", "#ff7b72", "#79c0ff", "#56d364", "#e3b341", "#ffa198"];
+let S = null, selected = null, sortKey = "group", sortDir = 1, groups = "";
+
+function dur(s) {
+  if (s == null) return "–";
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+}
+const clock = (iso, secs) => new Date(Date.parse(iso) + 1000 * secs).toTimeString().slice(0, 5);
+const heat = (x) => (x == null ? "" : `background:hsla(${Math.round(120 * x)},65%,38%,.45)`);
+
+function chart(series, o = {}) {
+  const W = o.width || 560, H = o.height || 200, L = 40, R = 10, T = 8, B = 22;
+  const tf = o.log ? (v) => Math.log10(Math.max(v, 1e-5)) : (v) => v;
+  series = series.map((s) => ({...s, points: s.points.filter((p) => p[1] != null)}));
+  const pts = series.flatMap((s) => s.points);
+  if (!pts.length) return '<p class="muted small">No validation checkpoints yet.</p>';
+  let x0 = 0, x1 = Math.max(...pts.map((p) => p[0]));
+  let y0 = o.ymin ?? Math.min(...pts.map((p) => tf(p[1]))), y1 = o.ymax ?? Math.max(...pts.map((p) => tf(p[1])));
+  if (y1 === y0) { y1 += 0.5; y0 -= 0.5; }
+  if (x1 === x0) x1 += 1;
+  const X = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
+  const Y = (y) => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  const label = (v) => (o.log ? Number((10 ** v).toPrecision(2)) : o.percent ? Math.round(100 * v) : +v.toFixed(2));
+  let g = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = y0 + ((y1 - y0) * i) / 4;
+    g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a323c"/>`
+       + `<text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end">${label(v)}</text>`;
+    const u = x0 + ((x1 - x0) * i) / 4;
+    g += `<text x="${X(u)}" y="${H - 6}" text-anchor="middle">${Math.round(u).toLocaleString()}</text>`;
+  }
+  const lines = series.map((s) => {
+    const xy = s.points.map((p) => [X(p[0]).toFixed(1), Y(tf(p[1])).toFixed(1), p]);
+    const tip = (p) => `${s.name} · step ${p[0].toLocaleString()}: ${o.percent ? pct(p[1]) + "%" : Number(p[1]).toPrecision(3)}`;
+    return `<polyline fill="none" stroke="${s.color}" stroke-width="${s.width || 1.8}" points="${xy.map((q) => q[0] + "," + q[1]).join(" ")}"/>`
+      + xy.map((q) => `<circle cx="${q[0]}" cy="${q[1]}" r="2.3" fill="${s.color}"><title>${esc(tip(q[2]))}</title></circle>`).join("");
+  }).join("");
+  const legend = `<div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>`;
+  return `${o.title ? `<div class="small muted">${esc(o.title)}</div>` : ""}<svg viewBox="0 0 ${W} ${H}" width="100%">${g}${lines}</svg>${legend}`;
+}
+
+function cascadeChart(history, o = {}) {
+  if (!history.length) return chart([], o);
+  return chart(Object.keys(history[0].validation).map((k, i) => ({
+    name: `cascade ${k}`, color: COLORS[i], points: history.map((h) => [h.step, h.validation[k]])})),
+    {ymin: 0, ymax: 1, percent: true, ...o});
+}
+
+/* Overview */
+function renderChips() {
+  const g = S.gpu;
+  const chips = g ? [
+    ["GPU", g.name.replace("NVIDIA GeForce ", "")], ["util", `${g.utilization}%`],
+    ["memory", `${(g.memory_used / 1024).toFixed(1)}/${(g.memory_total / 1024).toFixed(1)} GB`],
+    ["temp", `${g.temperature}°C`], ["power", `${Math.round(g.power)} W`]] : [["GPU", "nvidia-smi unavailable"]];
+  chips.push(["updated", S.now.slice(11)]);
+  $("chips").innerHTML = chips.map(([k, v]) => `<span class="chip">${k} <b>${esc(v)}</b></span>`).join("");
+}
+
+function renderOverview() {
+  const runs = S.runs, count = (st) => runs.filter((r) => r.status === st).length;
+  const hours = runs.reduce((a, r) => a + (r.train_seconds || 0), 0) / 3600;
+  $("stats").innerHTML = [
+    ["Pipelines running", S.pipelines.filter((p) => p.status === "running").length],
+    ["Runs training", count("training")], ["Runs finished", count("done")],
+    ["Diverged", count("failed")], ["Training GPU-hours", hours.toFixed(1)],
+  ].map(([k, v]) => `<div class="stat"><span class="muted small">${k}</span><b>${v}</b></div>`).join("");
+  const order = {running: 0, stalled: 1, waiting: 2, ended: 3, done: 4};
+  const ps = [...S.pipelines].sort((a, b) => order[a.status] - order[b.status] || (b.updated || "").localeCompare(a.updated || ""));
+  $("pipelines").innerHTML = ps.map(pipelineCard).join("");
+  const recent = runs.filter((r) => r.status === "done").sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 12);
+  $("recent").innerHTML = `<tr><th>finished</th><th>experiment</th><th>run</th><th class="num">validation macro</th><th class="num">test macro</th><th class="num">train time</th></tr>`
+    + recent.map((r) => `<tr class="row" data-run="${esc(r.id)}"><td>${r.updated.slice(11, 16)}</td><td>${esc(r.group)}</td><td>${esc(r.name)}</td>`
+    + `<td class="num">${pct(r.validation_macro)}</td><td class="num">${pct(r.test_macro)}</td><td class="num">${dur(r.train_seconds)}</td></tr>`).join("");
+}
+
+function pipelineCard(p) {
+  const c = p.current;
+  let body = `<div class="muted small">${esc(p.stage || "")}${p.event && p.event !== p.stage ? `<br>latest: ${esc(p.event)}` : ""}</div>`;
+  if (c) {
+    const prog = c.progress ?? 0;
+    body += `<div style="margin-top:8px"><a data-run-name="${esc(c.name)}"><b>${esc(c.name)}</b></a>`
+      + ` <span class="muted small">${c.block_applications} block applications · ${c.steps.toLocaleString()} steps</span></div>`
+      + `<div class="bar"><div style="width:${(100 * prog).toFixed(1)}%"></div></div>`
+      + `<div class="small muted">${c.progress == null ? "waiting for the first validation checkpoint"
+          : `≈ step ${Math.round(c.estimated_step).toLocaleString()} (${(100 * prog).toFixed(0)}%)`}`
+      + ` · elapsed ${dur(c.elapsed_seconds)}`
+      + (c.eta_seconds != null ? ` · run ends ≈ ${clock(S.now, c.eta_seconds)} (in ${dur(c.eta_seconds)})` : "") + "</div>";
+    if (c.sweep && c.sweep[1] > 1) {
+      body += `<div class="small muted">run ${c.sweep[0]} of ${c.sweep[1]} in this stage`
+        + (c.stage_eta_seconds != null ? ` · stage ends ≈ ${clock(S.now, c.stage_eta_seconds)} (rough: mean of this stage's finished runs)` : "") + "</div>";
+    }
+    body += cascadeChart(c.history, {height: 150, title: "validation accuracy (%) by carry cascade"});
+  }
+  const quiet = p.quiet_minutes < 1 ? "just now" : `${dur(60 * p.quiet_minutes)} ago`;
+  body += `<div class="small muted" style="margin-top:6px">${p.runs_finished}/${p.runs_started} runs finished`
+    + ` · last output ${quiet} · <code>runs/${esc(p.log)}</code></div>`;
+  return `<div class="card"><h3>${esc(p.name)} <span class="badge ${p.status}">${p.status}</span></h3>${body}</div>`;
+}
+
+/* Runs */
+function statusOf(rows) {
+  for (const s of ["training", "failed", "incomplete"]) if (rows.some((r) => r.status === s)) return s;
+  return "done";
+}
+
+function armRows(rows) {
+  const arms = new Map();
+  for (const r of rows) {
+    const key = [r.group, r.blocks, r.loops, r.budget, r.lr, r.format, r.train_max_cascade].join("|");
+    if (!arms.has(key)) arms.set(key, []);
+    arms.get(key).push(r);
+  }
+  return [...arms.values()].map((rs) => {
+    const scored = rs.filter((r) => r.acc);
+    const keys = scored.length ? Object.keys(scored[0].acc) : [];
+    return {...rs[0], id: null, members: rs.map((r) => r.id), name: rs[0].name.replace(/-s\d+/, "-s*"),
+      seed: `${scored.length}/${rs.length}`, status: statusOf(rs),
+      acc: scored.length ? Object.fromEntries(keys.map((k) => [k, mean(scored.map((r) => r.acc[k]))])) : null,
+      macro: scored.length ? mean(scored.map((r) => r.macro)) : null,
+      train_seconds: rs.reduce((a, r) => a + (r.train_seconds || 0), 0)};
+  });
+}
+
+const COLUMNS = [
+  ["group", "experiment"], ["name", "run"], ["arm", "blocks × loops", "num"], ["budget", "budget", "num"],
+  ["lr", "lr", "num"], ["format", "format"], ["seed", "seed", "num"], ["status", "status"],
+  ["c0", "c0", "num"], ["c1", "c1", "num"], ["c2", "c2", "num"], ["c3", "c3", "num"], ["c4", "c4", "num"],
+  ["macro", "macro", "num"], ["train_seconds", "train time", "num"]];
+
+function value(r, key) {
+  if (/^c\d$/.test(key)) return r.acc ? r.acc[key.slice(1)] ?? -1 : -1;
+  if (key === "arm") return r.blocks * 100 + r.loops;
+  if (key === "macro") return r.macro ?? -1;
+  return r[key] ?? "";
+}
+
+function filteredRows() {
+  const group = $("f-group").value, status = $("f-status").value, test = $("f-split").value === "test";
+  const terms = $("f-text").value.toLowerCase().split(/\s+/).filter(Boolean);
+  let rows = S.runs.filter((r) => (!group || r.group === group) && (!status || r.status === status)
+    && terms.every((t) => `${r.group}/${r.name}`.toLowerCase().includes(t)))
+    .map((r) => ({...r, acc: test ? r.test : r.validation, macro: test ? r.test_macro : r.validation_macro}));
+  if ($("f-arms").checked) rows = armRows(rows);
+  return rows.sort((a, b) => {
+    const x = value(a, sortKey), y = value(b, sortKey);
+    return (x < y ? -1 : x > y ? 1 : 0) * sortDir || a.name.localeCompare(b.name);
+  });
+}
+
+function renderRuns() {
+  const names = [...new Set(S.runs.map((r) => r.group))].sort();
+  if (names.join() !== groups) {
+    const keep = $("f-group").value;
+    $("f-group").innerHTML = `<option value="">all experiments</option>` + names.map((n) => `<option>${esc(n)}</option>`).join("");
+    $("f-group").value = names.includes(keep) ? keep : "";
+    groups = names.join();
+  }
+  const rows = filteredRows();
+  $("f-count").textContent = `${rows.length} ${$("f-arms").checked ? "arms" : "runs"}`;
+  const head = "<tr>" + COLUMNS.map(([k, label, cls]) => `<th class="${cls || ""}" data-sort="${k}">${label}${sortKey === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
+  const body = rows.map((r) => {
+    const key = r.id ?? `arm:${r.members.join(",")}`;
+    const cells = [0, 1, 2, 3, 4].map((k) => `<td class="num" style="${heat(r.acc?.[k])}">${pct(r.acc?.[k])}</td>`).join("");
+    const steps = r.status === "training" && r.step != null ? ` <span class="small">${Math.round(100 * r.step / r.steps)}%</span>` : "";
+    return `<tr class="row ${selected === key ? "sel" : ""}" data-key="${esc(key)}">`
+      + `<td>${esc(r.group)}</td><td>${esc(r.name)}</td><td class="num">${r.blocks} × ${r.loops}</td>`
+      + `<td class="num">${r.budget.toLocaleString()}</td><td class="num">${r.lr}</td>`
+      + `<td>${esc(r.format)}${r.train_max_cascade != null ? ` ≤c${r.train_max_cascade}` : ""}</td>`
+      + `<td class="num">${esc(r.seed)}</td><td class="${r.status}">${r.status}${steps}</td>${cells}`
+      + `<td class="num" style="${heat(r.macro)}">${pct(r.macro)}</td><td class="num">${dur(r.train_seconds)}</td></tr>`;
+  }).join("");
+  $("runtable").innerHTML = head + body;
+}
+
+async function showRun(key, switchTab = true) {
+  selected = key;
+  if (switchTab) document.querySelector('nav button[data-tab="runs"]').click();
+  renderRuns();
+  const ids = key.startsWith("arm:") ? key.slice(4).split(",") : [key];
+  const details = (await Promise.all(ids.map((id) => fetch(`/api/run?id=${encodeURIComponent(id)}`).then((r) => r.ok ? r.json() : null)))).filter(Boolean);
+  if (selected !== key) return;
+  $("detail").innerHTML = ids.length > 1 ? armDetail(details) : runDetail(details[0]);
+}
+
+function runDetail(d) {
+  if (!d) return '<span class="muted">Run not found.</span>';
+  const r = S.runs.find((x) => x.id === d.id) || {};
+  const c = d.config || {};
+  let html = `<h3>${esc(d.id)} <span class="badge ${r.status}">${r.status}</span></h3>`;
+  const facts = [["blocks × loops", `${r.blocks} × ${r.loops}`], ["budget (block-steps)", r.budget?.toLocaleString()],
+    ["optimizer steps", r.steps?.toLocaleString()], ["learning rate", r.lr], ["seed", r.seed],
+    ["answer format", r.format], ["trained on cascades", r.train_max_cascade != null ? `0–${r.train_max_cascade}` : "all"],
+    ["batch size", c.batch_size], ["parameters", d.parameters?.toLocaleString()], ["train time", dur(r.train_seconds)]];
+  html += `<table class="kv">${facts.filter((f) => f[1] != null && f[1] !== "").map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
+  if (d.live) html += `<p class="small training">Training: curves come from the pipeline log (2-decimal accuracies).</p>`;
+  html += cascadeChart(d.history, {title: "validation accuracy (%) by carry cascade"});
+  html += chart([{name: "training loss", color: "#ff7b72", points: d.history.map((h) => [h.step, h.train_loss])}], {log: true, height: 140, title: "training loss (log scale)"});
+  if (d.test) {
+    html += `<h3 style="margin-top:12px">Test (scored once)</h3><table><tr>${Object.keys(d.test.buckets).map((k) => `<th class="num">c${k}</th>`).join("")}<th class="num">macro</th></tr>`
+      + `<tr>${Object.values(d.test.buckets).map((v) => `<td class="num" style="${heat(v)}">${pct(v)}</td>`).join("")}<td class="num">${pct(d.test.macro)}</td></tr></table>`;
+  }
+  if (d.depth) {
+    html += `<h3 style="margin-top:12px">Test-time loops (exploratory)</h3><table><tr><th>loops</th>${Object.keys(Object.values(d.depth)[0].buckets).map((k) => `<th class="num">c${k}</th>`).join("")}<th class="num">macro</th></tr>`
+      + Object.entries(d.depth).sort((a, b) => a[0] - b[0]).map(([n, s]) => `<tr><td>${n}</td>${Object.values(s.buckets).map((v) => `<td class="num" style="${heat(v)}">${pct(v)}</td>`).join("")}<td class="num">${pct(s.macro)}</td></tr>`).join("") + "</table>";
+  }
+  return html;
+}
+
+function armDetail(details) {
+  const first = S.runs.find((x) => x.id === details[0]?.id) || {};
+  let html = `<h3>${esc(first.group)} · ${first.blocks} × ${first.loops} · ${first.budget?.toLocaleString()} · lr ${first.lr} · ${esc(first.format)}</h3>`;
+  html += chart(details.map((d, i) => ({name: d.id.split("-").find((p) => /^s\d+$/.test(p)) || d.id, color: COLORS[i % COLORS.length],
+    points: d.history.map((h) => [h.step, mean(Object.values(h.validation))])})), {ymin: 0, ymax: 1, percent: true, title: "validation macro accuracy (%) by seed"});
+  const finished = details.filter((d) => d.history.length);
+  if (finished.length) {
+    const steps = finished[0].history.map((h) => h.step);
+    const same = finished.filter((d) => d.history.length === steps.length);
+    const avg = steps.map((s, j) => ({step: s, validation: Object.fromEntries(Object.keys(same[0].history[0].validation).map((k) => [k, mean(same.map((d) => d.history[j].validation[k]))]))}));
+    html += cascadeChart(avg, {title: `mean validation accuracy (%) by cascade, ${same.length} seeds`});
+  }
+  html += `<p class="small muted">Click a seed in the table (turn off "mean over seeds") for its full detail.</p>`;
+  return html;
+}
+
+/* Results */
+function resolvePath(base, rel) {
+  const parts = base.split("/").slice(0, -1);
+  for (const p of rel.split("#")[0].split("/")) {
+    if (p === "..") parts.pop(); else if (p && p !== ".") parts.push(p);
+  }
+  return parts.join("/");
+}
+
+function inline(s, base) {
+  return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, href) => {
+      const raw = href.replace(/&amp;/g, "&");
+      if (/^https?:/.test(raw)) return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+      const path = resolvePath(base, raw);
+      return /^(docs|results)\/.+\.(md|png|csv)$/.test(path) ? `<a data-open="${esc(path)}">${text}</a>` : `<span title="${esc(path)}">${text}</span>`;
+    });
+}
+
+function markdown(text, base) {
+  const lines = text.replace(/\r/g, "").split("\n");
+  let html = "", i = 0;
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) {
+      const buf = [];
+      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
+      html += `<pre>${esc(buf.join("\n"))}</pre>`; i++;
+    } else if (/^#{1,6} /.test(l)) {
+      const n = l.match(/^#+/)[0].length;
+      html += `<h${n}>${inline(l.slice(n + 1), base)}</h${n}>`; i++;
+    } else if (/^\|/.test(l)) {
+      const rows = [];
+      while (i < lines.length && /^\|/.test(lines[i])) rows.push(lines[i++]);
+      const body = rows.filter((r, j) => !(j === 1 && /^[\s|:-]+$/.test(r)));
+      html += "<table>" + body.map((r, j) => `<tr>${cells(r).map((c) => j === 0 ? `<th>${inline(c, base)}</th>` : `<td>${inline(c, base)}</td>`).join("")}</tr>`).join("") + "</table>";
+    } else if (/^\s*([-*]|\d+\.) /.test(l)) {
+      const ordered = /^\s*\d+\. /.test(l);
+      html += ordered ? "<ol>" : "<ul>";
+      while (i < lines.length && /^\s*([-*]|\d+\.) /.test(lines[i])) {
+        let item = lines[i++].replace(/^\s*([-*]|\d+\.) /, "");
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*]|\d+\.) /.test(lines[i])) item += " " + lines[i++].trim();
+        html += `<li>${inline(item, base)}</li>`;
+      }
+      html += ordered ? "</ol>" : "</ul>";
+    } else if (!l.trim()) {
+      i++;
+    } else {
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6} |\||```|\s*([-*]|\d+\.) )/.test(lines[i])) para.push(lines[i++]);
+      html += `<p>${inline(para.join(" "), base)}</p>`;
+    }
+  }
+  return html;
+}
+
+async function openFile(path) {
+  document.querySelector('nav button[data-tab="results"]').click();
+  const url = `/file?path=${encodeURIComponent(path)}`;
+  const top = `<div class="small muted" style="margin-bottom:8px"><code>${esc(path)}</code> · <a href="${url}" target="_blank">raw</a></div>`;
+  if (path.endsWith(".png")) { $("viewer").innerHTML = top + `<img src="${url}" style="width:100%;background:#fff">`; return; }
+  const response = await fetch(url);
+  const text = response.ok ? await response.text() : "Not found.";
+  $("viewer").innerHTML = top + (path.endsWith(".md") ? markdown(text, path) : `<pre>${esc(text)}</pre>`);
+  $("viewer").scrollIntoView({block: "nearest"});
+}
+
+function renderResults() {
+  $("status").innerHTML = "<tr><th>experiment</th><th>question</th><th>status</th></tr>" + S.status.map((r) =>
+    `<tr><td>${r.report ? `<a data-open="${esc(r.report)}">${esc(r.experiment)}</a>` : esc(r.experiment)}</td>`
+    + `<td style="white-space:normal">${esc(r.question)}</td><td style="white-space:normal">${inline(r.status, "README.md")}</td></tr>`).join("");
+  const docs = S.files.docs, results = S.files.results.filter((p) => p.endsWith(".md"));
+  const list = (title, paths) => `<p><b>${title}</b><br>${paths.map((p) => `<a data-open="${esc(p)}">${esc(p.replace(/^(docs|results)\//, ""))}</a>`).join(" · ")}</p>`;
+  $("files").innerHTML = list("docs/", docs) + list("results/", results);
+  const figs = S.files.results.filter((p) => p.endsWith(".png"));
+  const now = figs.join();
+  if ($("figs").dataset.list !== now) {
+    $("figs").innerHTML = figs.map((p) => `<div class="card"><div class="small muted">${esc(p)}</div><img loading="lazy" src="/file?path=${encodeURIComponent(p)}" data-open="${esc(p)}"></div>`).join("");
+    $("figs").dataset.list = now;
+  }
+}
+
+/* Wiring */
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest("nav button");
+  if (tab) {
+    document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b === tab));
+    document.querySelectorAll("section.tab").forEach((s) => s.classList.toggle("active", s.id === tab.dataset.tab));
+    history.replaceState(null, "", "#" + tab.dataset.tab);
+    return;
+  }
+  const open = e.target.closest("[data-open]");
+  if (open) { e.preventDefault(); openFile(open.dataset.open); return; }
+  const th = e.target.closest("#runtable th");
+  if (th) { sortDir = sortKey === th.dataset.sort ? -sortDir : 1; sortKey = th.dataset.sort; renderRuns(); return; }
+  const row = e.target.closest("[data-key]");
+  if (row) { showRun(row.dataset.key); return; }
+  const run = e.target.closest("[data-run]");
+  if (run) { $("f-arms").checked = false; showRun(run.dataset.run); return; }
+  const live = e.target.closest("[data-run-name]");
+  if (live) {
+    const r = S.runs.find((x) => x.name === live.dataset.runName && x.status === "training");
+    if (r) { $("f-arms").checked = false; showRun(r.id); }
+  }
+});
+["f-group", "f-status", "f-split", "f-arms"].forEach((id) => $(id).addEventListener("change", renderRuns));
+$("f-text").addEventListener("input", renderRuns);
+
+async function refresh() {
+  try {
+    S = await (await fetch("/api/state")).json();
+  } catch (error) {
+    $("chips").innerHTML = `<span class="chip failed">dashboard server not reachable</span>`;
+    return;
+  }
+  renderChips(); renderOverview(); renderRuns(); renderResults();
+  const r = selected && !selected.startsWith("arm:") && S.runs.find((x) => x.id === selected);
+  if (r && r.status === "training") showRun(selected, false);
+}
+
+const start = location.hash.slice(1);
+if (start) document.querySelector(`nav button[data-tab="${start}"]`)?.click();
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

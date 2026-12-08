@@ -1,15 +1,22 @@
 from collections import Counter
 from contextlib import redirect_stdout
 from dataclasses import replace
+from datetime import datetime
 import io
+import json
 from pathlib import Path
 import random
 import tempfile
+import threading
 import unittest
 from unittest import mock
+import urllib.error
+import urllib.parse
+import urllib.request
 
 import torch
 
+from loopbudget import dashboard
 from loopbudget.analysis import (arm_scores, best_loops, compare_arms, evaluate_hypotheses,
                                  final_scores, loop_slope, onset_steps, select_learning_rates,
                                  select_onset_rates)
@@ -387,6 +394,110 @@ class FaithfulnessTests(unittest.TestCase):
                 self.assertEqual((result["follows"], result["ignores"]),
                                  (24, 0) if faithful else (0, 24))
                 self.assertTrue((Path(directory) / "faithfulness-test.json").exists())
+
+
+LOG = """2026-12-08 10:00:00 Stage 1: rate grid
+2026-12-08 10:00:00 [1/3] b2-l1-B100-lr0.001-s1
+2026-12-08 10:00:00 b2-l1-B100-lr0.001-s1: parameters=1,000 steps=100 block_applications=2 device=cuda
+2026-12-08 10:00:30   step=    50 loss=0.5000 natural=0.500 c0=0.90 c1=0.10
+2026-12-08 10:01:00   step=   100 loss=0.2000 natural=0.800 c0=1.00 c1=0.60
+2026-12-08 10:01:00 [2/3] b2-l3-B100-lr0.001-s1
+2026-12-08 10:01:00 b2-l3-B100-lr0.001-s1: parameters=1,000 steps=40 block_applications=6 device=cuda
+2026-12-08 10:01:20   step=    20 loss=nan natural=0.100 c0=0.20 c1=0.00
+"""
+
+
+class DashboardTests(unittest.TestCase):
+    def _repository(self, root: Path) -> None:
+        (root / "runs").mkdir()
+        (root / "runs" / "exp9-pipeline.log").write_text(LOG, encoding="utf-8")
+        done = root / "runs" / "exp9" / "b2-l1-B100-lr0.001-s1"
+        done.mkdir(parents=True)
+        bucket = {"n": 2, "correct": 2, "accuracy": 1.0}
+        (done / "metrics.json").write_text(json.dumps({
+            "config": {"batch_size": 64}, "steps": 100, "train_seconds": 60.0,
+            "history": [{"step": 100, "train_loss": 0.2, "validation": {"0": 1.0, "1": 0.6}}],
+            "validation": {"buckets": {"0": bucket, "1": {**bucket, "accuracy": 0.6}},
+                           "summary": {"macro": 0.8}}}), encoding="utf-8")
+        (done / "eval-test.json").write_text(json.dumps({"trained_loops": 1, "results": {"1": {
+            "buckets": {"0": bucket, "1": bucket}, "summary": {"macro": 1.0}}}}), encoding="utf-8")
+        (root / "runs" / "exp9" / "b2-l3-B100-lr0.001-s1").mkdir()
+        failed = root / "runs" / "exp9" / "b2-l1-B100-lr0.01-s2"
+        failed.mkdir()
+        (failed / "failed.json").write_text("{}", encoding="utf-8")
+        (root / "README.md").write_text(
+            "## Status\n\n| Experiment | Question | Status |\n| --- | --- | --- |\n"
+            "| [9. Test](docs/experiment-9.md) | Does it work? | Running |\n\n## Next\n",
+            encoding="utf-8")
+        (root / "results" / "experiment-9").mkdir(parents=True)
+        (root / "results" / "experiment-9" / "analysis.md").write_text("# Result", encoding="utf-8")
+
+    def test_pipeline_progress_and_eta_come_from_the_log(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "exp9-pipeline.log"
+            log.write_text(LOG, encoding="utf-8")
+            summary = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 1, 30))
+            current = summary["current"]
+            self.assertEqual((summary["status"], summary["runs_finished"], summary["runs_started"]),
+                             ("running", 1, 2))
+            self.assertEqual(current["name"], "b2-l3-B100-lr0.001-s1")
+            # 20 steps took 20 s, so 10 s later the run is at about step 30 of 40.
+            self.assertEqual((current["estimated_step"], current["eta_seconds"], current["progress"]),
+                             (30, 10, 0.75))
+            self.assertEqual(current["stage_eta_seconds"], 10 + 60)  # one more 60 s run
+            self.assertIsNone(current["history"][0]["train_loss"])
+            stale = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 11, 0))
+            self.assertEqual((stale["status"], stale["current"]), ("stalled", None))
+            log.write_text(LOG + "2026-12-08 10:02:00 Done: results/x.md\n", encoding="utf-8")
+            finished = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 2))
+            self.assertEqual((finished["status"], finished["current"]), ("done", None))
+
+    def test_state_combines_runs_live_progress_and_readme_status(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._repository(root)
+            result = dashboard.state(root, datetime(2026, 12, 8, 10, 1, 30), gpu=False)
+            runs = {run["name"]: run for run in result["runs"]}
+            self.assertEqual({name: run["status"] for name, run in runs.items()},
+                             {"b2-l1-B100-lr0.001-s1": "done", "b2-l3-B100-lr0.001-s1": "training",
+                              "b2-l1-B100-lr0.01-s2": "failed"})
+            self.assertEqual((runs["b2-l1-B100-lr0.001-s1"]["validation_macro"],
+                              runs["b2-l1-B100-lr0.001-s1"]["test_macro"]), (0.8, 1.0))
+            self.assertEqual(runs["b2-l3-B100-lr0.001-s1"]["validation"], {"0": 0.2, "1": 0.0})
+            self.assertEqual(result["status"], [{"experiment": "9. Test",
+                                                 "report": "docs/experiment-9.md",
+                                                 "question": "Does it work?", "status": "Running"}])
+
+    def test_server_serves_only_reports_and_figures(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, mock.patch(
+                "loopbudget.dashboard.gpu_status", return_value=None):
+            root = Path(directory)
+            self._repository(root)
+            server = dashboard.DashboardServer(root, "127.0.0.1", 0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+
+            def get(path: str) -> tuple[int, bytes]:
+                try:
+                    with urllib.request.urlopen(base + path, timeout=10) as response:
+                        return response.status, response.read()
+                except urllib.error.HTTPError as error:
+                    return error.code, b""
+
+            try:
+                self.assertEqual(get("/")[0], 200)
+                self.assertEqual(len(json.loads(get("/api/state")[1])["runs"]), 3)
+                self.assertEqual(get("/file?path=results/experiment-9/analysis.md"),
+                                 (200, b"# Result"))
+                for blocked in ("README.md", "../README.md", "results/../README.md",
+                                "runs/exp9/b2-l1-B100-lr0.001-s1/metrics.json"):
+                    self.assertEqual(get("/file?path=" + urllib.parse.quote(blocked))[0], 404)
+                self.assertEqual(get("/api/run?id=exp9/b2-l1-B100-lr0.001-s1")[0], 200)
+                self.assertEqual(get("/api/run?id=../README.md")[0], 404)
+            finally:
+                server.shutdown()
+                server.server_close()
 
 
 if __name__ == "__main__":

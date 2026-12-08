@@ -1,4 +1,4 @@
-"""Command line: python -m loopbudget {train,sweep,evaluate,summarize,select-lr,analyze,explore} ..."""
+"""Command line: python -m loopbudget {train,sweep,evaluate,summarize,select-lr,analyze,explore,dashboard} ..."""
 
 import argparse
 from pathlib import Path
@@ -91,10 +91,21 @@ def main(argv: list[str] | None = None) -> None:
     explore.add_argument("--split", choices=EVAL_SPLITS, default="test")
     explore.add_argument("--output", type=Path, help="write the markdown here")
 
+    board = commands.add_parser("dashboard", help="read-only live dashboard of pipelines, runs "
+                                                  "and results in the browser")
+    board.add_argument("--root", type=Path, default=Path("."),
+                       help="repository root holding runs/, results/ and README.md (default: .)")
+    board.add_argument("--port", type=int, default=8050)
+    board.add_argument("--host", default="127.0.0.1",
+                       help="interface to listen on (default: this computer only)")
+
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)  # show progress even when output is piped
-    if args.command == "train":
+    if args.command == "dashboard":
+        from loopbudget.dashboard import serve
+        serve(args.root, args.host, args.port)
+    elif args.command == "train":
         config = TrainConfig(**_config(args, SHARED + PER_RUN))
         train(config, args.output, resolve_device(args.device))
         print(f"Saved {args.output / 'metrics.json'}")

@@ -1,0 +1,404 @@
+"""Read-only live dashboard: python -m loopbudget dashboard, then open http://127.0.0.1:8050.
+
+It reads only what the runners already write: runs/*.log (pipeline progress and the run in
+training), runs/**/metrics.json and eval-test.json (finished runs), README.md (status table),
+and results/ and docs/ (reports and figures). Nothing is written.
+"""
+
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import threading
+import time
+from urllib.parse import parse_qs, urlparse
+
+
+LINE = re.compile(r"^(?:(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) )?(.*)$")
+START = re.compile(r"^(\S+): parameters=([\d,]+) steps=([\d,]+) block_applications=(\d+)")
+STEP = re.compile(r"^\s+step=\s*(\d+) loss=(\S+) natural=(\S+)((?: c\d+=\S+)+)")
+SWEEP = re.compile(r"^\[(\d+)/(\d+)\] (?:skip finished )?(\S+)$")
+STAGE = re.compile(r"^(Stage \d+|Training:|Waiting|Done)")
+RUN_NAME = re.compile(r"^b(\d+)-l(\d+)-B(\d+)-lr([\d.e-]+)-s(\d+)")
+QUIET_MINUTES = 15
+FILE_TYPES = {".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8",
+              ".json": "application/json", ".png": "image/png"}
+PAGE = Path(__file__).with_name("dashboard.html")
+
+
+class _Cache:
+    """Parsed file contents, re-read only when the file's size or modification time changes."""
+
+    def __init__(self) -> None:
+        self._items: dict[Path, tuple[tuple[int, int], object]] = {}
+        self._lock = threading.Lock()
+
+    def get(self, path: Path, parse):
+        try:
+            info = path.stat()
+        except OSError:
+            return None
+        stamp = (info.st_mtime_ns, info.st_size)
+        with self._lock:
+            hit = self._items.get(path)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        try:
+            value = parse(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError):
+            return None
+        with self._lock:
+            self._items[path] = (stamp, value)
+        return value
+
+
+CACHE = _Cache()
+
+
+def parse_log(text: str) -> dict:
+    """Runs started by a runner log, each with its logged validation checkpoints."""
+    runs: list[dict] = []
+    stage = event = first = last = sweep = None
+    for line in text.splitlines():
+        stamp, message = LINE.match(line).groups()
+        if not message.strip():
+            continue
+        when = datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S") if stamp else None
+        first, last = first or when, when or last
+        if match := STEP.match(message):
+            if runs:
+                loss = float(match[2])
+                runs[-1]["history"].append({
+                    "step": int(match[1]), "time": when,
+                    "train_loss": loss if math.isfinite(loss) else None,
+                    "natural": float(match[3]),
+                    "validation": dict(re.findall(r"c(\d+)=(\S+)", match[4]))})
+                runs[-1]["validation_step"] = int(match[1])
+                runs[-1]["finished"] = int(match[1]) >= runs[-1]["steps"]
+            continue
+        if message.startswith("  stopped:") or message.startswith("  diverged:"):
+            if runs:
+                runs[-1]["finished"] = True
+            continue
+        if message.startswith(" "):
+            continue
+        if match := SWEEP.match(message):
+            sweep = (int(match[1]), int(match[2]))
+        elif match := START.match(message):
+            runs.append({"name": match[1], "steps": int(match[3].replace(",", "")),
+                         "block_applications": int(match[4]), "started": when, "sweep": sweep,
+                         "stage": stage, "history": [], "finished": False})
+        else:
+            event = message
+            if STAGE.match(message):
+                stage = message
+    for run in runs:
+        for point in run["history"]:
+            point["validation"] = {k: float(v) for k, v in point["validation"].items()}
+    return {"runs": runs, "stage": stage, "event": event, "first": first, "last": last,
+            "done": bool(event and event.startswith("Done"))}
+
+
+def _duration(run: dict) -> float | None:
+    if run["started"] and run["history"] and run["history"][-1]["time"]:
+        return (run["history"][-1]["time"] - run["started"]).total_seconds()
+    return None
+
+
+def _status(parsed: dict, quiet_minutes: float) -> str:
+    """done (wrote Done), running (logged recently), waiting, ended, or stalled (mid-run)."""
+    if parsed["done"]:
+        return "done"
+    if quiet_minutes < QUIET_MINUTES:
+        return "running"
+    if parsed["event"] and parsed["event"].startswith("Waiting"):
+        return "waiting"
+    runs = parsed["runs"]
+    return "stalled" if runs and not runs[-1]["finished"] else "ended"
+
+
+def pipeline_summary(log: Path, now: datetime) -> dict | None:
+    parsed = CACHE.get(log, parse_log)
+    if parsed is None:
+        return None
+    updated = parsed["last"] or datetime.fromtimestamp(log.stat().st_mtime)
+    quiet = max(0.0, (now - updated).total_seconds() / 60)
+    status = _status(parsed, quiet)
+    runs = parsed["runs"]
+    summary = {"name": log.stem.removesuffix("-pipeline"), "log": log.name, "status": status,
+               "stage": parsed["stage"], "event": parsed["event"],
+               "started": _iso(parsed["first"]), "updated": _iso(updated),
+               "quiet_minutes": round(quiet, 1), "runs_started": len(runs),
+               "runs_finished": sum(run["finished"] for run in runs), "current": None}
+    current = runs[-1] if runs and status == "running" and not runs[-1]["finished"] else None
+    if current is None:
+        return summary
+    history = current["history"]
+    done = eta = progress = elapsed = None
+    if current["started"]:
+        elapsed = (now - current["started"]).total_seconds()
+        if history and history[-1]["time"]:
+            per_step = (history[-1]["time"] - current["started"]).total_seconds() / history[-1]["step"]
+            done = min(current["steps"], history[-1]["step"]
+                       + (now - history[-1]["time"]).total_seconds() / max(per_step, 1e-9))
+            eta = max(0.0, (current["steps"] - done) * per_step)
+            progress = done / current["steps"]
+    stage_eta = None
+    if eta is not None and current["sweep"] and current["sweep"][1] > 1:
+        index, total = current["sweep"]
+        durations = [d for run in runs[:-1] if run["stage"] == current["stage"] and run["finished"]
+                     and (d := _duration(run))]
+        if durations:
+            stage_eta = eta + (total - index) * sum(durations) / len(durations)
+    summary["current"] = {
+        "name": current["name"], "steps": current["steps"],
+        "block_applications": current["block_applications"],
+        "validation_step": current.get("validation_step"), "estimated_step": done,
+        "progress": progress, "eta_seconds": eta, "stage_eta_seconds": stage_eta,
+        "sweep": current["sweep"], "started": _iso(current["started"]), "elapsed_seconds": elapsed,
+        "history": [{**point, "time": _iso(point["time"])} for point in history]}
+    return summary
+
+
+def _iso(when: datetime | None) -> str | None:
+    return when.isoformat(timespec="seconds") if when else None
+
+
+def _buckets(scores: dict) -> dict:
+    return {k: v["accuracy"] for k, v in sorted(scores.get("buckets", {}).items())}
+
+
+def _test(directory: Path) -> dict | None:
+    evaluation = CACHE.get(directory / "eval-test.json", json.loads)
+    if not evaluation:
+        return None
+    scores = evaluation["results"].get(str(evaluation.get("trained_loops")))
+    if scores is None:
+        scores = next(iter(evaluation["results"].values()))
+    return {"buckets": _buckets(scores), "macro": scores["summary"]["macro"]}
+
+
+def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
+    """One run: its arm, status, and latest validation and test accuracy per cascade."""
+    blocks, loops, budget, lr, seed = RUN_NAME.match(directory.name).groups()
+    held_out = re.search(r"-c(\d+)(?:-|$)", directory.name)
+    suffix = directory.name.rsplit("-", 1)[-1]
+    row = {"id": directory.relative_to(runs_root).as_posix(),
+           "group": directory.parent.relative_to(runs_root).as_posix(),
+           "name": directory.name, "blocks": int(blocks), "loops": int(loops),
+           "budget": int(budget), "lr": float(lr), "seed": int(seed),
+           "format": suffix if suffix in ("carries", "reversed") else "plain",
+           "train_max_cascade": int(held_out[1]) if held_out else None,
+           "status": "incomplete", "steps": None, "step": None, "validation": None,
+           "validation_macro": None, "test": None, "test_macro": None, "train_seconds": None,
+           "updated": _iso(datetime.fromtimestamp(directory.stat().st_mtime))}
+    metrics = CACHE.get(directory / "metrics.json", json.loads)
+    if metrics:
+        final = metrics.get("validation") or {}
+        row.update(status="done", steps=metrics["steps"],
+                   step=metrics["history"][-1]["step"] if metrics["history"] else None,
+                   validation=_buckets(final),
+                   validation_macro=final.get("summary", {}).get("macro"),
+                   train_seconds=metrics.get("train_seconds"),
+                   updated=_iso(datetime.fromtimestamp((directory / "metrics.json").stat().st_mtime)))
+        test = _test(directory)
+        if test:
+            row.update(test=test["buckets"], test_macro=test["macro"])
+    elif (directory / "failed.json").exists():
+        row["status"] = "failed"
+    elif directory.name in live:
+        current = live[directory.name]
+        row.update(status="training", steps=current["steps"], step=current["validation_step"])
+        if current["history"]:
+            latest = current["history"][-1]["validation"]
+            row.update(validation=latest, validation_macro=sum(latest.values()) / len(latest))
+    return row
+
+
+def scan_runs(runs_root: Path, live: dict[str, dict]) -> list[dict]:
+    directories = [p for p in runs_root.rglob("b*-l*-B*-lr*-s*")
+                   if p.is_dir() and RUN_NAME.match(p.name)]
+    # A live run name can also exist, finished, in another experiment's directory.
+    claimed: dict[str, Path] = {}
+    for directory in directories:
+        if directory.name in live and not (directory / "metrics.json").exists():
+            best = claimed.get(directory.name)
+            if best is None or directory.stat().st_mtime > best.stat().st_mtime:
+                claimed[directory.name] = directory
+    rows = []
+    for directory in directories:
+        owned = {k: v for k, v in live.items() if claimed.get(k) == directory}
+        rows.append(run_row(directory, runs_root, owned))
+    return sorted(rows, key=lambda row: (row["group"], row["name"]))
+
+
+def run_detail(root: Path, run_id: str, live: dict[str, dict]) -> dict | None:
+    directory = _inside(root / "runs", run_id)
+    if directory is None or not directory.is_dir() or not RUN_NAME.match(directory.name):
+        return None
+    metrics = CACHE.get(directory / "metrics.json", json.loads)
+    detail = {"id": run_id, "config": None, "history": [], "test": _test(directory),
+              "depth": None, "live": False}
+    if metrics:
+        detail.update(config=metrics["config"], parameters=metrics.get("parameters"),
+                      history=[{"step": h["step"], "train_loss": h["train_loss"],
+                                "validation": h["validation"]} for h in metrics["history"]])
+        depth = CACHE.get(directory / "eval-test-depth.json", json.loads)
+        if depth:
+            detail["depth"] = {loops: {"buckets": _buckets(scores),
+                                       "macro": scores["summary"]["macro"]}
+                               for loops, scores in depth["results"].items()}
+    elif directory.name in live:
+        detail.update(live=True, history=live[directory.name]["history"])
+    return detail
+
+
+def gpu_status() -> dict | None:
+    fields = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw"
+    try:
+        output = subprocess.run(
+            ["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    values = [value.strip() for value in output.splitlines()[0].split(",")]
+
+    def number(text: str) -> float | None:
+        try:
+            return float(text)
+        except ValueError:
+            return None
+
+    return {"name": values[0], "utilization": number(values[1]), "memory_used": number(values[2]),
+            "memory_total": number(values[3]), "temperature": number(values[4]),
+            "power": number(values[5])}
+
+
+def status_table(readme: Path) -> list[dict]:
+    """Rows of the README's status table: experiment, linked report, question, status."""
+    rows, inside = [], False
+    try:
+        lines = readme.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return rows
+    for line in lines:
+        if line.startswith("## "):
+            inside = line.strip() == "## Status"
+            continue
+        if not inside or not line.startswith("|") or set(line) <= set("|- "):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) != 3 or cells[0] == "Experiment":
+            continue
+        link = re.match(r"\[(.+?)\]\((.+?)\)", cells[0])
+        rows.append({"experiment": link[1] if link else cells[0],
+                     "report": link[2] if link else None,
+                     "question": cells[1], "status": cells[2]})
+    return rows
+
+
+def result_files(root: Path) -> dict:
+    reports = sorted(p.relative_to(root).as_posix() for p in (root / "docs").glob("*.md"))
+    results = sorted(p.relative_to(root).as_posix() for p in (root / "results").rglob("*")
+                     if p.suffix in (".md", ".png"))
+    return {"docs": reports, "results": results}
+
+
+def _inside(base: Path, relative: str) -> Path | None:
+    path = (base / relative).resolve()
+    return path if path.is_relative_to(base.resolve()) else None
+
+
+def readable_file(root: Path, relative: str) -> Path | None:
+    """A report or figure under results/ or docs/; None for anything else."""
+    path = _inside(root, relative)
+    if path is None or path.suffix not in FILE_TYPES or not path.is_file():
+        return None
+    allowed = [(root / name).resolve() for name in ("results", "docs")]
+    return path if any(path.is_relative_to(base) for base in allowed) else None
+
+
+def state(root: Path, now: datetime | None = None, gpu: bool = True) -> dict:
+    now = now or datetime.now()
+    runs_root = root / "runs"
+    logs = sorted(runs_root.glob("*.log")) if runs_root.is_dir() else []
+    pipelines = [summary for log in logs if not log.stem.endswith("-console")
+                 and (summary := pipeline_summary(log, now))]
+    live = {p["current"]["name"]: p["current"] for p in pipelines if p["current"]}
+    runs = scan_runs(runs_root, live) if runs_root.is_dir() else []
+    return {"now": _iso(now), "root": str(root), "gpu": gpu_status() if gpu else None,
+            "pipelines": pipelines, "runs": runs, "status": status_table(root / "README.md"),
+            "files": result_files(root)}
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: "DashboardServer"
+
+    def do_GET(self) -> None:  # noqa: N802 (http.server API)
+        url = urlparse(self.path)
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        root = self.server.root
+        if url.path == "/":
+            self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif url.path == "/api/state":
+            self._json(self.server.cached_state())
+        elif url.path == "/api/run":
+            live = {p["current"]["name"]: p["current"]
+                    for p in self.server.cached_state()["pipelines"] if p["current"]}
+            detail = run_detail(root, query.get("id", ""), live)
+            if detail is None:
+                self._send(404, b"no such run", "text/plain")
+            else:
+                self._json(detail)
+        elif url.path == "/file":
+            path = readable_file(root, query.get("path", ""))
+            if path is None:
+                self._send(404, b"not found", "text/plain")
+            else:
+                self._send(200, path.read_bytes(), FILE_TYPES[path.suffix])
+        else:
+            self._send(404, b"not found", "text/plain")
+
+    def _json(self, value: dict) -> None:
+        self._send(200, json.dumps(value, allow_nan=False).encode(), "application/json")
+
+    def _send(self, code: int, body: bytes, kind: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002
+        pass
+
+
+class DashboardServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, root: Path, host: str, port: int, refresh: float = 3.0) -> None:
+        super().__init__((host, port), _Handler)
+        self.root, self.refresh = root.resolve(), refresh
+        self._state: tuple[float, dict] | None = None
+        self._lock = threading.Lock()
+
+    def cached_state(self) -> dict:
+        with self._lock:
+            if self._state is None or time.monotonic() - self._state[0] > self.refresh:
+                self._state = (time.monotonic(), state(self.root))
+            return self._state[1]
+
+
+def serve(root: Path, host: str = "127.0.0.1", port: int = 8050) -> None:
+    server = DashboardServer(root, host, port)
+    print(f"Dashboard for {server.root} at http://{host}:{server.server_address[1]} (Ctrl+C stops)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
