@@ -338,13 +338,14 @@ class CudaGraphTests(unittest.TestCase):
                 self.optimizer.step()
                 self.running_loss.add_(loss.detach())
 
-        config = TrainConfig(digits=3, width=32, heads=2, blocks=2, loops=3, budget=1800,
-                             batch_size=8, evaluations=3, eval_per_bucket=5, cuda_graph=True)
+        config = TrainConfig(loops=3, budget=1800, evaluations=3, eval_per_bucket=5,
+                             cuda_graph=True)
         with tempfile.TemporaryDirectory() as directory:
             root, device = Path(directory), torch.device("cuda")
             graph = training.train(config, root / "graph", device, lambda _: None)
             with mock.patch.object(training, "_CudaGraphStep", CapturableStep):
                 eager = training.train(config, root / "eager", device, lambda _: None)
+            self.assertEqual(graph["validation"], eager["validation"])
             for actual, expected in zip(graph["history"], eager["history"]):
                 self.assertEqual({k: v for k, v in actual.items() if k != "train_seconds"},
                                  {k: v for k, v in expected.items() if k != "train_seconds"})

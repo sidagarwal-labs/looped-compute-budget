@@ -203,3 +203,39 @@ what comes next.
 
 - Same 2x3 step as above, 45 s per setting, k processes started together, nothing else training. Total steps/s: eager 33.3 (1 process), 87.1 (3), 126.6 (5); CUDA graph 182.4 (1), 146.1 (3), 146.8 (5). nvidia-smi utilization: eager 35, 97, 99%; graph 92, 100, 100%. CPU: eager 94% and 98% with 3 and 5 processes; graph 38-61%.
 - One graph process ran 5.5x the steps of one eager process and 2.1x three eager workers (the current setup). With graphs, one process keeps the GPU busy, so more processes lower the total. By `training_flops`, 182.4 steps/s is 1.27 TFLOP/s (0.23 for one eager process), about 17% of the RTX 2070's ~7.5 TFLOP/s fp32 peak.
+
+## 2026-12-08: Opt-in CUDA graphs implemented and checked end to end
+
+- Added `train --cuda-graph` and `sweep --cuda-graph`. Eager remains the default; Experiment 8
+  keeps its original eager training settings. The graph captures forward, backward, clipping,
+  capturable AdamW and loss accumulation. Warm-up initializes optimizer state outside capture;
+  weights, moments, optimizer step counts and the accumulated loss are reset before capture.
+  Dummy warm-up data do not consume the training-data stream or optimizer-step budget.
+- New experiments only: capturable AdamW is not bitwise identical to the old optimizer.
+  Graph runs record the flag, use a `-graph` suffix and cannot be mixed into an eager sweep
+  directory. Capture setup time is recorded separately as `cuda_graph_setup_seconds`;
+  `train_seconds` still excludes setup and validation.
+- All 42 tests passed, including GPU tests: 300 changing-data updates with warmup/cosine
+  decay and three validation interruptions matched capturable eager training exactly in
+  weights, losses and per-example validation outcomes. Early stopping, restart skipping,
+  CPU checkpoint evaluation and non-finite-loss reporting were also tested.
+- Separately, the default eager path matched the previous main exactly on CPU and CUDA:
+  the CUDA check used 300 updates, width 128, batch 64 and 3 loops. Old checkpoints load
+  with graph mode disabled. A CLI graph sweep also trained, CPU-evaluated, parsed correctly
+  in the dashboard and skipped finished work on rerun.
+- Integrated benchmark at commit `fd38fad`, on the RTX 2070 while Experiment 8 shared the
+  GPU: `scripts/benchmark_cuda_graph.py --steps 1200 --rounds 3 --loops 1 3`.
+  Each mode used width 128, batch 64, matching seeds/batches and ten validation checkpoints
+  of 200 problems per cascade. Mode order alternated by round; table entries are medians.
+
+| Loops | Eager training (s) | Graph training (s) | Training speed-up | Eager full run (s) | Graph full run (s) | Full-run speed-up |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 18.729 | 5.280 | 3.55x | 19.717 | 6.412 | 3.08x |
+| 3 | 40.633 | 12.393 | 3.28x | 41.725 | 13.792 | 3.03x |
+
+- Graph setup medians were 0.224 s and 0.283 s. Full-run time includes initialization,
+  data generation, capture, validation and checkpoint/metrics saving. These are shared-GPU
+  results, not a repeat of the earlier idle-GPU, step-only 5.5x benchmark.
+- [Raw timings and environment](../results/performance/cuda-graph-shared.json). Medians and
+  speed-up ratios were independently recomputed from all 12 recorded timings. Temporary
+  checkpoints were deleted by the benchmark; no scientific results were overwritten.

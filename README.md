@@ -156,6 +156,11 @@ The benchmark alternates mode order and deletes its temporary checkpoints. Very 
 may not amortize capture setup; do not assume the earlier 5.5x step-only benchmark is the
 end-to-end speed-up.
 
+On the RTX 2070 **while Experiment 8 shared the GPU**, three 1,200-step rounds measured
+**3.08x full-run speed-up with 1 loop and 3.03x with 3 loops**, including data generation,
+setup, validation and saving ([raw timings](results/performance/cuda-graph-shared.json)).
+Training alone improved 3.55x and 3.28x respectively.
+
 `.\.venv\Scripts\python.exe -m loopbudget dashboard` serves a read-only live view at
 http://127.0.0.1:8050: every job running now (parallel workers included) with its progress and
 end time, pipeline ETAs, every run's accuracy by cascade and its curves, and the reports and
