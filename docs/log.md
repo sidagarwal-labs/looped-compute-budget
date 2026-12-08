@@ -71,3 +71,11 @@ what comes next.
 - **H6:** the slope b of log(onset steps) on log(loops) has a 95% interval above -0.3. b = 0 means loops do not change the steps needed; b = -1 means loops replace steps one for one.
 - Added `onset_steps` and `loop_slope` (`loopbudget/analysis.py`) and tests, including a check that a censored 2×1 run blocks "supported".
 - Experiment 4 shares the GPU with Experiments 1–3 (GPU utilization was 25%). Only wall-clock times change.
+
+## 2026-12-08: Experiment 4 primary result
+
+- Rate 1e-3, seeds 1–5, finished at 03:12 ([report](experiment-4.md)).
+- **H6 supported:** b = +0.14, 95% interval [-0.19, +0.47], no censored runs. Median onset: 2,300, 2,100, 2,800, 2,400 and 3,600 steps for 1, 2, 3, 4 and 6 loops.
+- 6×1 reached onset before 2×3 in all 5 seeds, but at equal steps 2×3 beat 6×1 on cascades 2–4 by 12.9 points (0/5 seeds favour 6×1).
+- At equal steps, 2×2, 2×3 and 2×4 beat 2×1 on cascades 2–4 (+5.3, +13.8, +9.4 points); 2×6 did not pass the rule (3/5 seeds).
+- **Next:** rate 3e-3 (running), then compare with Experiment 1 at matched compute.

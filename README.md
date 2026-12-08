@@ -46,7 +46,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [1. Matched compute](docs/protocol.md) | Loops versus steps, by cascade length | Running |
 | [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Queued after Experiment 1 |
 | [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
-| [4. Learning onset](docs/protocol-4.md) | Do loops change how many optimizer steps it takes to start learning? | Running |
+| [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | H6 supported at rate 1e-3; rate 3e-3 running |
 
 Progress is recorded in the [research log](docs/log.md).
 
@@ -62,6 +62,14 @@ Held-out test accuracy, mean of 3 seeds:
 
 - Looping beat one pass in all 3 seeds. However, it also used 3× the compute, which is why Experiment 1 matches compute.
 - Unique blocks beat shared blocks at equal depth.
+
+## Experiment 4 result (rate 1e-3)
+
+- Loops did not cut the optimizer steps needed to start learning: slope of log(onset steps) on log(loops) = +0.14, 95% interval [-0.19, +0.47], 5 seeds.
+- So the compute needed to start learning grew with loops: median 4,600 block-steps for 1 loop, 43,200 for 6.
+- At equal steps (L times the compute), 2 to 4 loops raised cascade 2–4 test accuracy by 5 to 14 points over 1 loop.
+
+Details: [Experiment 4 report](docs/experiment-4.md).
 
 ## Quick start
 
