@@ -172,3 +172,9 @@ what comes next.
 - Added `sweep --workers N` (N long-lived worker processes; the parent alone writes the log, prefixing each line with `[wN]`) and `sweep --log PATH` (timestamped pipeline log ending in `Done:`). A/B on a 6-run sweep (2x1 and 2x3, 6,000 block-steps, seeds 1-3, Experiment 7 training throughout): 582 s with 1 worker, 244 s with 3 (2.38x; 61.8 against 147.3 block-steps/s). All 6 runs had tensor-identical weights and identical per-example validation outcomes in both modes. The summed `train_seconds` barely moved (543.5 against 543.6 s); the gap to 3x is worker start-up (10-35 s each) and the last run training alone.
 - The dashboard's "Running now" view lists every concurrent job with its worker, progress and end time; the stage ETA counts parallel workers.
 - Experiment 7 keeps its sequential schedule: it was not changed mid-run, although protocols fix what is trained, not how runs are scheduled.
+
+## 2026-12-08: Rate grid at 96,000 (exploratory), rule stated before running
+
+- Experiment 6's limitation: at 96,000 only 2x1 at 1e-3 and 3e-3 and 2x3 at 1e-3 exist. Fill the rest of Experiment 1's grid: 2x3 at 3e-4 and 3e-3, 2x1 at 3e-4, seeds 1-5 (15 runs in `runs/exp1-rate-check`, test-scored with 400 problems per cascade like the others).
+- Same rule as at 48,000 ([rate check](rate-check.md)): each arm takes the rate with the highest mean final validation macro accuracy over seeds 1-5 (ties to the lower rate). Readout: 2x3 minus 2x1 on test cascades 2-3, paired by seed; Experiment 1's rule, mean >= 5 points and > 0 in at least 4 of 5 seeds. Exploratory: the rates are selected and scored on the same seeds.
+- First real use of `sweep --workers 2`, sharing the GPU with Experiment 7 (`runs/rate-grid-96k.log`).
