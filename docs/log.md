@@ -109,3 +109,10 @@ what comes next.
 - The primary metric drops cascade 4, whose single answer lets unlearned models score; cascades 2-4 are secondary.
 - Added a `cascades` option to `compare_arms` (default unchanged) and `best_loops`, with tests (30 pass). The analysis was dry-run on Experiment 1's 48,000 runs relabelled as 96,000, then deleted.
 - **Next:** Experiment 6 starts automatically when Experiment 5 finishes (about 5 hours).
+
+## 2026-12-08: Experiment 5 finished; exploratory rate check for 2x1
+
+- Experiment 5 finished at 06:14 ([report](experiment-5.md)). **H7 supported:** with each loop count at its best rate, b = +0.14, 95% interval [-0.19, +0.47] (per-seed slopes differ from H6's; the mean matches by coincidence). Block-steps to onset: 4,600 for 1 loop, 36,000 for 6.
+- 3 loops selected the lowest rate, 5e-4, so 2.5e-4 was added; it was slower (median 4,400) and 5e-4 stayed selected.
+- Experiment 6 started at 06:14.
+- **Exploratory check, stated before running.** Experiment 1 tuned each arm's rate on one seed at 24,000 block-steps and reused it at 48,000. 2x1 got 3e-3; a lower peak rate may suit longer training, so 2x1 may have been under-tuned at 48,000, which would inflate the loop advantage. Check: 2x1 at 1e-3, budgets 48,000 then 96,000, seeds 1-5, Experiment 1 settings otherwise (`runs/exp1-rate-check`). Readout: mean test accuracy on cascades 2-3, paired by seed, against 2x1 at 3e-3 and 2x3 at 1e-3 at the same budget. If 2x1 at 1e-3 comes within 5 points of 2x3 at 48,000, the 48,000 loop advantage is at least partly a tuning artifact.
