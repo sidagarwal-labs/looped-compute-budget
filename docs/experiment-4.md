@@ -4,7 +4,7 @@ Protocol: [protocol-4.md](protocol-4.md). Results: [analysis](../results/experim
 [figure](../results/experiment-4/onset.png), [test table](../results/experiment-4/test.md).
 
 **Status:** done (rates 1e-3 and 3e-3, seeds 1-5). The exploratory Experiment 1 check in the
-analysis is refreshed when Experiment 1 finishes.
+analysis uses the finished Experiment 1 runs.
 
 ## Setup
 
@@ -75,8 +75,10 @@ A constant 3e-3 slowed onset for every arm, and 13 of 30 runs never reached it:
 In this setting, loops buy accuracy per step, not speed of learning. A 2xL model with a budget
 of C block-steps gets C / (2L) steps, so if onset needs about T steps regardless of L, it
 cannot start learning until C >= 2 L T. That predicts one loop wins at small budgets and
-loops can only win once the budget covers their delayed onset. Experiment 1 tests matched
-compute directly; this prediction is untested.
+loops can only win once the budget covers their delayed onset. [Experiment 1](experiment-1.md)
+fits this pattern: 1 loop was best at 12,000 and 24,000 block-steps and 3 loops at 48,000. The onset
+steps above predicted which Experiment 1 arms had learned in 16 of 18 cases. That check was
+exploratory, so the link is consistent but not confirmed.
 
 ## Limitations
 

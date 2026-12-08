@@ -92,3 +92,12 @@ what comes next.
 - Rate 3e-3 finished at 04:36 ([report](experiment-4.md#rate-3e-3-secondary)). A constant 3e-3 slowed onset for every arm, and 13 of 30 runs never reached it. The slope is inconclusive (+0.10, [-0.30, +0.49]) because two 2x1 runs never reached onset.
 - Untied 6x1 broke down at 3e-3 (1/5 seeds reached onset, against 4/5 for 2x3), although it learned fastest at 1e-3.
 - Experiment 5 started at 04:36, when Experiment 4 finished. Its grid is 5e-4, 1e-3, 2e-3 and 3e-3. Since 3e-3 was the slowest rate for every arm, the selected rates should fall in 5e-4 to 2e-3.
+
+## 2026-12-08: Experiment 1 finished
+
+- All 90 confirmatory runs finished at 04:59 with none diverged; the test split was scored once ([report](experiment-1.md)).
+- **48,000 block-steps:** 2x3 beat 2x1 on cascades 2-4 (83.0% against 61.8%, 5/5 seeds), with both at least 99.9% on cascade 0. H1 supported (mean D +21.2) and H0 rejected. The result holds without the cascade-4 bucket (exploratory D +11.2, 4/5).
+- **24,000:** H1 not supported (mean D -5.1, 1/5). 2x1 led 2x3 on cascades 2-4.
+- **12,000:** H1 and H2 pass by the rules, but this is an artifact. 2x3 was at most 0.25% on cascade 0 in 4 of 5 seeds; D was positive because it lost by less on hard cascades, and H2 rests on the single-answer cascade 4. Reported as is; the report flags it.
+- Exploratory: the best 2-block loop count by hard accuracy was 1, 1 and 3 at the three budgets. Experiment 4's onset steps predicted which arms had learned in 16 of 18 arm-budget cells. Together these fit the picture that loops need about L times the compute to start learning, and only then help.
+- Experiment 2 started automatically at 04:59.

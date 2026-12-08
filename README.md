@@ -47,13 +47,25 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | Experiment | Question | Status |
 | --- | --- | --- |
 | [0. Pilot](docs/experiment-0.md) | 2-digit addition, equal steps: does looping 2 blocks 3 times beat 1 pass? | Done |
-| [1. Matched compute](docs/protocol.md) | Loops versus steps, by cascade length | Running |
-| [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Queued after Experiment 1 |
+| [1. Matched compute](docs/experiment-1.md) | Loops versus steps, by cascade length | Done: 3 loops beat 1 at 48,000 block-steps (H0 rejected); not at 12,000–24,000 |
+| [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Running |
 | [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
 | [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | Done: H6 supported at rate 1e-3; inconclusive at 3e-3 |
 | [5. Onset at best rates](docs/protocol-5.md) | Does that hold when each loop count gets its own best learning rate? | Running |
 
 Progress is recorded in the [research log](docs/log.md).
+
+## Findings so far
+
+- **Loops pay off at matched compute only above a budget threshold** ([Experiment 1](docs/experiment-1.md)).
+  - At 48,000 block-steps, 2 blocks × 3 loops beat 1 loop on cascades 2–4 by 21 points (5/5 seeds); both were at least 99.9% on cascade 0.
+  - At 12,000 and 24,000, 1 loop was as good or better, and 4–6 loops had mostly not learned. (H1 formally passes at 12,000, but only because most runs had not learned; see the report.)
+- **Loops do not cut the optimizer steps needed to start learning** ([Experiment 4](docs/experiment-4.md)).
+  - Slope of log(onset steps) on log(loops) = +0.14, 95% interval [-0.19, +0.47], at rate 1e-3.
+  - So the compute needed to start learning grows with loops: median 4,600 block-steps for 1 loop, 43,200 for 6.
+  - This onset predicted which Experiment 1 arms had learned in 16 of 18 cases (exploratory).
+- **At equal optimizer steps (so L times the compute), 2–4 loops raised cascade 2–4 accuracy by 5 to 14 points over 1 loop** (Experiment 4, rate 1e-3).
+- Untied blocks (6 × 1, 3× the parameters) learn fastest at rate 1e-3 but are the most sensitive to the learning rate.
 
 ## Experiment 0 result
 
@@ -67,14 +79,6 @@ Held-out test accuracy, mean of 3 seeds:
 
 - Looping beat one pass in all 3 seeds. However, it also used 3× the compute, which is why Experiment 1 matches compute.
 - Unique blocks beat shared blocks at equal depth.
-
-## Experiment 4 result (rate 1e-3)
-
-- Loops did not cut the optimizer steps needed to start learning: slope of log(onset steps) on log(loops) = +0.14, 95% interval [-0.19, +0.47], 5 seeds.
-- So the compute needed to start learning grew with loops: median 4,600 block-steps for 1 loop, 43,200 for 6.
-- At equal steps (L times the compute), 2 to 4 loops raised cascade 2–4 test accuracy by 5 to 14 points over 1 loop.
-
-Details: [Experiment 4 report](docs/experiment-4.md).
 
 ## Quick start
 
