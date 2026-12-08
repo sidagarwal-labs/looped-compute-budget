@@ -143,3 +143,10 @@ what comes next.
 - At Experiment 1's rates the lead was +11.2 (4/5). Moving 2x1 from 3e-3 to 1e-3 accounts for 8.1 of those points. Validation and test rank the rates identically for both arms.
 - 2x3 is the more rate-sensitive arm (cascades 2-3 range 53.6-86.6 across the grid, 2x1 75.4-83.5).
 - Experiment 7 started training at 07:59 (the 24,000 grid first).
+
+## 2026-12-08: Why runs are slow; live dashboard
+
+- From the timestamped pipeline logs (376 runs, 01:00-10:39): 19.8 job-hours of training. Median wall time per optimizer step with one job on the GPU is about 4.5 ms + 3.6 ms × block applications (11.7 ms for 2, 26.1 for 6, 47.5 for 12). A second concurrent job slowed each job by 0-9%; a third by 7-34%.
+- The PyTorch profiler (run while other experiments shared the GPU) shows the GPU busy for 16-22% of each step, about 0.2 TFLOP/s against the RTX 2070's ~7.5 TFLOP/s fp32 peak. The model is tiny (width 128, batch 64, 15 tokens, fp32), so steps are bound by Python and kernel-launch overhead (115 kernels per step for 2x1, 615 for 2x6), not arithmetic. Validation takes under 1.1% of wall time and data generation 0.85 ms per step.
+- Runs inside a pipeline are sequential, and pipelines waited on each other. More parallel jobs, larger batches, CUDA graphs or a Linux GPU would help later experiments; none were changed mid-protocol.
+- Added `python -m loopbudget dashboard` (read-only, stdlib only): pipeline progress with ETAs from the logs, a run table with validation/test accuracy by cascade, per-run curves, and the reports and figures.

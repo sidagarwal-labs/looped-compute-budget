@@ -111,8 +111,12 @@ py -3.11 -m venv .venv
 ```
 
 `python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`,
-`analyze` and `explore` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_7.py`
+`analyze`, `explore` and `dashboard` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_7.py`
 run each experiment end to end.
+
+`.\.venv\Scripts\python.exe -m loopbudget dashboard` serves a read-only live view at
+http://127.0.0.1:8050: pipeline progress and ETAs, every run's accuracy by cascade and its
+curves, and the reports and figures.
 
 ## Layout
 
