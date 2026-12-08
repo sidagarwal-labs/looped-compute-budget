@@ -67,10 +67,11 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | Done: H6 supported at rate 1e-3; inconclusive at 3e-3 |
 | [5. Onset at best rates](docs/experiment-5.md) | Does that hold when each loop count gets its own best learning rate? | Done: H7 supported |
 | [6. More compute](docs/experiment-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Done: H8 narrowly supported (3 loops beat 1 by +6.3 points, 4/5 seeds); H9 not supported (2 loops best) |
-| [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (tied at 48,000); H11: 1 loop better at 24,000 |
-| [8. Fresh 96k confirmation](docs/protocol-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Pre-registered; in progress |
+| [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (no supported gap at 48,000); H11: 1 loop better at 24,000 |
+| [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
 
-Progress is recorded in the [research log](docs/log.md).
+Start with the [research review: what we built, tested and learned](docs/research-summary.md).
+Progress is recorded in the [research log](docs/log.md). New experiments are paused for review.
 
 ## Findings so far
 
@@ -78,10 +79,11 @@ Progress is recorded in the [research log](docs/log.md).
   - At the same parameters and training compute, 2x1 models that write the carries as tokens, or write the sum least significant digit first, scored 100% on every cascade, including cascades never seen in training.
   - Written carries minus 2 blocks × 3 loops on cascades 2–4 at 48,000 block-steps: +17.0 points, 95% interval [+3.8, +30.2], 4/5 seeds (seen cascades); +52.8, [+46.1, +59.5], 5/5 (unseen).
   - Exploratory: the models use the carries they write. After flipping one written carry bit, a post hoc local rule predicts the whole written sum in 98.0% of flips.
-- **At matched compute, the 48,000 loop win was a rate-tuning artifact; a smaller lead remains at 96,000** ([Experiment 1](docs/experiment-1.md), [rate check](docs/rate-check.md), [Experiment 7](docs/experiment-7.md), [Experiment 6](docs/experiment-6.md)).
+- **A loop advantage survives tuning and fresh seeds at 96,000, but not at 48,000** ([Experiment 7](docs/experiment-7.md), [Experiment 8](docs/experiment-8.md)).
   - Experiment 1 (rates tuned on one seed at 24,000): at 48,000 block-steps, 2 blocks × 3 loops beat 1 loop on cascades 2–4 by 21 points (5/5 seeds). At 12,000 and 24,000, 1 loop was as good or better.
   - Experiment 7 tuned each arm's rate at each budget (both picked 1e-3) and decided on fresh seeds: at 48,000, 3 loops minus 1 loop on cascades 2–3 was -0.2 points, 95% interval [-21.4, +20.9], 2/5 seeds. At 24,000, 1 loop was better: -45.9, [-82.5, -9.2], 0/5; 3 loops learned in only 2/5 seeds.
-  - At 96,000, 3 loops beat 1 on cascades 2–3 by +6.3 points, [-0.7, +13.4], 4/5 seeds (Experiment 6). An exploratory rate grid at 96,000 leaves both arms at those rates (2x1's at the top of the grid). 2 loops scored highest (97.6% against 88.6% for 1 loop).
+  - Experiment 8 extended 2x1's rate grid and selected 6e-3 for 2x1 and 1e-3 for 2x3. On fresh seeds 11–15 at 96,000, 3 loops scored **95.4% against 82.1%** on cascades 2–3: **+13.3 points, [+4.2, +22.4], 5/5 seeds**. Both arms learned in all seeds. The baseline rate remains a grid edge.
+  - Experiment 6's earlier 96,000 comparison was +6.3, [-0.7, +13.4], 4/5 seeds; 2 loops ranked highest under those rates. Experiment 8 confirms 3 versus 1, not the optimal loop count. Different seeds and rates across budgets prevent treating these comparisons as a controlled scaling curve.
 - **Loops do not cut the optimizer steps needed to start learning** ([Experiment 4](docs/experiment-4.md), [Experiment 5](docs/experiment-5.md)).
   - Slope of log(onset steps) on log(loops) = +0.14, 95% interval [-0.19, +0.47], at rate 1e-3.
   - The same holds with each loop count at its best rate: +0.14, [-0.19, +0.47] (different per-seed slopes).
@@ -142,6 +144,7 @@ it matches eager training with that optimizer, not the old optimizer bit for bit
 **new experiments only**, with every compared arm trained in the same mode. Sweeps reject
 mixing graph and eager runs in one output directory; graph run names end in `-graph`.
 The flag is saved in checkpoints and metrics; evaluation also works on the CPU.
+Keep a pipeline's code version fixed through final scoring; use a separate worktree for development.
 
 Warm-up and capture do not consume training batches or updates. Their cost is saved as
 `cuda_graph_setup_seconds`, separately from `train_seconds` (which still excludes validation).
@@ -177,10 +180,11 @@ figures.
 | [results/](results/) | Committed result tables |
 | [tests/](tests/) | Unit tests |
 
-## Next
+## Next (after review)
 
-- Finish Experiment 8's fresh-seed confirmation of the 96,000 loop lead.
-- Try input injection and adaptive halting.
+- Review the [consolidated findings and limitations](docs/research-summary.md).
+- Resolve the remaining rate-grid edge and test another width or task before scaling up.
+- Consider input injection and adaptive halting as separate, pre-registered follow-ups.
 
 ## License
 

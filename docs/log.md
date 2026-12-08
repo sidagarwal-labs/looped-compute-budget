@@ -239,3 +239,30 @@ what comes next.
 - [Raw timings and environment](../results/performance/cuda-graph-shared.json). Medians and
   speed-up ratios were independently recomputed from all 12 recorded timings. Temporary
   checkpoints were deleted by the benchmark; no scientific results were overwritten.
+
+## 2026-12-08: Experiment 8 confirmed the high-budget loop lead; review checkpoint
+
+- [Experiment 8](experiment-8.md) selected 2x1 at 6e-3 and 2x3 at 1e-3 on validation
+  seeds 1-5 after the registered one-time grid extension. The baseline rate is still at
+  the top of its grid.
+- On fresh seeds 11-15 at 96,000 block-steps, mean test accuracy on cascades 2-3 was
+  **82.1% for 2x1 and 95.4% for 2x3**. H12 supported: **+13.3 points, 95% interval
+  [+4.2, +22.4], 5/5 seeds > 0**. Both arms learned in every seed. Cascade-3 accuracy
+  improved from 70.1% to 91.3%.
+- Secondary, including cascade 4: +9.2 points, [-7.2, +25.7], 3/5 seeds. This noisier
+  aggregate does not change the pre-registered primary verdict; it limits broader claims.
+- Training ended at 16:59. Final scoring completed at 17:26 after recovery from a
+  parent/worker config-schema mismatch caused by deploying the opt-in graph code while
+  the pipeline was alive. Nine tests had already been scored. A fresh process skipped
+  all finished work and scored only the tenth. No run used graph mode. Hashes verified
+  that all 20 training files and all nine prior evaluations remained unchanged.
+  This operational deviation is recorded in [protocol-8.md](protocol-8.md); keep future
+  pipelines on a fixed code version through final scoring.
+- Independently checked configs, final budgets, outcome counts, rate selections,
+  paired gaps and intervals against saved metrics and evaluations. Exported the
+  [per-seed test CSV](../results/experiment-8/test.csv) and
+  [figure](../results/experiment-8/test.png). All 42 tests passed again.
+- Prepared a [project-wide research review](research-summary.md), including the early
+  results that did not survive controls, the onset hypothesis, output-format findings,
+  speed measurements and remaining limitations. No new experiments launched; paused
+  for review before choosing the next pre-registered question.

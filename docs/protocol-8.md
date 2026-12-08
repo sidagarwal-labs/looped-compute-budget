@@ -72,4 +72,17 @@ Primary metric: paired per-seed difference on test cascades 2-3, 2x3 minus 2x1.
 
 ## Deviations
 
-None yet.
+No changes to the registered scientific settings or decision rule.
+
+**Execution/provenance interruption (2026-12-08):** opt-in CUDA-graph support was deployed
+while the eager pipeline was still alive. The final spawned worker saved the new
+`cuda_graph=False` config field, but the already-imported parent did not recognize it.
+Training finished at 16:59; after nine test evaluations, loading the tenth checkpoint failed.
+
+At 17:26 the runner was restarted in a fresh process. It skipped all completed training
+and existing evaluations, scored the remaining checkpoint using the registered test seed
+and sample size, and finished the report. All ten training configs were checked against
+this protocol and remained eager. SHA-256 checks confirmed all ten checkpoints, ten
+training metrics files and nine prior test evaluations were unchanged. The default eager
+path had been regression-checked against the earlier code on CPU and CUDA before deployment.
+See the [report](experiment-8.md) for the result and recovery details.
