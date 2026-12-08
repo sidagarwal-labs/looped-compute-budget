@@ -178,3 +178,16 @@ what comes next.
 - Experiment 6's limitation: at 96,000 only 2x1 at 1e-3 and 3e-3 and 2x3 at 1e-3 exist. Fill the rest of Experiment 1's grid: 2x3 at 3e-4 and 3e-3, 2x1 at 3e-4, seeds 1-5 (15 runs in `runs/exp1-rate-check`, test-scored with 400 problems per cascade like the others).
 - Same rule as at 48,000 ([rate check](rate-check.md)): each arm takes the rate with the highest mean final validation macro accuracy over seeds 1-5 (ties to the lower rate). Readout: 2x3 minus 2x1 on test cascades 2-3, paired by seed; Experiment 1's rule, mean >= 5 points and > 0 in at least 4 of 5 seeds. Exploratory: the rates are selected and scored on the same seeds.
 - First real use of `sweep --workers 2`, sharing the GPU with Experiment 7 (`runs/rate-grid-96k.log`).
+
+## 2026-12-08: Experiment 7 finished: the 48,000 loop win does not survive tuned rates
+
+- Finished at 12:39 ([report](experiment-7.md)). Every arm selected 1e-3 at both budgets. **H10 not supported:** 2x3 minus 2x1 on test cascades 2-3 at 48,000, -0.2 points, 95% interval [-21.4, +20.9], 2/5 seeds. **H11: 1 loop better** at 24,000: -45.9, [-82.5, -9.2], 0/5; 2x3 learned in only 2/5 fresh seeds.
+- By the protocol's reading, Experiment 1's 48,000 win was mostly rate tuning. At 48,000, 2x3 was 7.3 points lower than 2x1 on cascade 2 and 6.8 and 18.4 points higher on cascades 3 and 4 (descriptive).
+- Exploratory: seed s gives both arms the same initial weights and batches. The seeds where 2x3 never learned at 24,000 (6, 8, 9) were the three slowest 2x3 seeds at 48,000 (onset at 4,000 steps or later; 2x3 gets 4,000 steps at 24,000), as the onset account predicts.
+- Selections, gaps, intervals and verdicts were checked against the raw `eval-test.json` and `metrics.json` files with a separate script.
+
+## 2026-12-08: Faster training steps (benchmark only, nothing changed)
+
+- One 2x3 training step (batch 64), five ways, 3 interleaved rounds of 150 steps, while two 96,000 grid runs shared the GPU (absolute times are inflated). Median ms per step: eager (current code) 38.0; eager without data generation 36.7; eager at batch 320 47.8 (5x the examples for 1.26x the time); the whole step captured as one CUDA graph 11.7 (3.25x faster); 5 independent models in one process with `torch.func.vmap` 108.9 per step, 21.8 per model (1.74x; PyTorch has no batching rule for the attention backward and falls back to a slower path).
+- The CUDA graph needs `AdamW(capturable=True)` with the rate held in a tensor. Replaying the graph matched eager training with the capturable optimizer exactly (largest parameter difference 0 after 1, 10 and 300 steps). The capturable optimizer itself differs from the default by 7.5e-9 after 1 step, growing to 1.4e-3 after 300, so it cannot reproduce existing runs bit for bit: new experiments only.
+- `torch.compile` was not tried (triton is not installed).

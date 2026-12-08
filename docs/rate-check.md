@@ -42,7 +42,8 @@ Bold: selected. Mean over seeds 1-5, %.
 
 Experiment 1's verdict stands under its protocol, but its 48,000 loop win does not survive
 tuning both arms. With each arm at its best grid rate, 3 loops and 1 loop are within noise on
-cascades 2-3. [Experiment 7](protocol-7.md) retests this on fresh seeds with a finer grid.
+cascades 2-3. [Experiment 7](experiment-7.md) retested this on fresh seeds with a finer grid
+and found the same: -0.2 points, 95% interval [-21.4, +20.9], 2/5 seeds.
 
 At 96,000 the grid is partial (1e-3 and 3e-3 for 2x1, 1e-3 for 2x3). Validation picks 3e-3
 for 2x1 (macro 92.5 against 88.5), so the rate-checked gap is [Experiment 6](experiment-6.md)'s

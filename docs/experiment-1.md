@@ -77,7 +77,8 @@ had not caught up by 48,000.
   An exploratory check after the fact ([rate check](rate-check.md)) filled the rate grid at 48,000
   for both arms and selected on validation over seeds 1-5. Both arms then take 1e-3, and 2x3 leads
   2x1 on cascades 2-3 by only +3.1 points (3/5 seeds), below the rule. So the 48,000 win depends on
-  the rate choice. [Experiment 7](protocol-7.md) retests it on fresh seeds.
+  the rate choice. [Experiment 7](experiment-7.md) retested it on fresh seeds with each arm's
+  rate tuned at each budget: -0.2 points (2/5 seeds) at 48,000, not supported.
 - Three budgets, so the crossover is located only to within a factor of 2.
 - H1's D can be positive when the looped arm has not learned. The uninformative rule covers only
   both arms at floor or ceiling.
