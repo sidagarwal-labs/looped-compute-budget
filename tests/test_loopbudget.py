@@ -13,7 +13,8 @@ import torch
 from loopbudget.analysis import evaluate_hypotheses, final_scores, select_learning_rates
 from loopbudget.cli import main
 from loopbudget.data import (IGNORE, Problem, cascade_probabilities, encode, evaluation_set,
-                             sample_train, sample_with_cascade, split_of, to_tensors)
+                             input_length, output_text, sample_train, sample_with_cascade,
+                             split_of, to_tensors)
 from loopbudget.model import LoopedTransformer, exact_match, generate, loss_for
 from loopbudget import train as training
 from loopbudget.train import (DivergedError, TrainConfig, initial_state, learning_rate, sweep,
@@ -84,40 +85,61 @@ class DataTests(unittest.TestCase):
         self.assertEqual(inputs[0].tolist(), encode(problem.prompt + problem.answer)[:-1])
         self.assertEqual(targets[0][targets[0] != IGNORE].tolist(), encode(problem.answer))
 
+    def test_answer_formats(self) -> None:
+        expected = {"plain": ("10000~", "105~"), "reversed": ("00001~", "501~"),
+                    "carries": ("1111=10000~", "11=105~")}
+        for answer_format, (four, two) in expected.items():
+            self.assertEqual(output_text(Problem(4999, 5001, 4), answer_format), four)
+            self.assertEqual(output_text(Problem(47, 58, 2), answer_format), two)
+            _, targets = to_tensors([Problem(47, 58, 2)], torch.device("cpu"), answer_format)
+            self.assertEqual(targets[0][targets[0] != IGNORE].tolist(), encode(two))
+        self.assertEqual(Problem(1909, 1, 4).carries, "1000")
+        self.assertEqual([input_length(4, f) for f in ("plain", "reversed", "carries")],
+                         [15, 15, 20])
+
 
 class ModelAndTrainingTests(unittest.TestCase):
     def test_one_pass_exact_match_equals_greedy_generation(self) -> None:
-        torch.manual_seed(0)
         device = torch.device("cpu")
-        model = LoopedTransformer(width=32, heads=2, blocks=1, loops=2)
-        rng = random.Random(0)
-        seen = [sample_train(rng, 2) for _ in range(8)]
-        unseen = [sample_train(rng, 2) for _ in range(24)]
-        inputs, targets = to_tensors(seen, device)
-        optimizer = torch.optim.AdamW(model.parameters(), lr=0.003)
-        for _ in range(300):
-            optimizer.zero_grad(set_to_none=True)
-            loss_for(model, inputs, targets).backward()
-            optimizer.step()
-        problems = seen + unseen
-        outcomes = {}
-        for loops in (2, 3):
-            outcomes[loops] = exact_match(model, problems, device, loops)
-            greedy = [answer == p.answer for answer, p in
-                      zip(generate(model, problems, device, loops), problems)]
-            self.assertEqual(outcomes[loops], greedy)
-        self.assertTrue(any(outcomes[2]) and not all(outcomes[2]))
+        for answer_format in ("plain", "carries"):
+            with self.subTest(answer_format=answer_format):
+                torch.manual_seed(0)
+                model = LoopedTransformer(width=32, heads=2, blocks=1, loops=2)
+                rng = random.Random(0)
+                seen = [sample_train(rng, 2) for _ in range(8)]
+                unseen = [sample_train(rng, 2) for _ in range(24)]
+                inputs, targets = to_tensors(seen, device, answer_format)
+                optimizer = torch.optim.AdamW(model.parameters(), lr=0.003)
+                for _ in range(300):
+                    optimizer.zero_grad(set_to_none=True)
+                    loss_for(model, inputs, targets).backward()
+                    optimizer.step()
+                problems = seen + unseen
+                outcomes = {}
+                for loops in (2, 3):
+                    outcomes[loops] = exact_match(model, problems, device, loops,
+                                                  answer_format=answer_format)
+                    greedy = [text == output_text(p, answer_format) for text, p in
+                              zip(generate(model, problems, device, loops, answer_format),
+                                  problems)]
+                    self.assertEqual(outcomes[loops], greedy)
+                self.assertTrue(any(outcomes[2]) and not all(outcomes[2]))
 
     def test_budget_buys_either_loops_or_steps_at_equal_compute(self) -> None:
         dense = TrainConfig(blocks=2, loops=1, budget=600, evaluations=1)
         looped = replace(dense, loops=3)
-        self.assertEqual((dense.steps, looped.steps), (300, 100))
+        written = replace(dense, answer_format="carries")
+        self.assertEqual((dense.steps, looped.steps, written.steps), (300, 100, 225))
         self.assertAlmostEqual(training_flops(dense) / training_flops(looped), 1, delta=0.01)
+        self.assertAlmostEqual(training_flops(dense) / training_flops(written), 1, delta=0.01)
+        self.assertEqual(training.run_name(written), "b2-l1-B600-lr0.001-s0-carries")
         sizes = [sum(p.numel() for p in LoopedTransformer(128, 4, 2, loops).parameters())
                  for loops in (1, 3)]
         self.assertEqual(sizes[0], sizes[1])
         with self.assertRaises(ValueError):
             replace(dense, loops=4, budget=601)
+        with self.assertRaises(ValueError):
+            replace(written, budget=601)
 
     def test_learning_rate_warms_up_then_decays_to_final_fraction(self) -> None:
         config = TrainConfig(budget=200, blocks=2, loops=1, warmup=0.1, lr=1e-3, final_lr=0.1)

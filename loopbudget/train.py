@@ -15,8 +15,8 @@ from typing import Callable
 import torch
 from torch import nn
 
-from loopbudget.data import (EVAL_SEED, VOCAB, Problem, cascade_probabilities,
-                             evaluation_set, sample_train, to_tensors)
+from loopbudget.data import (ANSWER_FORMATS, EVAL_SEED, VOCAB, Problem, cascade_probabilities,
+                             evaluation_set, input_length, sample_train, to_tensors)
 from loopbudget.model import LoopedTransformer, exact_match, loss_for
 
 
@@ -38,18 +38,22 @@ class TrainConfig:
     evaluations: int = 10
     eval_per_bucket: int = 200
     train_max_cascade: int = 20
+    answer_format: str = "plain"
 
     def __post_init__(self) -> None:
         if not 1 <= self.digits <= 20:
             raise ValueError("digits must be between 1 and 20")
         if self.train_max_cascade < 0:
             raise ValueError("train_max_cascade must be non-negative")
+        if self.answer_format not in ANSWER_FORMATS:
+            raise ValueError(f"answer_format must be one of {ANSWER_FORMATS}")
         if min(self.blocks, self.loops, self.batch_size, self.evaluations,
                self.eval_per_bucket) < 1:
             raise ValueError("blocks, loops, batch size, and evaluation counts must be positive")
-        if self.budget < 1 or self.budget % (self.blocks * self.loops):
-            raise ValueError("budget must be a positive multiple of blocks x loops, "
-                             "so every run gets exactly the same compute")
+        if self.budget < 1 or (self.budget * self.plain_length) % (
+                self.blocks * self.loops * self.length):
+            raise ValueError("budget x plain length must be a multiple of blocks x loops x "
+                             "length, so every run gets exactly the same compute")
         if self.evaluations > self.steps:
             raise ValueError("evaluations cannot exceed the number of optimizer steps")
         if not (math.isfinite(self.lr) and self.lr > 0 and 0 <= self.warmup < 1
@@ -57,9 +61,21 @@ class TrainConfig:
             raise ValueError("Use lr > 0, 0 <= warmup < 1, 0 < final_lr <= 1, weight_decay >= 0")
 
     @property
+    def length(self) -> int:
+        """Tokens per training example in this answer format."""
+        return input_length(self.digits, self.answer_format)
+
+    @property
+    def plain_length(self) -> int:
+        return input_length(self.digits, "plain")
+
+    @property
     def steps(self) -> int:
-        """Optimizer steps: the budget is spent on depth (loops) or on more updates."""
-        return self.budget // (self.blocks * self.loops)
+        """Optimizer steps: the budget is spent on depth (loops) or on more updates.
+
+        Budgets count block-steps at the plain answer length; a longer answer format gets
+        proportionally fewer steps, so training FLOPs stay matched."""
+        return self.budget * self.plain_length // (self.blocks * self.loops * self.length)
 
     @property
     def max_cascade(self) -> int | None:
@@ -71,7 +87,9 @@ def run_name(config: TrainConfig) -> str:
     name = f"b{config.blocks}-l{config.loops}-B{config.budget}-lr{config.lr:g}-s{config.init_seed}"
     if config.data_seed != config.init_seed:
         name += f"-d{config.data_seed}"
-    return name if config.max_cascade is None else f"{name}-c{config.max_cascade}"
+    if config.max_cascade is not None:
+        name += f"-c{config.max_cascade}"
+    return name if config.answer_format == "plain" else f"{name}-{config.answer_format}"
 
 
 def learning_rate(config: TrainConfig, step: int) -> float:
@@ -85,7 +103,7 @@ def learning_rate(config: TrainConfig, step: int) -> float:
 
 def training_flops(config: TrainConfig) -> float:
     """Approximate: 3 x forward matmul FLOPs. Ignores norms, softmax, biases, embeddings."""
-    length = 3 * config.digits + 3
+    length = config.length
     applications = config.blocks * config.loops
     forward = (2 * (applications * 12 * config.width**2 + config.width * len(VOCAB))
                + applications * 4 * length * config.width)
@@ -93,10 +111,11 @@ def training_flops(config: TrainConfig) -> float:
 
 
 def score_buckets(model: LoopedTransformer, buckets: dict[int, list[Problem]],
-                  device: torch.device, loops: int | None = None) -> dict:
+                  device: torch.device, loops: int | None = None,
+                  answer_format: str = "plain") -> dict:
     scores = {}
     for cascade, problems in buckets.items():
-        correct = exact_match(model, problems, device, loops)
+        correct = exact_match(model, problems, device, loops, answer_format=answer_format)
         scores[str(cascade)] = {"n": len(correct), "correct": sum(correct),
                                 "accuracy": sum(correct) / len(correct),
                                 "outcomes": "".join("1" if ok else "0" for ok in correct)}
@@ -180,7 +199,7 @@ def train(config: TrainConfig, output: Path, device: torch.device,
             group["lr"] = learning_rate(config, step)
         inputs, targets = to_tensors(
             [sample_train(rng, config.digits, config.max_cascade)
-             for _ in range(config.batch_size)], device)
+             for _ in range(config.batch_size)], device, config.answer_format)
         loss = loss_for(model, inputs, targets)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -196,9 +215,12 @@ def train(config: TrainConfig, output: Path, device: torch.device,
                 raise DivergedError(f"Non-finite training loss by step {step}")
             running_loss.zero_()
             losses = 0
-            scores = score_buckets(model, validation, device)
+            scores = score_buckets(model, validation, device,
+                                   answer_format=config.answer_format)
             history.append({
-                "step": step, "block_steps": step * config.blocks * config.loops,
+                "step": step,
+                "block_steps": round(step * config.blocks * config.loops * config.length
+                                     / config.plain_length),
                 "lr": learning_rate(config, step), "train_loss": mean_loss,
                 "train_seconds": train_seconds,
                 "validation": {k: s["accuracy"] for k, s in scores["buckets"].items()},
@@ -253,7 +275,7 @@ def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
     write_json(path, {
         "split": split, "per_bucket": per_bucket, "eval_seed": EVAL_SEED,
         "trained_loops": config.loops,
-        "results": {str(count): score_buckets(model, buckets, device, count)
+        "results": {str(count): score_buckets(model, buckets, device, count, config.answer_format)
                     for count in (loops or [config.loops])},
     })
     return path

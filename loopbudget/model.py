@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from loopbudget.data import IGNORE, VOCAB, Problem, encode, to_tensors
+from loopbudget.data import IGNORE, VOCAB, Problem, encode, output_text, to_tensors
 
 
 CONTEXT = 64
@@ -73,16 +73,17 @@ def loss_for(model: LoopedTransformer, inputs: torch.Tensor, targets: torch.Tens
 
 @torch.no_grad()
 def exact_match(model: LoopedTransformer, problems: list[Problem], device: torch.device,
-                loops: int | None = None, batch_size: int = 1024) -> list[bool]:
-    """Whether greedy decoding would reproduce each full answer.
+                loops: int | None = None, batch_size: int = 1024,
+                answer_format: str = "plain") -> list[bool]:
+    """Whether greedy decoding would reproduce each full output, reasoning included.
 
-    With causal attention and fixed-width answers, every teacher-forced argmax being
+    With causal attention and fixed-width outputs, every teacher-forced argmax being
     right is the same event as greedy generation being right, so one pass suffices.
     """
     model.eval()
     correct: list[bool] = []
     for offset in range(0, len(problems), batch_size):
-        inputs, targets = to_tensors(problems[offset:offset + batch_size], device)
+        inputs, targets = to_tensors(problems[offset:offset + batch_size], device, answer_format)
         right = (model(inputs, loops).argmax(dim=-1) == targets) | (targets == IGNORE)
         correct.extend(right.all(dim=1).tolist())
     return correct
@@ -90,12 +91,12 @@ def exact_match(model: LoopedTransformer, problems: list[Problem], device: torch
 
 @torch.no_grad()
 def generate(model: LoopedTransformer, problems: list[Problem], device: torch.device,
-             loops: int | None = None) -> list[str]:
-    """Greedy answers from the prompt alone (slow; used for checks and examples)."""
+             loops: int | None = None, answer_format: str = "plain") -> list[str]:
+    """Greedy outputs from the prompt alone (slow; used for checks and examples)."""
     model.eval()
     tokens = torch.tensor([encode(problem.prompt) for problem in problems], device=device)
     start = tokens.shape[1]
-    for _ in range(len(problems[0].answer)):
+    for _ in range(len(output_text(problems[0], answer_format))):
         next_token = model(tokens, loops)[:, -1].argmax(dim=-1)
         tokens = torch.cat((tokens, next_token[:, None]), dim=1)
     return ["".join(VOCAB[token] for token in row) for row in tokens[:, start:].tolist()]

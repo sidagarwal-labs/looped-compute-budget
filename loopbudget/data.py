@@ -15,6 +15,7 @@ IGNORE = -100
 SPLIT_SALT = "looped-compute-budget/v1"
 EVAL_SEED = 20261208
 EVAL_SPLITS = ("validation", "test")
+ANSWER_FORMATS = ("plain", "reversed", "carries")
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,37 @@ class Problem:
             flags.append(total == 9 and carry == 1)
             carry = int(total + carry >= 10)
         return longest_run(flags)
+
+    @property
+    def carries(self) -> str:
+        """Carry out of each column, least significant column first: 4999+5001 -> 1111."""
+        carry, bits = 0, []
+        for column in range(self.digits):
+            carry = int((self.a // 10**column) % 10 + (self.b // 10**column) % 10 + carry >= 10)
+            bits.append(str(carry))
+        return "".join(bits)
+
+
+def output_text(problem: Problem, answer_format: str = "plain") -> str:
+    """What the model must write after the prompt, e.g. for 4999+5001=:
+
+    - plain: the sum, most significant digit first: 10000~
+    - reversed: least significant digit first, so carries flow forward: 00001~
+    - carries: each column's carry bit, then the plain sum: 1111=10000~ (written reasoning)
+    """
+    if answer_format == "plain":
+        return problem.answer
+    if answer_format == "reversed":
+        return problem.answer[-2::-1] + "~"
+    if answer_format == "carries":
+        return f"{problem.carries}={problem.answer}"
+    raise ValueError(f"answer_format must be one of {ANSWER_FORMATS}")
+
+
+def input_length(digits: int, answer_format: str = "plain") -> int:
+    """Tokens fed to the model per training example (prompt and output, minus the last)."""
+    blank = Problem(0, 0, digits)
+    return len(blank.prompt) + len(output_text(blank, answer_format)) - 1
 
 
 def longest_run(flags: list[bool] | tuple[bool, ...]) -> int:
@@ -149,11 +181,12 @@ def encode(text: str) -> list[int]:
     return [VOCAB.index(char) for char in text]
 
 
-def to_tensors(problems: list[Problem], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
-    """Inputs and next-token targets; only answer tokens are scored."""
+def to_tensors(problems: list[Problem], device: torch.device,
+               answer_format: str = "plain") -> tuple[torch.Tensor, torch.Tensor]:
+    """Inputs and next-token targets; only output tokens are scored."""
     if len({problem.digits for problem in problems}) != 1:
         raise ValueError("A batch must use a single digit count")
-    sequences = torch.tensor([encode(p.prompt + p.answer) for p in problems])
+    sequences = torch.tensor([encode(p.prompt + output_text(p, answer_format)) for p in problems])
     targets = sequences[:, 1:].clone()
     targets[:, :len(problems[0].prompt) - 1] = IGNORE
     return sequences[:, :-1].to(device), targets.to(device)

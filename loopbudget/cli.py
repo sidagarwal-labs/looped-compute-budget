@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
-from loopbudget.data import EVAL_SPLITS
+from loopbudget.data import ANSWER_FORMATS, EVAL_SPLITS
 from loopbudget.explore import depth_table, ripple_breakdown
 from loopbudget.report import collect, plot, plot_curves, table, write_csv
 from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
@@ -13,14 +13,18 @@ from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_devi
 
 
 SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
-          "evaluations", "eval_per_bucket", "train_max_cascade")
+          "evaluations", "eval_per_bucket", "train_max_cascade", "answer_format")
 PER_RUN = ("blocks", "loops", "budget", "lr", "init_seed", "data_seed")
-HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x loops",
+HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x loops "
+                  "(at the plain answer length)",
         "final_lr": "learning rate at the last step, as a fraction of --lr",
         "warmup": "fraction of steps spent on linear warmup",
         "evaluations": "validation checkpoints spread evenly over training",
         "eval_per_bucket": "validation problems per cascade length",
-        "train_max_cascade": "drop training problems with longer cascades; >= digits keeps all"}
+        "train_max_cascade": "drop training problems with longer cascades; >= digits keeps all",
+        "answer_format": "plain, reversed (least significant digit first) or carries "
+                         "(carry bits, then the sum)"}
+CHOICES = {"answer_format": ANSWER_FORMATS}
 
 
 def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...]) -> None:
@@ -28,6 +32,7 @@ def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...])
     for name in names:
         default = getattr(defaults, name)
         parser.add_argument("--" + name.replace("_", "-"), type=type(default), default=default,
+                            choices=CHOICES.get(name),
                             help=HELP.get(name, "") + f" (default: {default})")
 
 
