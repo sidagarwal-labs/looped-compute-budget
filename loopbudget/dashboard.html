@@ -128,7 +128,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
   (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const pct = (x) => (x == null ? "–" : (100 * x).toFixed(1));
-const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const COLORS = ["#58a6ff", "#3fb950", "#d29922", "#f778ba", "#a371f7", "#ff7b72", "#79c0ff", "#56d364", "#e3b341", "#ffa198"];
 let S = null, selected = null, sortKey = "group", sortDir = 1, groups = "";
 
@@ -251,7 +251,7 @@ function armRows(rows) {
       seed: `${scored.length}/${rs.length}`, status: statusOf(rs),
       acc: scored.length ? Object.fromEntries(keys.map((k) => [k, mean(scored.map((r) => r.acc[k]))])) : null,
       macro: scored.length ? mean(scored.map((r) => r.macro)) : null,
-      train_seconds: rs.reduce((a, r) => a + (r.train_seconds || 0), 0)};
+      train_seconds: mean(rs.filter((r) => r.train_seconds != null).map((r) => r.train_seconds))};
   });
 }
 
