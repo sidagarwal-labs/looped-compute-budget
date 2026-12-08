@@ -136,3 +136,10 @@ what comes next.
 - [Protocol](protocol-7.md). The rate check suggests Experiment 1's 48,000 loop win depends on its rate choice (tuned on seed 0 at 24,000 only). Experiment 7 tunes 2x1 and 2x3 separately at 24,000 and 48,000 on a five-rate grid (3e-4 to 3e-3, seeds 1-5, validation macro), then decides on fresh seeds 6-10. H10: 2x3 beats 2x1 at 48,000 on test cascades 2-3. H11: the same at 24,000.
 - The runner waits for the rate grid, then shares the GPU with Experiments 3 and 6. Fixed before any 5e-4 or 2e-3 run, any 24,000 grid run, or any seed 6-10 run existed.
 - Process note: the rate check's final `evaluate` call stopped at the first run already scored (`FileExistsError`), so the 96,000 runs and 2x3 at 3e-4 were test-scored afterwards with a loop that skips scored runs. Same settings (400 per cascade).
+
+## 2026-12-08: Rate grid at 48,000: the loop win does not survive tuning both arms
+
+- Grid finished at 07:59 ([report](rate-check.md)). By the rule stated before the runs, both arms select 1e-3 (validation macro: 2x1 86.2, 2x3 89.5). On test cascades 2-3, 2x3 leads 2x1 by **+3.1 points, 95% interval [-11.6, +17.8], 3/5 seeds**: below the rule. Checked against the raw `eval-test.json` counts with a separate script.
+- At Experiment 1's rates the lead was +11.2 (4/5). Moving 2x1 from 3e-3 to 1e-3 accounts for 8.1 of those points. Validation and test rank the rates identically for both arms.
+- 2x3 is the more rate-sensitive arm (cascades 2-3 range 53.6-86.6 across the grid, 2x1 75.4-83.5).
+- Experiment 7 started training at 07:59 (the 24,000 grid first).
