@@ -34,10 +34,11 @@ OUTPUT = ROOT / "results" / "rate-check" / "analysis.md"
 Scores = dict[tuple[int, int, float], dict[int, dict[int, float]]]
 
 
-def load(split: str) -> Scores:
+def load(split: str, sources: list[Path] = SOURCES, seeds: list[int] = SEEDS,
+         loops: list[int] = LOOPS) -> Scores:
     """{(budget, loops, lr): {seed: {cascade: accuracy %}}} for plain 2-block runs."""
     scores: Scores = defaultdict(dict)
-    for source in SOURCES:
+    for source in sources:
         if not source.exists():
             continue
         for run in sorted(path for path in source.iterdir() if path.is_dir()):
@@ -57,8 +58,8 @@ def load(split: str) -> Scores:
                 accuracy = {k: 0.0 for k in range(config["digits"] + 1)}
             else:
                 continue
-            if (config["blocks"] != 2 or config["loops"] not in LOOPS
-                    or config["init_seed"] not in SEEDS
+            if (config["blocks"] != 2 or config["loops"] not in loops
+                    or config["init_seed"] not in seeds
                     or config.get("answer_format", "plain") != "plain"
                     or config.get("train_max_cascade", 20) < config["digits"]):
                 continue
@@ -70,8 +71,8 @@ def mean(by_seed: dict[int, dict[int, float]], cascades) -> float:
     return statistics.mean(statistics.mean(acc[k] for k in cascades) for acc in by_seed.values())
 
 
-def complete(scores: Scores, key) -> bool:
-    return key in scores and set(scores[key]) == set(SEEDS)
+def complete(scores: Scores, key, seeds: list[int] = SEEDS) -> bool:
+    return key in scores and set(scores[key]) == set(seeds)
 
 
 def select(validation: Scores, budget: int, loops: int) -> tuple[float | None, bool]:
