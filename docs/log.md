@@ -86,3 +86,9 @@ what comes next.
 - [Experiment 5](protocol-5.md) adds rates 5e-4 and 2e-3 to Experiment 4's 1e-3 and 3e-3, picks each arm's rate with the lowest median onset, and refits b (**H7**, same bands as H6). If an arm's best rate is at the grid edge, the grid is extended by one rate for that arm.
 - Added `stop_accuracy` to `TrainConfig` (off by default): new runs stop at onset, which roughly halves their cost without changing onset. Added `select_onset_rates` and tests (28 pass).
 - **Next:** Experiment 5 starts automatically when Experiment 4 finishes.
+
+## 2026-12-08: Experiment 4 finished; Experiment 5 started
+
+- Rate 3e-3 finished at 04:36 ([report](experiment-4.md#rate-3e-3-secondary)). A constant 3e-3 slowed onset for every arm, and 13 of 30 runs never reached it. The slope is inconclusive (+0.10, [-0.30, +0.49]) because two 2x1 runs never reached onset.
+- Untied 6x1 broke down at 3e-3 (1/5 seeds reached onset, against 4/5 for 2x3), although it learned fastest at 1e-3.
+- Experiment 5 started at 04:36, when Experiment 4 finished. Its grid is 5e-4, 1e-3, 2e-3 and 3e-3. Since 3e-3 was the slowest rate for every arm, the selected rates should fall in 5e-4 to 2e-3.

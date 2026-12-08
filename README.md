@@ -50,8 +50,8 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [1. Matched compute](docs/protocol.md) | Loops versus steps, by cascade length | Running |
 | [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Queued after Experiment 1 |
 | [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
-| [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | H6 supported at rate 1e-3; rate 3e-3 running |
-| [5. Onset at best rates](docs/protocol-5.md) | Does that hold when each loop count gets its own best learning rate? | Queued after Experiment 4 |
+| [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | Done: H6 supported at rate 1e-3; inconclusive at 3e-3 |
+| [5. Onset at best rates](docs/protocol-5.md) | Does that hold when each loop count gets its own best learning rate? | Running |
 
 Progress is recorded in the [research log](docs/log.md).
 

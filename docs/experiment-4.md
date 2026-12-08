@@ -3,8 +3,8 @@
 Protocol: [protocol-4.md](protocol-4.md). Results: [analysis](../results/experiment-4/analysis.md),
 [figure](../results/experiment-4/onset.png), [test table](../results/experiment-4/test.md).
 
-**Status:** primary stage done (rate 1e-3, seeds 1-5). The rate 3e-3 stage is running; this
-page will be updated when it finishes.
+**Status:** done (rates 1e-3 and 3e-3, seeds 1-5). The exploratory Experiment 1 check in the
+analysis is refreshed when Experiment 1 finishes.
 
 ## Setup
 
@@ -49,6 +49,27 @@ gap against 2x1, paired by seed (rule: mean >= 5 points and > 0 in at least 4 of
 Untied 6x1 learns earliest but is worse than 2x3 on long cascades (cascade 3: 50.8% against
 63.1%).
 
+## Rate 3e-3 (secondary)
+
+A constant 3e-3 slowed onset for every arm, and 13 of 30 runs never reached it:
+
+| Arm | Seeds reaching | Median onset (steps) | Onset per seed |
+| --- | ---: | ---: | --- |
+| 2x1 | 3/5 | 5,900 | 5,900, never, 2,600, 2,300, never |
+| 2x2 | 3/5 | 4,000 | never, 2,800, 4,000, 3,300, never |
+| 2x3 | 4/5 | 3,500 | 3,300, 3,000, 5,100, 3,500, never |
+| 2x4 | 4/5 | 4,900 | 3,700, 3,900, 4,900, 5,700, never |
+| 2x6 | 2/5 | never | 3,600, never, never, 3,800, never |
+| 6x1 (untied) | 1/5 | never | 3,400, never, never, never, never |
+
+- Slope b = +0.10, 95% interval [-0.30, +0.49]: inconclusive. Two 2x1 runs never reached
+  onset, which rules out "supported" under the protocol.
+- Untied depth is the most sensitive to the rate. 6x1 reached onset in 1 of 5 seeds, against
+  4 of 5 for 2x3.
+- At equal steps, 2x4 and 2x6 beat 2x1 on cascades 2-4 (+15.8 points, 5/5 seeds; +19.1, 4/5).
+  2x2 and 2x3 did not pass the rule. All accuracies are low at this rate: 2x1 averages
+  72.8% on cascade 0.
+
 ## Interpretation
 
 In this setting, loops buy accuracy per step, not speed of learning. A 2xL model with a budget
@@ -59,7 +80,7 @@ compute directly; this prediction is untested.
 
 ## Limitations
 
-- One rate so far, a constant schedule (Experiment 1 uses cosine), 100-step resolution.
+- Two rates, a constant schedule (Experiment 1 uses cosine), 100-step resolution.
   Every arm shares the rate; [Experiment 5](protocol-5.md) gives each arm its best rate.
 - Exploratory: the first checkpoint at >= 5% cascade-0 accuracy also comes no earlier with
   more loops (median 1,300, 1,500, 2,200, 2,100, 3,400 steps for 1, 2, 3, 4, 6 loops).
