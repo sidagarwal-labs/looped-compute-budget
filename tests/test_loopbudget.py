@@ -487,6 +487,12 @@ class DashboardTests(unittest.TestCase):
             log.write_text(LOG + "2026-12-08 10:02:00 Done: results/x.md\n", encoding="utf-8")
             finished = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 2))
             self.assertEqual((finished["status"], finished["active"]), ("done", []))
+            # A later sweep appending to the same log is running again, not done.
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write("2026-12-08 10:03:00 [1/1] b2-l1-B100-lr0.001-s7\n")
+            rerun = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 3, 5))
+            self.assertEqual((rerun["status"], [r["name"] for r in rerun["active"]]),
+                             ("running", ["b2-l1-B100-lr0.001-s7"]))
 
     def test_parallel_workers_each_have_a_live_run(self) -> None:
         start = "parameters=1,000 steps=100 block_applications=2 device=cuda"

@@ -78,6 +78,7 @@ def parse_log(text: str) -> dict:
     runs: list[dict] = []
     latest: dict[int | None, dict] = {}
     stage = event = first = last = position = None
+    done = False
     for line in text.splitlines():
         stamp, message = LINE.match(line).groups()
         if not message.strip():
@@ -110,6 +111,7 @@ def parse_log(text: str) -> dict:
         if message.startswith(" "):
             continue
         if match := SWEEP.match(message):
+            done = False
             sweep = (int(match[1]), int(match[2]))
             # Parallel workers may log their "[i/n]" lines slightly out of order.
             if position is None or sweep[0] == 1 or sweep[1] != position[1]:
@@ -122,6 +124,7 @@ def parse_log(text: str) -> dict:
                                   "finished": False}
                 runs.append(latest[worker])
         elif match := START.match(message):
+            done = False
             if not (run and run["name"] == match[1] and run["steps"] is None):
                 latest[worker] = run = {"name": match[1], "queued": when, "sweep": None,
                                         "stage": stage, "worker": worker, "history": [],
@@ -131,6 +134,7 @@ def parse_log(text: str) -> dict:
                        started=when)
         else:
             event = message
+            done = message.startswith("Done")
             if STAGE.match(message):
                 stage, position = message, None
     for run in runs:
@@ -138,7 +142,7 @@ def parse_log(text: str) -> dict:
             point["validation"] = {k: float(v) for k, v in point["validation"].items()}
     return {"runs": runs, "unfinished": [r for r in latest.values() if not r["finished"]],
             "stage": stage, "event": event, "first": first, "last": last, "position": position,
-            "done": bool(event and event.startswith("Done"))}
+            "done": done}
 
 
 def _duration(run: dict) -> float | None:
