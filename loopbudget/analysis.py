@@ -128,16 +128,18 @@ def arm_scores(scores: Scores, budget: int, blocks: int, loops: int) -> dict[int
 
 
 def compare_arms(candidate: dict[int, dict[int, float]],
-                 baseline: dict[int, dict[int, float]]) -> dict:
+                 baseline: dict[int, dict[int, float]],
+                 cascades: tuple[int, ...] = HARD) -> dict:
     """Candidate minus baseline on hard cascades, paired by seed (docs/protocol-3.md).
 
     Supported if the mean gap is >= THRESHOLD points and positive in >= AGREEING_SEEDS
     seeds; 'baseline better' under the mirrored rule; uninformative if both arms'
-    seed-mean accuracy is >= 98% or <= 2% everywhere."""
+    seed-mean accuracy is >= 98% or <= 2% everywhere. `cascades` sets which cascade
+    lengths count as hard (protocol-6 uses 2 and 3)."""
     seeds = sorted(set(candidate) & set(baseline))
     if not seeds:
         raise ValueError("The two arms share no seeds")
-    hard = lambda acc: statistics.mean(acc[k] for k in HARD)
+    hard = lambda acc: statistics.mean(acc[k] for k in cascades)
     gaps = [hard(candidate[s]) - hard(baseline[s]) for s in seeds]
     mean, agreeing, supported = _rule(gaps)
     opposite = _rule([-gap for gap in gaps])[2]
@@ -151,6 +153,17 @@ def compare_arms(candidate: dict[int, dict[int, float]],
             "mean_accuracy": means,
             "verdict": "uninformative" if saturated else "supported" if supported
             else "baseline better" if opposite else "not supported"}
+
+
+def best_loops(by_loops: dict[int, dict[int, dict[int, float]]],
+               cascades: tuple[int, ...]) -> int:
+    """Loop count with the highest seed-mean accuracy over `cascades`; ties go to fewer loops.
+
+    `by_loops` is {loops: {seed: {cascade: accuracy}}} at one block count and budget."""
+    def score(loops: int) -> float:
+        return statistics.mean(statistics.mean(acc[k] for k in cascades)
+                               for acc in by_loops[loops].values())
+    return max(sorted(by_loops), key=lambda loops: (score(loops), -loops))
 
 
 def report(results: dict[int, dict], failed: list[str]) -> str:

@@ -10,8 +10,8 @@ from unittest import mock
 
 import torch
 
-from loopbudget.analysis import (arm_scores, compare_arms, evaluate_hypotheses, final_scores,
-                                 loop_slope, onset_steps, select_learning_rates,
+from loopbudget.analysis import (arm_scores, best_loops, compare_arms, evaluate_hypotheses,
+                                 final_scores, loop_slope, onset_steps, select_learning_rates,
                                  select_onset_rates)
 from loopbudget.cli import main
 from loopbudget.explore import faithfulness, implied_answer
@@ -300,6 +300,19 @@ class AnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             arm_scores(scores, 48, 2, 1)
         self.assertEqual(arm_scores({(48, 2, 1, 1e-3): {1: {0: 5.0}}}, 48, 2, 1), {1: {0: 5.0}})
+
+    def test_hard_cascades_can_exclude_the_single_answer_bucket(self) -> None:
+        candidate = {seed: {0: 100, 1: 100, 2: 80, 3: 80, 4: 0} for seed in range(1, 6)}
+        baseline = {seed: {0: 100, 1: 100, 2: 70, 3: 70, 4: 90} for seed in range(1, 6)}
+        self.assertEqual(compare_arms(candidate, baseline)["verdict"], "baseline better")
+        narrow = compare_arms(candidate, baseline, cascades=(2, 3))
+        self.assertEqual((narrow["verdict"], narrow["mean"]), ("supported", 10))
+
+    def test_best_loop_count_breaks_ties_toward_fewer_loops(self) -> None:
+        by_loops = {1: self.arm(100, [50] * 5), 3: self.arm(100, [70] * 5),
+                    6: self.arm(100, [70] * 5)}
+        self.assertEqual(best_loops(by_loops, (2, 3)), 3)
+        self.assertEqual(best_loops(by_loops, (0,)), 1)
 
     def test_loop_slope(self) -> None:
         def onsets(exponent: float) -> dict[int, dict[int, int | None]]:

@@ -101,3 +101,11 @@ what comes next.
 - **12,000:** H1 and H2 pass by the rules, but this is an artifact. 2x3 was at most 0.25% on cascade 0 in 4 of 5 seeds; D was positive because it lost by less on hard cascades, and H2 rests on the single-answer cascade 4. Reported as is; the report flags it.
 - Exploratory: the best 2-block loop count by hard accuracy was 1, 1 and 3 at the three budgets. Experiment 4's onset steps predicted which arms had learned in 16 of 18 arm-budget cells. Together these fit the picture that loops need about L times the compute to start learning, and only then help.
 - Experiment 2 started automatically at 04:59.
+
+## 2026-12-08: Experiment 6 pre-registered
+
+- Experiment 1 leaves two readings: loops raise a ceiling on long carry chains (the advantage persists), or 2x1 just needs more steps (it catches up). 2x1 was still improving at 48,000 (cascades 2-3: 70.7% at 24,000, 75.4% at 48,000), so the data do not yet separate them.
+- [Experiment 6](protocol-6.md) reruns Experiment 1's arms and rates at 96,000 block-steps. **H8:** 2x3 still beats 2x1 on cascades 2-3. **H9:** the best 2-block loop count stays >= 3.
+- The primary metric drops cascade 4, whose single answer lets unlearned models score; cascades 2-4 are secondary.
+- Added a `cascades` option to `compare_arms` (default unchanged) and `best_loops`, with tests (30 pass). The analysis was dry-run on Experiment 1's 48,000 runs relabelled as 96,000, then deleted.
+- **Next:** Experiment 6 starts automatically when Experiment 5 finishes (about 5 hours).

@@ -40,7 +40,12 @@ Experiment 5 (learning onset, best rate per arm):
 
 - **H7:** H6 still holds when each loop count gets its own best learning rate.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md) and [Experiment 5](docs/protocol-5.md).
+Experiment 6 (matched compute, budget doubled to 96,000 block-steps):
+
+- **H8:** 2 blocks × 3 loops still beats 1 loop on cascades 2–3.
+- **H9:** the best loop count does not fall below 3.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md) and [Experiment 6](docs/protocol-6.md).
 
 ## Status
 
@@ -52,6 +57,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
 | [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | Done: H6 supported at rate 1e-3; inconclusive at 3e-3 |
 | [5. Onset at best rates](docs/protocol-5.md) | Does that hold when each loop count gets its own best learning rate? | Running |
+| [6. More compute](docs/protocol-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Queued after Experiment 5 |
 
 Progress is recorded in the [research log](docs/log.md).
 
@@ -93,7 +99,7 @@ py -3.11 -m venv .venv
 ```
 
 `python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`,
-`analyze` and `explore` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_5.py`
+`analyze` and `explore` commands. `scripts\run_experiment_1.py` to `scripts\run_experiment_6.py`
 run each experiment end to end.
 
 ## Layout
