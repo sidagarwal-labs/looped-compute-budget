@@ -1,6 +1,6 @@
 # Experiment 7 protocol: the loop advantage with tuned rates on fresh seeds
 
-Pre-registered. Written on 2026-12-08 at 07:55. Already seen at that point:
+Pre-registered. Written on 2026-12-08 at 07:45 (commit `fe12b1f`). Already seen at that point:
 - all results of Experiments 1, 2, 4 and 5, including the test split;
 - the exploratory rate check ([log](log.md)): at 48,000 block-steps, 2x1 at 1e-3 scored
   83.5% on test cascades 2-3 against 75.4% at 3e-3, and 2x3 (1e-3) led it by +3.1 points
