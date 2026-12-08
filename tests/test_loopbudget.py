@@ -188,6 +188,7 @@ class ModelAndTrainingTests(unittest.TestCase):
             self.assertIn("| c3 r0 (n=5) |", printed.getvalue())
             self.assertIn("| 8 | 1x2 | ", printed.getvalue())
             self.assertIn("| 1 loops | 3 loops |", printed.getvalue())
+            self.assertIn("| Seeds reaching | Optimizer steps |", printed.getvalue())
             for split in ("validation", "test"):
                 csv_path, plot_path = Path(directory) / f"{split}.csv", Path(directory) / f"{split}.png"
                 curves_path = Path(directory) / f"{split}-curves.png"

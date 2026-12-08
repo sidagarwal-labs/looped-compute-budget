@@ -6,7 +6,7 @@ import sys
 
 from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
 from loopbudget.data import ANSWER_FORMATS, EVAL_SPLITS
-from loopbudget.explore import depth_table, ripple_breakdown
+from loopbudget.explore import depth_table, onset_table, ripple_breakdown
 from loopbudget.report import collect, plot, plot_curves, table, write_csv
 from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
                               train, write_json)
@@ -85,7 +85,8 @@ def main(argv: list[str] | None = None) -> None:
     analysis.add_argument("--split", choices=EVAL_SPLITS, default="test")
     analysis.add_argument("--output", type=Path, help="write the markdown report here")
 
-    explore = commands.add_parser("explore", help="exploratory ripple and test-time-loop tables")
+    explore = commands.add_parser("explore", help="exploratory ripple, test-time-loop and "
+                                                  "learning-onset tables")
     explore.add_argument("--runs", type=Path, required=True)
     explore.add_argument("--split", choices=EVAL_SPLITS, default="test")
     explore.add_argument("--output", type=Path, help="write the markdown here")
@@ -126,7 +127,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Saved {args.output}")
     elif args.command == "explore":
         text = (ripple_breakdown(args.runs, args.split) + "\n"
-                + depth_table(args.runs, args.split))
+                + depth_table(args.runs, args.split) + "\n" + onset_table(args.runs))
         print(text)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

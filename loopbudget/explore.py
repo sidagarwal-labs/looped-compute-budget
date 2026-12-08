@@ -179,3 +179,33 @@ def faithfulness_table(runs: Path, split: str, device: torch.device, per_bucket:
                      f"{share(cell('carries right, sum wrong'))} | "
                      f"{share(flip('follows'))} | {share(flip('ignores'))} | {share(other)} |")
     return "\n".join(lines) + "\n"
+
+
+def onset_table(runs: Path, threshold: float = 0.9, cascade: int = 0) -> str:
+    """When validation accuracy at one cascade first reaches `threshold`, per arm.
+
+    Counted in optimizer steps and in block-steps, at checkpoint resolution."""
+    found: dict[tuple, list[tuple[int, int | None, int | None]]] = defaultdict(list)
+    for run in sorted(path for path in runs.iterdir() if path.is_dir()):
+        if not (run / "metrics.json").exists():
+            continue
+        metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
+        config, history = metrics["config"], metrics["history"]
+        hit = next((h for h in history if h["validation"][str(cascade)] >= threshold), None)
+        arm = (config["budget"], config["blocks"], config["loops"], config["lr"])
+        found[arm].append((history[0]["step"], hit and hit["step"], hit and hit["block_steps"]))
+    if not found:
+        return f"No finished runs in {runs}\n"
+    lines = [f"First validation checkpoint with cascade-{cascade} accuracy >= {100 * threshold:g}%, "
+             "median over the seeds that reach it:", "",
+             "| Budget | Arm | LR | Seeds reaching | Optimizer steps | Block-steps "
+             "| Checkpoint every (steps) | Steps per seed |",
+             "| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |"]
+    for arm in sorted(found):
+        rows = found[arm]
+        reached = [row for row in rows if row[1] is not None]
+        median = lambda index: f"{statistics.median(r[index] for r in reached):,.0f}" if reached else "-"
+        lines.append(f"| {_arm_label(arm[:3])} | {arm[3]:g} | {len(reached)}/{len(rows)} | {median(1)} | {median(2)} "
+                     f"| {rows[0][0]:,} | " + ", ".join("-" if r[1] is None else f"{r[1]:,}"
+                                                         for r in rows) + " |")
+    return "\n".join(lines) + "\n"
