@@ -153,7 +153,8 @@ function chart(series, o = {}) {
   if (x1 === x0) x1 += 1;
   const X = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
   const Y = (y) => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
-  const label = (v) => (o.log ? Number((10 ** v).toPrecision(2)) : o.percent ? Math.round(100 * v) : +v.toFixed(2));
+  const logLabel = (n) => (n >= 0.01 ? Number(n.toPrecision(2)) : n.toExponential(0));
+  const label = (v) => (o.log ? logLabel(10 ** v) : o.percent ? Math.round(100 * v) : +v.toFixed(2));
   let g = "";
   for (let i = 0; i <= 4; i++) {
     const v = y0 + ((y1 - y0) * i) / 4;
@@ -367,6 +368,11 @@ function resolvePath(base, rel) {
 
 function inline(s, base) {
   return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, href) => {
+      const path = resolvePath(base, href.replace(/&amp;/g, "&"));
+      return /^(docs|results)\/.+\.png$/.test(path)
+        ? `<img src="/file?path=${encodeURIComponent(path)}" alt="${alt}" style="max-width:100%;background:#fff;border-radius:6px">` : alt;
+    })
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, href) => {
       const raw = href.replace(/&amp;/g, "&");
       if (/^https?:/.test(raw)) return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
