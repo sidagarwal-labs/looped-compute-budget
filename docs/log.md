@@ -116,3 +116,10 @@ what comes next.
 - 3 loops selected the lowest rate, 5e-4, so 2.5e-4 was added; it was slower (median 4,400) and 5e-4 stayed selected.
 - Experiment 6 started at 06:14.
 - **Exploratory check, stated before running.** Experiment 1 tuned each arm's rate on one seed at 24,000 block-steps and reused it at 48,000. 2x1 got 3e-3; a lower peak rate may suit longer training, so 2x1 may have been under-tuned at 48,000, which would inflate the loop advantage. Check: 2x1 at 1e-3, budgets 48,000 then 96,000, seeds 1-5, Experiment 1 settings otherwise (`runs/exp1-rate-check`). Readout: mean test accuracy on cascades 2-3, paired by seed, against 2x1 at 3e-3 and 2x3 at 1e-3 at the same budget. If 2x1 at 1e-3 comes within 5 points of 2x3 at 48,000, the 48,000 loop advantage is at least partly a tuning artifact.
+
+## 2026-12-08: Experiment 2 finished; Experiment 3 started
+
+- Experiment 2 finished at 06:30 ([report](experiment-2.md)). **H3 not supported:** with cascades 2-4 never in training, D = -2.2, 95% interval [-25.7, +21.2], 3/5 seeds. 2x1 and 2x3 were 100% on cascade 0 in every seed, so the test was informative.
+- The H0 analogue is rejected only at the threshold: 2x3 beat 2x1 on cascade 2 by exactly 5.0 points (4/5 seeds), and lost on cascades 3-4.
+- Exploratory: holding out long cascades cost 2x3 more than 2x1 (cascade 3: 37.7 against 18.5 points). Extra test-time loops never helped: every arm that had learned peaked on cascade 0 at its training loop count. The ripple split showed no consistent pattern (the cascade-3 ripple-3 gap flipped sign between Experiments 1 and 2), so no claim is made.
+- Experiment 3 started at 06:38.

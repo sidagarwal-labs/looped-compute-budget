@@ -53,8 +53,8 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | --- | --- | --- |
 | [0. Pilot](docs/experiment-0.md) | 2-digit addition, equal steps: does looping 2 blocks 3 times beat 1 pass? | Done |
 | [1. Matched compute](docs/experiment-1.md) | Loops versus steps, by cascade length | Done: 3 loops beat 1 at 48,000 block-steps (H0 rejected); not at 12,000–24,000 |
-| [2. Unseen cascades](docs/protocol-2.md) | The same, when long cascades never appear in training | Running |
-| [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Queued after Experiment 2 |
+| [2. Unseen cascades](docs/experiment-2.md) | The same, when long cascades never appear in training | Done: H3 not supported (loops did not help on unseen cascades) |
+| [3. Written vs latent carries](docs/protocol-3.md) | Write carries as tokens, or loop, at the same compute? | Running |
 | [4. Learning onset](docs/experiment-4.md) | Do loops change how many optimizer steps it takes to start learning? | Done: H6 supported at rate 1e-3; inconclusive at 3e-3 |
 | [5. Onset at best rates](docs/experiment-5.md) | Does that hold when each loop count gets its own best learning rate? | Done: H7 supported |
 | [6. More compute](docs/protocol-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Running |
@@ -72,6 +72,10 @@ Progress is recorded in the [research log](docs/log.md).
   - So the compute needed to start learning grows with loops: median 4,600 block-steps for 1 loop, 36,000 for 6 at the best rates.
   - This onset predicted which Experiment 1 arms had learned in 16 of 18 cases (exploratory).
 - **At equal optimizer steps (so L times the compute), 2–4 loops raised cascade 2–4 accuracy by 5 to 14 points over 1 loop** (Experiment 4, rate 1e-3).
+- **Loops did not help on carry cascades never seen in training** ([Experiment 2](docs/experiment-2.md)).
+  - At 48,000 block-steps with cascades 2–4 held out, 2x3 and 2x1 were about equal on them (D = -2.2, 3/5 seeds).
+  - Holding them out cost 2x3 more than 2x1 (cascade 3: -37.7 against -18.5 points).
+- **Running more loops at test time than in training lowered cascade-0 accuracy for every arm that had learned** (exploratory, Experiments 1–2).
 - Untied blocks (6 × 1, 3× the parameters) learn fastest at rate 1e-3 but are the most sensitive to the learning rate.
 
 ## Experiment 0 result
