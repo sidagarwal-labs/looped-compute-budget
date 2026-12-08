@@ -13,7 +13,7 @@ from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_devi
 
 
 SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
-          "evaluations", "eval_per_bucket", "train_max_cascade", "answer_format")
+          "evaluations", "eval_per_bucket", "train_max_cascade", "answer_format", "cuda_graph")
 PER_RUN = ("blocks", "loops", "budget", "lr", "init_seed", "data_seed")
 HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x loops "
                   "(at the plain answer length)",
@@ -23,7 +23,9 @@ HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x 
         "eval_per_bucket": "validation problems per cascade length",
         "train_max_cascade": "drop training problems with longer cascades; >= digits keeps all",
         "answer_format": "plain, reversed (least significant digit first) or carries "
-                         "(carry bits, then the sum)"}
+                         "(carry bits, then the sum)",
+        "cuda_graph": "capture the training step on CUDA (new experiments only; "
+                      "uses capturable AdamW)"}
 CHOICES = {"answer_format": ANSWER_FORMATS}
 
 
@@ -31,6 +33,10 @@ def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...])
     defaults = TrainConfig()
     for name in names:
         default = getattr(defaults, name)
+        if isinstance(default, bool):
+            parser.add_argument("--" + name.replace("_", "-"), action="store_true",
+                                help=HELP[name] + f" (default: {default})")
+            continue
         parser.add_argument("--" + name.replace("_", "-"), type=type(default), default=default,
                             choices=CHOICES.get(name),
                             help=HELP.get(name, "") + f" (default: {default})")

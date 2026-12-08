@@ -128,6 +128,34 @@ and logs them for the dashboard. Results do not depend on the worker count (same
 tensor by tensor). On an 8-core CPU with an RTX 2070 the CPU is the limit: about 3-4 training
 processes at once; a 6-run sweep took 244 s with 3 workers against 582 s with 1 ([log](docs/log.md)).
 
+### Faster CUDA training (opt-in)
+
+Add `--cuda-graph` to `train` or `sweep` to capture and replay the FP32 training step
+(forward, backward, clipping and AdamW). Start with **one worker per GPU**:
+
+```powershell
+.\.venv\Scripts\python.exe -m loopbudget sweep --cuda-graph --workers 1 --loops 1 3 --budgets 24000 --seeds 1 2 3 --output runs\graph-example --log runs\graph-example-pipeline.log --device cuda
+```
+
+Default training is unchanged. Graph mode requires CUDA and uses **capturable AdamW**:
+it matches eager training with that optimizer, not the old optimizer bit for bit. Use it for
+**new experiments only**, with every compared arm trained in the same mode. Sweeps reject
+mixing graph and eager runs in one output directory; graph run names end in `-graph`.
+The flag is saved in checkpoints and metrics; evaluation also works on the CPU.
+
+Warm-up and capture do not consume training batches or updates. Their cost is saved as
+`cuda_graph_setup_seconds`, separately from `train_seconds` (which still excludes validation).
+Benchmark actual training, including data generation, and total wall time including setup,
+all ten validation checkpoints and saving:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\benchmark_cuda_graph.py --steps 1200 --rounds 3 --loops 1 3 --output results\performance\cuda-graph.json
+```
+
+The benchmark alternates mode order and deletes its temporary checkpoints. Very short runs
+may not amortize capture setup; do not assume the earlier 5.5x step-only benchmark is the
+end-to-end speed-up.
+
 `.\.venv\Scripts\python.exe -m loopbudget dashboard` serves a read-only live view at
 http://127.0.0.1:8050: every job running now (parallel workers included) with its progress and
 end time, pipeline ETAs, every run's accuracy by cascade and its curves, and the reports and
@@ -147,7 +175,6 @@ figures.
 ## Next
 
 - Finish Experiment 8's fresh-seed confirmation of the 96,000 loop lead.
-- Train new experiments with CUDA graphs: one process ran 5.5x more steps per second ([log](docs/log.md)).
 - Try input injection and adaptive halting.
 
 ## License

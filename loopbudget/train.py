@@ -43,6 +43,7 @@ class TrainConfig:
     train_max_cascade: int = 20
     answer_format: str = "plain"
     stop_accuracy: float | None = None
+    cuda_graph: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= self.digits <= 20:
@@ -95,7 +96,9 @@ def run_name(config: TrainConfig) -> str:
         name += f"-d{config.data_seed}"
     if config.max_cascade is not None:
         name += f"-c{config.max_cascade}"
-    return name if config.answer_format == "plain" else f"{name}-{config.answer_format}"
+    if config.answer_format != "plain":
+        name += f"-{config.answer_format}"
+    return name + ("-graph" if config.cuda_graph else "")
 
 
 def learning_rate(config: TrainConfig, step: int) -> float:
@@ -177,19 +180,72 @@ def initial_state(config: TrainConfig,
     return model.to(device), random.Random(f"train:{config.digits}:{config.data_seed}")
 
 
+class _CudaGraphStep:
+    """Capture a fixed-shape FP32 step, including AdamW, clipping and loss accumulation."""
+
+    def __init__(self, model: LoopedTransformer, config: TrainConfig, device: torch.device,
+                 running_loss: torch.Tensor) -> None:
+        self.model = model
+        self.running_loss = running_loss
+        self.inputs, self.targets = to_tensors(
+            [Problem(0, 0, config.digits)] * config.batch_size, device, config.answer_format)
+        self.lr = torch.tensor(config.lr, device=device)
+        self.optimizer = torch.optim.AdamW(model.parameters(), lr=self.lr,
+                                          weight_decay=config.weight_decay, capturable=True)
+        parameters = list(model.parameters())
+        initial = [parameter.detach().clone() for parameter in parameters]
+        model.train()
+        stream = torch.cuda.Stream(device=device)
+        stream.wait_stream(torch.cuda.current_stream(device))
+        with torch.cuda.stream(stream):
+            for _ in range(3):
+                self._step()
+        torch.cuda.current_stream(device).wait_stream(stream)
+
+        # AdamW must allocate its state before capture, or replay would reinitialize it.
+        # Warm-up must not spend any of the training budget or consume the training RNG.
+        with torch.no_grad():
+            for parameter, saved in zip(parameters, initial):
+                parameter.copy_(saved)
+            for state in self.optimizer.state.values():
+                for value in state.values():
+                    value.zero_()
+            running_loss.zero_()
+        torch.cuda.synchronize(device)
+        self.graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(self.graph, stream=stream):
+            self._step()
+
+    def _step(self) -> None:
+        loss = loss_for(self.model, self.inputs, self.targets)
+        self.optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+        self.optimizer.step()
+        self.running_loss.add_(loss.detach())
+
+    def __call__(self, inputs: torch.Tensor, targets: torch.Tensor, lr: float) -> None:
+        self.inputs.copy_(inputs)
+        self.targets.copy_(targets)
+        self.lr.fill_(lr)
+        self.graph.replay()
+
+
 def train(config: TrainConfig, output: Path, device: torch.device,
           log: Callable[[str], None] = print) -> dict:
     """Train once, evaluating validation buckets at evenly spaced steps.
 
     With `stop_accuracy` set, training ends at the first evaluation where cascade-0
     validation accuracy reaches it (docs/protocol-5.md)."""
+    if config.cuda_graph and device.type != "cuda":
+        raise ValueError("cuda_graph requires a CUDA device; use --device cuda")
     if (output / "metrics.json").exists():
         raise FileExistsError(f"{output} already holds a finished run")
     output.mkdir(parents=True, exist_ok=True)
     validation = evaluation_set("validation", config.digits, config.eval_per_bucket)
     model, rng = initial_state(config, device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr,
-                                  weight_decay=config.weight_decay)
+    optimizer = (None if config.cuda_graph else torch.optim.AdamW(
+        model.parameters(), lr=config.lr, weight_decay=config.weight_decay))
     parameters = sum(p.numel() for p in model.parameters())
     evaluate_at = {math.ceil(config.steps * i / config.evaluations)
                    for i in range(1, config.evaluations + 1)}
@@ -201,21 +257,35 @@ def train(config: TrainConfig, output: Path, device: torch.device,
     running_loss, losses, train_seconds = torch.zeros((), device=device), 0, 0.0
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
+    graph_step = None
+    graph_setup_seconds = 0.0
+    if config.cuda_graph:
+        synchronize(device)
+        setup_started = time.perf_counter()
+        graph_step = _CudaGraphStep(model, config, device, running_loss)
+        synchronize(device)
+        graph_setup_seconds = time.perf_counter() - setup_started
+        log(f"  CUDA graph ready: setup={graph_setup_seconds:.3f}s; capturable AdamW")
     synchronize(device)
     started = time.perf_counter()
     for step in range(1, config.steps + 1):
         model.train()
-        for group in optimizer.param_groups:
-            group["lr"] = learning_rate(config, step)
+        if optimizer is not None:
+            for group in optimizer.param_groups:
+                group["lr"] = learning_rate(config, step)
         inputs, targets = to_tensors(
             [sample_train(rng, config.digits, config.max_cascade)
              for _ in range(config.batch_size)], device, config.answer_format)
-        loss = loss_for(model, inputs, targets)
-        optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        optimizer.step()
-        running_loss += loss.detach()
+        if graph_step is not None:
+            graph_step(inputs, targets, learning_rate(config, step))
+        else:
+            assert optimizer is not None
+            loss = loss_for(model, inputs, targets)
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+            running_loss += loss.detach()
         losses += 1
         if step in evaluate_at:
             synchronize(device)
@@ -257,6 +327,8 @@ def train(config: TrainConfig, output: Path, device: torch.device,
     }
     if config.stop_accuracy is not None:
         result["stopped_at"] = stopped_at
+    if config.cuda_graph:
+        result["cuda_graph_setup_seconds"] = graph_setup_seconds
     write_json(output / "metrics.json", result)
     return result
 
@@ -308,6 +380,16 @@ def sweep(base: TrainConfig, output: Path, blocks: list[int], loops: list[int],
     With workers > 1, that many processes share the device and each takes the next pending
     run; their log lines start with "[w<worker>] ". A run's result does not depend on the
     worker count. Run one sweep per output directory at a time."""
+    if base.cuda_graph and device.type != "cuda":
+        raise ValueError("cuda_graph requires a CUDA device; use --device cuda")
+    if output.is_dir():
+        for path in sorted(output.glob("*/*.json")):
+            if path.name not in ("metrics.json", "failed.json"):
+                continue
+            previous = json.loads(path.read_text(encoding="utf-8"))["config"]
+            if previous.get("cuda_graph", False) != base.cuda_graph:
+                raise ValueError("Eager and CUDA-graph runs require separate sweep output "
+                                 f"directories; conflicting run: {path.parent}")
     configs = [replace(base, blocks=b, loops=l, budget=budget, lr=lr, init_seed=seed,
                        data_seed=seed)
                for seed, budget, b, l, lr in product(seeds, budgets, blocks, loops, lrs)]

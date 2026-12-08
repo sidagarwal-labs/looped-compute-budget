@@ -295,6 +295,104 @@ class ModelAndTrainingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replace(base, stop_accuracy=1.5)
 
+    def test_graph_mode_rejects_cpu_before_creating_a_run(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "run"
+            with self.assertRaisesRegex(ValueError, "requires a CUDA device"):
+                main(["train", "--cuda-graph", "--device", "cpu", "--output", str(output)])
+            self.assertFalse(output.exists())
+
+    def test_sweep_rejects_mixing_graph_and_eager_results(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            run = output / "previous"
+            run.mkdir()
+            for previous, requested in (({}, True), ({"cuda_graph": True}, False)):
+                with self.subTest(previous=previous, requested=requested):
+                    metrics = run / "metrics.json"
+                    original = json.dumps({"config": previous})
+                    metrics.write_text(original, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "separate sweep output"):
+                        sweep(TrainConfig(cuda_graph=requested), output, [2], [1], [24],
+                              [1e-3], [0], torch.device("cuda" if requested else "cpu"))
+                    self.assertEqual(metrics.read_text(encoding="utf-8"), original)
+
+
+@unittest.skipUnless(torch.cuda.is_available(), "CUDA graph tests require a GPU")
+class CudaGraphTests(unittest.TestCase):
+    def test_graph_matches_capturable_eager_through_schedule_and_validation(self) -> None:
+        class CapturableStep:
+            def __init__(self, model, config, device, running_loss):
+                self.model, self.running_loss = model, running_loss
+                self.lr = torch.tensor(config.lr, device=device)
+                self.optimizer = torch.optim.AdamW(
+                    model.parameters(), lr=self.lr, weight_decay=config.weight_decay,
+                    capturable=True)
+
+            def __call__(self, inputs, targets, lr):
+                self.lr.fill_(lr)
+                loss = loss_for(self.model, inputs, targets)
+                self.optimizer.zero_grad(set_to_none=True)
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+                self.optimizer.step()
+                self.running_loss.add_(loss.detach())
+
+        config = TrainConfig(digits=3, width=32, heads=2, blocks=2, loops=3, budget=1800,
+                             batch_size=8, evaluations=3, eval_per_bucket=5, cuda_graph=True)
+        with tempfile.TemporaryDirectory() as directory:
+            root, device = Path(directory), torch.device("cuda")
+            graph = training.train(config, root / "graph", device, lambda _: None)
+            with mock.patch.object(training, "_CudaGraphStep", CapturableStep):
+                eager = training.train(config, root / "eager", device, lambda _: None)
+            for actual, expected in zip(graph["history"], eager["history"]):
+                self.assertEqual({k: v for k, v in actual.items() if k != "train_seconds"},
+                                 {k: v for k, v in expected.items() if k != "train_seconds"})
+            _, actual_model = training.load_run(root / "graph", torch.device("cpu"))
+            _, expected_model = training.load_run(root / "eager", torch.device("cpu"))
+            for name, actual in actual_model.state_dict().items():
+                torch.testing.assert_close(actual, expected_model.state_dict()[name],
+                                           rtol=0, atol=0)
+
+    def test_graph_sweep_stops_restarts_and_loads_for_cpu_evaluation(self) -> None:
+        config = TrainConfig(digits=3, width=16, heads=2, blocks=1, loops=2, budget=16,
+                             batch_size=4, evaluations=2, eval_per_bucket=5,
+                             answer_format="carries", stop_accuracy=0.0, cuda_graph=True)
+        with tempfile.TemporaryDirectory() as directory:
+            root, device = Path(directory), torch.device("cuda")
+            grid = ([1], [2], [16], [1e-3], [0, 1])
+            runs = sweep(config, root, *grid, device, lambda _: None)
+            self.assertEqual(runs[0].name, training.run_name(
+                replace(config, cuda_graph=False)) + "-graph")
+            for run in runs:
+                metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
+                self.assertEqual(metrics["stopped_at"], 3)
+                self.assertEqual([h["step"] for h in metrics["history"]], [3])
+                self.assertGreater(metrics["cuda_graph_setup_seconds"], 0)
+                saved, _ = training.load_run(run, torch.device("cpu"))
+                self.assertEqual(saved, replace(config, init_seed=metrics["config"]["init_seed"],
+                                               data_seed=metrics["config"]["data_seed"]))
+                path = training.evaluate_run(run, "test", torch.device("cpu"), 5)
+                report = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(report["results"]["2"]["buckets"]["0"]["n"], 5)
+            messages = []
+            sweep(config, root, *grid, device, messages.append)
+            self.assertEqual(sum("skip finished" in message for message in messages), 2)
+
+    def test_graph_divergence_is_recorded(self) -> None:
+        config = TrainConfig(digits=3, width=16, heads=2, blocks=1, batch_size=4,
+                             evaluations=1, eval_per_bucket=5, cuda_graph=True)
+        real_loss = training.loss_for
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(training, "loss_for",
+                                   side_effect=lambda *args: real_loss(*args) * float("nan")):
+                runs = sweep(config, Path(directory), [1], [1], [4], [1e-3], [0],
+                             torch.device("cuda"), lambda _: None)
+            failure = json.loads((runs[0] / "failed.json").read_text(encoding="utf-8"))
+            self.assertIn("Non-finite training loss", failure["error"])
+            self.assertTrue(failure["config"]["cuda_graph"])
+            self.assertFalse((runs[0] / "metrics.json").exists())
+
 
 class AnalysisTests(unittest.TestCase):
     @staticmethod
