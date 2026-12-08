@@ -1,0 +1,101 @@
+"""A small causal Transformer whose stored blocks can be applied several times."""
+
+import math
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from loopbudget.data import IGNORE, VOCAB, Problem, encode, to_tensors
+
+
+CONTEXT = 64
+
+
+class Block(nn.Module):
+    def __init__(self, width: int, heads: int) -> None:
+        super().__init__()
+        self.heads = heads
+        self.norm1 = nn.LayerNorm(width)
+        self.qkv = nn.Linear(width, 3 * width)
+        self.projection = nn.Linear(width, width)
+        self.norm2 = nn.LayerNorm(width)
+        self.mlp = nn.Sequential(nn.Linear(width, 4 * width), nn.GELU(),
+                                 nn.Linear(4 * width, width))
+
+    def forward(self, hidden: torch.Tensor) -> torch.Tensor:
+        n, length, width = hidden.shape
+        q, k, v = [
+            value.reshape(n, length, self.heads, width // self.heads).transpose(1, 2)
+            for value in self.qkv(self.norm1(hidden)).chunk(3, dim=-1)
+        ]
+        attended = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        hidden = hidden + self.projection(attended.transpose(1, 2).reshape(n, length, width))
+        return hidden + self.mlp(self.norm2(hidden))
+
+
+class LoopedTransformer(nn.Module):
+    """`blocks` stored blocks applied `loops` times; loops=1 is an ordinary Transformer."""
+
+    def __init__(self, width: int, heads: int, blocks: int, loops: int) -> None:
+        super().__init__()
+        if min(width, heads, blocks, loops) < 1 or width % heads or width % 2:
+            raise ValueError("Use positive sizes with an even width divisible by heads")
+        self.loops = loops
+        self.embedding = nn.Embedding(len(VOCAB), width)
+        self.blocks = nn.ModuleList(Block(width, heads) for _ in range(blocks))
+        self.norm = nn.LayerNorm(width)
+        self.head = nn.Linear(width, len(VOCAB))
+        positions = torch.arange(CONTEXT).float().unsqueeze(1)
+        rates = torch.exp(torch.arange(0, width, 2).float() * (-math.log(10000.0) / width))
+        positional = torch.zeros(CONTEXT, width)
+        positional[:, 0::2] = torch.sin(positions * rates)
+        positional[:, 1::2] = torch.cos(positions * rates)
+        self.register_buffer("positional", positional)
+
+    def forward(self, tokens: torch.Tensor, loops: int | None = None) -> torch.Tensor:
+        loops = self.loops if loops is None else loops
+        if loops < 1:
+            raise ValueError("loops must be positive")
+        if tokens.shape[1] > CONTEXT:
+            raise ValueError(f"Sequence exceeds context limit {CONTEXT}")
+        hidden = self.embedding(tokens) + self.positional[:tokens.shape[1]]
+        for _ in range(loops):
+            for block in self.blocks:
+                hidden = block(hidden)
+        return self.head(self.norm(hidden))
+
+
+def loss_for(model: LoopedTransformer, inputs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    return F.cross_entropy(model(inputs).reshape(-1, len(VOCAB)), targets.reshape(-1),
+                           ignore_index=IGNORE)
+
+
+@torch.no_grad()
+def exact_match(model: LoopedTransformer, problems: list[Problem], device: torch.device,
+                loops: int | None = None, batch_size: int = 1024) -> list[bool]:
+    """Whether greedy decoding would reproduce each full answer.
+
+    With causal attention and fixed-width answers, every teacher-forced argmax being
+    right is the same event as greedy generation being right, so one pass suffices.
+    """
+    model.eval()
+    correct: list[bool] = []
+    for offset in range(0, len(problems), batch_size):
+        inputs, targets = to_tensors(problems[offset:offset + batch_size], device)
+        right = (model(inputs, loops).argmax(dim=-1) == targets) | (targets == IGNORE)
+        correct.extend(right.all(dim=1).tolist())
+    return correct
+
+
+@torch.no_grad()
+def generate(model: LoopedTransformer, problems: list[Problem], device: torch.device,
+             loops: int | None = None) -> list[str]:
+    """Greedy answers from the prompt alone (slow; used for checks and examples)."""
+    model.eval()
+    tokens = torch.tensor([encode(problem.prompt) for problem in problems], device=device)
+    start = tokens.shape[1]
+    for _ in range(len(problems[0].answer)):
+        next_token = model(tokens, loops)[:, -1].argmax(dim=-1)
+        tokens = torch.cat((tokens, next_token[:, None]), dim=1)
+    return ["".join(VOCAB[token] for token in row) for row in tokens[:, start:].tolist()]

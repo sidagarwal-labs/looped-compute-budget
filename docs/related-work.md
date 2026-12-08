@@ -1,0 +1,39 @@
+# Related work
+
+Every entry was checked against its arXiv abstract page on 2026-12-08. A venue is
+listed only if it could be verified.
+
+## Closest work and how this project differs
+
+| Paper | Overlap | Difference |
+| --- | --- | --- |
+| Zhang et al. 2026, *When Does Recurrence Become an Algorithm? Convergence Selection in Weight-Tied Looped Transformers* ([2607.20594](https://arxiv.org/abs/2607.20594)) | Ties the number of loops needed to the length of a serial dependency; includes an increment-with-carry task. | Varies the loop budget, not loops against optimizer steps at matched training compute; dependency grows with sequence length. |
+| Quirke, Neo & Barez 2024, *Understanding Addition and Subtraction in Transformers* ([2402.02619](https://arxiv.org/abs/2402.02619)) | Finds that small 2–3 layer models fail on long carry cascades; adding cascades to the training data fixes this. | Studies fixed-depth models and data enrichment; no looping. |
+| McLeish et al. 2024, *Transformers Can Do Arithmetic with the Right Embeddings* ([2405.17399](https://arxiv.org/abs/2405.17399)), NeurIPS 2024 | Looped/recurrent models on addition; Abacus embeddings and input injection. | Goal is length generalization; no carry-cascade axis and no matched-compute trade-off. |
+| Schwethelm et al. 2026, *How Much Is One Recurrence Worth? Iso-Depth Scaling Laws for Looped Language Models* ([2604.21106](https://arxiv.org/abs/2604.21106)) | Measures looping at matched training compute: shared recurrences raise validation loss compared with unique blocks (recurrence exponent φ = 0.46). | Language-model loss at scale; no per-difficulty analysis. |
+| Saunshi et al. 2025, *Reasoning with Latent Thoughts: On the Power of Looped Transformers* ([2502.17416](https://arxiv.org/abs/2502.17416)), ICLR 2025 | A k-layer model looped L times nearly matches a kL-layer model on addition and multi-hop tasks. | Compares effective depth, not training compute. |
+
+**Novelty boundary.** No paper found asks how the best loop count, at fixed
+parameters and fixed training compute, changes with carry-cascade length at fixed
+operand and answer length. That claim depends on this search; recheck it before
+publishing results.
+
+## Looped and recurrent-depth models
+
+- Dehghani et al. 2018, *Universal Transformers* ([1807.03819](https://arxiv.org/abs/1807.03819)), ICLR 2019: weight-shared depth recurrence with per-position halting.
+- Graves 2016, *Adaptive Computation Time for Recurrent Neural Networks* ([1603.08983](https://arxiv.org/abs/1603.08983)): learned number of compute steps, including on integer addition.
+- Giannou et al. 2023, *Looped Transformers as Programmable Computers* ([2301.13196](https://arxiv.org/abs/2301.13196)), ICML 2023: hand-set looped Transformers can run iterative programs.
+- Fan et al. 2024, *Looped Transformers for Length Generalization* ([2409.15647](https://arxiv.org/abs/2409.15647)), ICLR 2025: an adaptive number of loop steps generalizes to longer inputs, including addition.
+- Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach* ([2502.05171](https://arxiv.org/abs/2502.05171)), NeurIPS 2025: a 3.5B model that scales test-time compute by iterating a recurrent block.
+- Jolicoeur-Martineau 2025, *Less is More: Recursive Reasoning with Tiny Networks* ([2510.04871](https://arxiv.org/abs/2510.04871)): a 2-layer, 7M-parameter recursive model on ARC-AGI.
+- Kohli et al. 2026, *Loop, Think, & Generalize: Implicit Reasoning in Recurrent-Depth Transformers* ([2604.07822](https://arxiv.org/abs/2604.07822)), COLM 2026: more test-time recurrence extrapolates to deeper compositions; too many loops "overthink".
+- Prairie et al. 2026, *Parcae: Scaling Laws For Stable Looped Language Models* ([2604.12946](https://arxiv.org/abs/2604.12946)): at a fixed FLOP budget, looping and data should be scaled together.
+- Shaowen Wang et al. 2026, *SMELT: Scaling Laws for Compute-Matched MoE Looped Transformers* ([2609.01343](https://arxiv.org/abs/2609.01343)): looping the middle MoE layers saves 6.8–18.0% of training FLOPs.
+- Sesodia et al. 2026, *Inside the Loop: A Mechanistic Study of Looped Transformers on Permutation Traversal* ([2610.24135](https://arxiv.org/abs/2610.24135)): weight tying succeeds where an equally deep untied model fails.
+- Wenjun Feng et al. 2026, *Recurloop Transformer: Superposition Across Depth and Tokens* ([2612.03907](https://arxiv.org/abs/2612.03907)): combines depth loops with cross-token loops.
+- Le et al. 2026, *Looped Transformers: Architecture, Training, and Inference* ([2611.35712](https://arxiv.org/abs/2611.35712)): survey.
+
+## Explicit versus latent reasoning
+
+- Lee et al. 2023, *Teaching Arithmetic to Small Transformers* ([2307.03381](https://arxiv.org/abs/2307.03381)), ICLR 2024: output format (including reversed digits) and scratchpads change arithmetic accuracy and sample efficiency.
+- Hao et al. 2024, *Training Large Language Models to Reason in a Continuous Latent Space* ([2412.06769](https://arxiv.org/abs/2412.06769)), COLM 2025: Coconut reasons through continuous hidden states instead of written chain-of-thought.

@@ -1,0 +1,275 @@
+"""Training at a fixed compute budget, evaluation by cascade length, and sweeps."""
+
+from dataclasses import asdict, dataclass, replace
+from itertools import product
+import json
+import math
+from pathlib import Path
+import platform
+import random
+import shutil
+import subprocess
+import time
+from typing import Callable
+
+import torch
+from torch import nn
+
+from loopbudget.data import (EVAL_SEED, VOCAB, Problem, cascade_probabilities,
+                             evaluation_set, sample_train, to_tensors)
+from loopbudget.model import LoopedTransformer, exact_match, loss_for
+
+
+@dataclass(frozen=True)
+class TrainConfig:
+    digits: int = 4
+    width: int = 128
+    heads: int = 4
+    blocks: int = 2
+    loops: int = 1
+    budget: int = 24_000
+    batch_size: int = 64
+    lr: float = 1e-3
+    warmup: float = 0.05
+    final_lr: float = 0.1
+    weight_decay: float = 0.01
+    init_seed: int = 0
+    data_seed: int = 0
+    evaluations: int = 10
+    eval_per_bucket: int = 200
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.digits <= 20:
+            raise ValueError("digits must be between 1 and 20")
+        if min(self.blocks, self.loops, self.batch_size, self.evaluations,
+               self.eval_per_bucket) < 1:
+            raise ValueError("blocks, loops, batch size, and evaluation counts must be positive")
+        if self.budget < 1 or self.budget % (self.blocks * self.loops):
+            raise ValueError("budget must be a positive multiple of blocks x loops, "
+                             "so every run gets exactly the same compute")
+        if self.evaluations > self.steps:
+            raise ValueError("evaluations cannot exceed the number of optimizer steps")
+        if not (math.isfinite(self.lr) and self.lr > 0 and 0 <= self.warmup < 1
+                and 0 < self.final_lr <= 1 and self.weight_decay >= 0):
+            raise ValueError("Use lr > 0, 0 <= warmup < 1, 0 < final_lr <= 1, weight_decay >= 0")
+
+    @property
+    def steps(self) -> int:
+        """Optimizer steps: the budget is spent on depth (loops) or on more updates."""
+        return self.budget // (self.blocks * self.loops)
+
+
+def run_name(config: TrainConfig) -> str:
+    name = f"b{config.blocks}-l{config.loops}-B{config.budget}-lr{config.lr:g}-s{config.init_seed}"
+    return name if config.data_seed == config.init_seed else f"{name}-d{config.data_seed}"
+
+
+def learning_rate(config: TrainConfig, step: int) -> float:
+    """Linear warmup, then cosine decay to final_lr x lr at the last step."""
+    warmup = max(1, round(config.warmup * config.steps))
+    if step <= warmup:
+        return config.lr * step / warmup
+    progress = (step - warmup) / max(1, config.steps - warmup)
+    return config.lr * (config.final_lr + (1 - config.final_lr) * 0.5 * (1 + math.cos(math.pi * progress)))
+
+
+def training_flops(config: TrainConfig) -> float:
+    """Approximate: 3 x forward matmul FLOPs. Ignores norms, softmax, biases, embeddings."""
+    length = 3 * config.digits + 3
+    applications = config.blocks * config.loops
+    forward = (2 * (applications * 12 * config.width**2 + config.width * len(VOCAB))
+               + applications * 4 * length * config.width)
+    return 3.0 * forward * length * config.batch_size * config.steps
+
+
+def score_buckets(model: LoopedTransformer, buckets: dict[int, list[Problem]],
+                  device: torch.device, loops: int | None = None) -> dict:
+    scores = {}
+    for cascade, problems in buckets.items():
+        correct = exact_match(model, problems, device, loops)
+        scores[str(cascade)] = {"n": len(correct), "correct": sum(correct),
+                                "accuracy": sum(correct) / len(correct),
+                                "outcomes": "".join("1" if ok else "0" for ok in correct)}
+    accuracies = [scores[str(k)]["accuracy"] for k in sorted(buckets)]
+    weights = cascade_probabilities(len(buckets) - 1)
+    return {"buckets": scores, "summary": {
+        "natural": sum(w * a for w, a in zip(weights, accuracies)),
+        "macro": sum(accuracies) / len(accuracies)}}
+
+
+def synchronize(device: torch.device) -> None:
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+
+
+def resolve_device(name: str) -> torch.device:
+    if name == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if name == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested but unavailable; check the PyTorch build and driver")
+    return torch.device(name)
+
+
+def environment(device: torch.device) -> dict:
+    root = Path(__file__).resolve().parent.parent
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
+                                text=True, check=True).stdout.strip()
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                                    cwd=root, capture_output=True, text=True,
+                                    check=True).stdout.strip())
+    except (OSError, subprocess.CalledProcessError):
+        commit, dirty = None, None
+    return {"python": platform.python_version(), "torch": str(torch.__version__),
+            "cuda": torch.version.cuda, "device": str(device),
+            "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else None,
+            "git_commit": commit, "git_dirty": dirty}
+
+
+def write_json(path: Path, value: dict) -> None:
+    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+
+class DivergedError(RuntimeError):
+    """Training loss became NaN or infinite."""
+
+
+def initial_state(config: TrainConfig,
+                  device: torch.device) -> tuple[LoopedTransformer, random.Random]:
+    """Weights depend only on init_seed; the stream of training batches only on data_seed."""
+    torch.manual_seed(config.init_seed)
+    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops)
+    return model.to(device), random.Random(f"train:{config.digits}:{config.data_seed}")
+
+
+def train(config: TrainConfig, output: Path, device: torch.device,
+          log: Callable[[str], None] = print) -> dict:
+    """Train once, evaluating validation buckets at evenly spaced steps."""
+    if (output / "metrics.json").exists():
+        raise FileExistsError(f"{output} already holds a finished run")
+    output.mkdir(parents=True, exist_ok=True)
+    validation = evaluation_set("validation", config.digits, config.eval_per_bucket)
+    model, rng = initial_state(config, device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr,
+                                  weight_decay=config.weight_decay)
+    parameters = sum(p.numel() for p in model.parameters())
+    evaluate_at = {math.ceil(config.steps * i / config.evaluations)
+                   for i in range(1, config.evaluations + 1)}
+    log(f"{output.name}: parameters={parameters:,} steps={config.steps:,} "
+        f"block_applications={config.blocks * config.loops} device={device}")
+    history: list[dict] = []
+    scores: dict = {}
+    running_loss, losses, train_seconds = torch.zeros((), device=device), 0, 0.0
+    if device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(device)
+    synchronize(device)
+    started = time.perf_counter()
+    for step in range(1, config.steps + 1):
+        model.train()
+        for group in optimizer.param_groups:
+            group["lr"] = learning_rate(config, step)
+        inputs, targets = to_tensors(
+            [sample_train(rng, config.digits) for _ in range(config.batch_size)], device)
+        loss = loss_for(model, inputs, targets)
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        running_loss += loss.detach()
+        losses += 1
+        if step in evaluate_at:
+            synchronize(device)
+            train_seconds += time.perf_counter() - started
+            mean_loss = running_loss.item() / losses
+            if not math.isfinite(mean_loss):
+                raise DivergedError(f"Non-finite training loss by step {step}")
+            running_loss.zero_()
+            losses = 0
+            scores = score_buckets(model, validation, device)
+            history.append({
+                "step": step, "block_steps": step * config.blocks * config.loops,
+                "lr": learning_rate(config, step), "train_loss": mean_loss,
+                "train_seconds": train_seconds,
+                "validation": {k: s["accuracy"] for k, s in scores["buckets"].items()},
+                **scores["summary"]})
+            log(f"  step={step:>6} loss={mean_loss:.4f} "
+                f"natural={scores['summary']['natural']:.3f} "
+                + " ".join(f"c{k}={s['accuracy']:.2f}" for k, s in scores["buckets"].items()))
+            synchronize(device)
+            started = time.perf_counter()
+    torch.save({"version": 1, "config": asdict(config), "model": model.state_dict()},
+               output / "checkpoint.pt")
+    result = {
+        "config": asdict(config), "steps": config.steps, "parameters": parameters,
+        "block_applications": config.blocks * config.loops,
+        "approx_training_flops": training_flops(config), "train_seconds": train_seconds,
+        "peak_allocated_mib": torch.cuda.max_memory_allocated(device) / 2**20
+        if device.type == "cuda" else None,
+        "history": history, "validation": scores, "environment": environment(device),
+    }
+    write_json(output / "metrics.json", result)
+    return result
+
+
+def find_runs(path: Path) -> list[Path]:
+    """A finished run directory, or every finished run directly inside `path`."""
+    if (path / "metrics.json").exists():
+        return [path]
+    runs = sorted(child for child in path.iterdir() if (child / "metrics.json").exists())
+    if not runs:
+        raise FileNotFoundError(f"No finished runs (metrics.json) in {path}")
+    return runs
+
+
+def load_run(run: Path, device: torch.device) -> tuple[TrainConfig, LoopedTransformer]:
+    checkpoint = torch.load(run / "checkpoint.pt", map_location="cpu", weights_only=True)
+    if checkpoint.get("version") != 1:
+        raise ValueError(f"Unsupported checkpoint version in {run}")
+    config = TrainConfig(**checkpoint["config"])
+    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops)
+    model.load_state_dict(checkpoint["model"])
+    return config, model.to(device)
+
+
+def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
+                 loops: list[int] | None = None, force: bool = False) -> Path:
+    """Score one run per cascade bucket; `loops` evaluates other test-time loop counts."""
+    path = run / (f"eval-{split}.json" if loops is None else f"eval-{split}-depth.json")
+    if path.exists() and not force:
+        raise FileExistsError(f"{path} exists; pass --force to replace it")
+    config, model = load_run(run, device)
+    buckets = evaluation_set(split, config.digits, per_bucket)
+    write_json(path, {
+        "split": split, "per_bucket": per_bucket, "eval_seed": EVAL_SEED,
+        "trained_loops": config.loops,
+        "results": {str(count): score_buckets(model, buckets, device, count)
+                    for count in (loops or [config.loops])},
+    })
+    return path
+
+
+def sweep(base: TrainConfig, output: Path, blocks: list[int], loops: list[int],
+          budgets: list[int], lrs: list[float], seeds: list[int], device: torch.device,
+          log: Callable[[str], None] = print) -> list[Path]:
+    """Train every combination, seed by seed; finished runs are skipped, partial ones redone.
+
+    A diverged run leaves `failed.json` (see docs/protocol.md) and the sweep moves on."""
+    configs = [replace(base, blocks=b, loops=l, budget=budget, lr=lr, init_seed=seed,
+                       data_seed=seed)
+               for seed, budget, b, l, lr in product(seeds, budgets, blocks, loops, lrs)]
+    runs = []
+    for index, config in enumerate(configs, 1):
+        run = output / run_name(config)
+        runs.append(run)
+        if (run / "metrics.json").exists() or (run / "failed.json").exists():
+            log(f"[{index}/{len(configs)}] skip finished {run.name}")
+            continue
+        if run.exists():
+            shutil.rmtree(run)
+        log(f"[{index}/{len(configs)}] {run.name}")
+        try:
+            train(config, run, device, log)
+        except DivergedError as error:
+            write_json(run / "failed.json", {"config": asdict(config), "error": str(error)})
+            log(f"  diverged: {error}")
+    return runs

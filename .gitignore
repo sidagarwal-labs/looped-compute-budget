@@ -1,0 +1,18 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Training outputs stay local; commit compact CSV summaries in results/ instead
+/runs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Operating-system metadata
+Thumbs.db
+Desktop.ini
+.DS_Store

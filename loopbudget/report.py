@@ -1,0 +1,113 @@
+"""Collect finished runs into a CSV, a seed-averaged table, and a plot."""
+
+from collections import defaultdict
+import csv
+import json
+from pathlib import Path
+import statistics
+
+from loopbudget.train import find_runs
+
+
+FIELDS = ["run", "split", "blocks", "loops", "eval_loops", "budget", "steps", "lr",
+          "init_seed", "data_seed", "parameters", "approx_training_flops", "train_seconds",
+          "cascade", "n", "correct", "accuracy"]
+
+
+def collect(path: Path, split: str) -> list[dict]:
+    """One row per run, evaluated loop count, and cascade bucket."""
+    rows = []
+    for run in find_runs(path):
+        metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
+        config = metrics["config"]
+        if split == "validation":
+            results = {str(config["loops"]): metrics["validation"]}
+        else:
+            report = run / f"eval-{split}.json"
+            if not report.exists():
+                raise FileNotFoundError(f"{report} is missing; run the evaluate command first")
+            results = json.loads(report.read_text(encoding="utf-8"))["results"]
+        for eval_loops, result in results.items():
+            for cascade, score in result["buckets"].items():
+                rows.append({
+                    "run": run.name, "split": split, "blocks": config["blocks"],
+                    "loops": config["loops"], "eval_loops": int(eval_loops),
+                    "budget": config["budget"], "steps": metrics["steps"], "lr": config["lr"],
+                    "init_seed": config["init_seed"], "data_seed": config["data_seed"],
+                    "parameters": metrics["parameters"],
+                    "approx_training_flops": metrics["approx_training_flops"],
+                    "train_seconds": round(metrics["train_seconds"], 2),
+                    "cascade": int(cascade), "n": score["n"], "correct": score["correct"],
+                    "accuracy": score["accuracy"]})
+    return rows
+
+
+def write_csv(rows: list[dict], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _grouped(rows: list[dict]) -> dict[tuple, dict[int, list[float]]]:
+    groups: dict[tuple, dict[int, list[float]]] = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        key = (row["budget"], row["blocks"], row["loops"], row["eval_loops"], row["lr"])
+        groups[key][row["cascade"]].append(row["accuracy"])
+    return groups
+
+
+def table(rows: list[dict]) -> str:
+    """Markdown table: mean accuracy (%) ± standard deviation across seeds.
+
+    `macro` is the mean over cascade lengths, the learning-rate selection criterion."""
+    groups = _grouped(rows)
+    cascades = sorted({row["cascade"] for row in rows})
+    lines = ["| budget | blocks x loops | eval loops | lr | seeds | "
+             + " | ".join(f"cascade {c}" for c in cascades) + " | macro |",
+             "|" + " --- |" * (6 + len(cascades))]
+    for (budget, blocks, loops, eval_loops, lr), by_cascade in sorted(groups.items()):
+        cells = []
+        for cascade in cascades:
+            values = [100 * v for v in by_cascade.get(cascade, [])]
+            spread = f" ± {statistics.stdev(values):.1f}" if len(values) > 1 else ""
+            cells.append(f"{statistics.mean(values):.1f}{spread}" if values else "")
+        macro = statistics.mean(100 * statistics.mean(v) for v in by_cascade.values())
+        seeds = max(len(v) for v in by_cascade.values())
+        lines.append(f"| {budget:,} | {blocks} x {loops} | {eval_loops} | {lr:g} | {seeds} | "
+                     + " | ".join(cells) + f" | {macro:.1f} |")
+    return "\n".join(lines)
+
+
+def plot(rows: list[dict], output: Path) -> None:
+    """Accuracy against cascade length, one panel per budget, one line per model."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    groups = _grouped([row for row in rows if row["eval_loops"] == row["loops"]])
+    budgets = sorted({key[0] for key in groups})
+    several_lrs = len({key[4] for key in groups}) > 1
+    figure, axes = plt.subplots(1, len(budgets), figsize=(4.5 * len(budgets), 3.8),
+                                sharey=True, squeeze=False)
+    for axis, budget in zip(axes[0], budgets):
+        for (key_budget, blocks, loops, _, lr), by_cascade in sorted(groups.items()):
+            if key_budget != budget:
+                continue
+            cascades = sorted(by_cascade)
+            means = [100 * statistics.mean(by_cascade[c]) for c in cascades]
+            errors = [100 * statistics.stdev(by_cascade[c]) if len(by_cascade[c]) > 1 else 0
+                      for c in cascades]
+            label = f"{blocks} blocks x {loops} loop{'s' if loops != 1 else ''}" + (f", lr {lr:g}" if several_lrs else "")
+            axis.errorbar(cascades, means, yerr=errors, marker="o", capsize=3, label=label)
+        axis.set_title(f"Budget {budget:,} block-steps")
+        axis.set_xlabel("Carry cascade length")
+        axis.grid(True, alpha=0.3)
+    axes[0][0].set_ylabel("Exact-answer accuracy (%)")
+    axes[0][0].set_ylim(-3, 103)
+    axes[0][-1].legend(fontsize=8)
+    figure.tight_layout()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(output, dpi=150)
+    plt.close(figure)

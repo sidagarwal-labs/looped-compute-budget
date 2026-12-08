@@ -1,0 +1,214 @@
+from collections import Counter
+from contextlib import redirect_stdout
+from dataclasses import replace
+import io
+from pathlib import Path
+import random
+import tempfile
+import unittest
+from unittest import mock
+
+import torch
+
+from loopbudget.analysis import evaluate_hypotheses, final_scores, select_learning_rates
+from loopbudget.cli import main
+from loopbudget.data import (IGNORE, Problem, cascade_probabilities, encode, evaluation_set,
+                             sample_train, sample_with_cascade, split_of, to_tensors)
+from loopbudget.model import LoopedTransformer, exact_match, generate, loss_for
+from loopbudget import train as training
+from loopbudget.train import (DivergedError, TrainConfig, initial_state, learning_rate, sweep,
+                              training_flops)
+
+
+class DataTests(unittest.TestCase):
+    def test_fixed_width_answers_and_cascade_labels(self) -> None:
+        cases = [(4999, 5001, "4999+5001=", "10000~", 3),
+                 (1234, 8765, "1234+8765=", "09999~", 4),
+                 (5555, 5555, "5555+5555=", "11110~", 0),
+                 (7, 2, "0007+0002=", "00009~", 1)]
+        for a, b, prompt, answer, cascade in cases:
+            problem = Problem(a, b, 4)
+            self.assertEqual((problem.prompt, problem.answer, problem.cascade),
+                             (prompt, answer, cascade))
+
+    def test_cascade_probabilities_and_sampler_match_exhaustive_enumeration(self) -> None:
+        counts = Counter(Problem(a, b, 2).cascade for a in range(100) for b in range(100))
+        for cascade, probability in enumerate(cascade_probabilities(2)):
+            self.assertAlmostEqual(probability, counts[cascade] / 10_000)
+        rng = random.Random(0)
+        sampled = [sample_with_cascade(rng, 2, 2) for _ in range(3000)]
+        self.assertTrue(all(problem.cascade == 2 for problem in sampled))
+        self.assertEqual(len({(p.a, p.b) for p in sampled}), counts[2])
+
+    def test_splits_are_symmetric_disjoint_and_kept_out_of_training(self) -> None:
+        self.assertEqual(split_of(1234, 8765, 4), split_of(8765, 1234, 4))
+        sets = {split: evaluation_set(split, 4, 40) for split in ("validation", "test")}
+        self.assertEqual(sets["validation"], evaluation_set("validation", 4, 40))
+        keys = {}
+        for split, buckets in sets.items():
+            self.assertEqual(sorted(buckets), [0, 1, 2, 3, 4])
+            for cascade, problems in buckets.items():
+                self.assertTrue(all(p.cascade == cascade and split_of(p.a, p.b, 4) == split
+                                    for p in problems))
+            keys[split] = {(min(p.a, p.b), max(p.a, p.b))
+                           for problems in buckets.values() for p in problems}
+            self.assertEqual(len(keys[split]), 5 * 40)
+        self.assertTrue(keys["validation"].isdisjoint(keys["test"]))
+        rng = random.Random(1)
+        self.assertTrue(all(split_of(p.a, p.b, 4) == "train"
+                            for p in (sample_train(rng, 4) for _ in range(2000))))
+
+    def test_only_answer_tokens_are_targets(self) -> None:
+        problem = Problem(47, 58, 2)
+        inputs, targets = to_tensors([problem], torch.device("cpu"))
+        self.assertEqual(inputs[0].tolist(), encode(problem.prompt + problem.answer)[:-1])
+        self.assertEqual(targets[0][targets[0] != IGNORE].tolist(), encode(problem.answer))
+
+
+class ModelAndTrainingTests(unittest.TestCase):
+    def test_one_pass_exact_match_equals_greedy_generation(self) -> None:
+        torch.manual_seed(0)
+        device = torch.device("cpu")
+        model = LoopedTransformer(width=32, heads=2, blocks=1, loops=2)
+        rng = random.Random(0)
+        seen = [sample_train(rng, 2) for _ in range(8)]
+        unseen = [sample_train(rng, 2) for _ in range(24)]
+        inputs, targets = to_tensors(seen, device)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=0.003)
+        for _ in range(300):
+            optimizer.zero_grad(set_to_none=True)
+            loss_for(model, inputs, targets).backward()
+            optimizer.step()
+        problems = seen + unseen
+        outcomes = {}
+        for loops in (2, 3):
+            outcomes[loops] = exact_match(model, problems, device, loops)
+            greedy = [answer == p.answer for answer, p in
+                      zip(generate(model, problems, device, loops), problems)]
+            self.assertEqual(outcomes[loops], greedy)
+        self.assertTrue(any(outcomes[2]) and not all(outcomes[2]))
+
+    def test_budget_buys_either_loops_or_steps_at_equal_compute(self) -> None:
+        dense = TrainConfig(blocks=2, loops=1, budget=600, evaluations=1)
+        looped = replace(dense, loops=3)
+        self.assertEqual((dense.steps, looped.steps), (300, 100))
+        self.assertAlmostEqual(training_flops(dense) / training_flops(looped), 1, delta=0.01)
+        sizes = [sum(p.numel() for p in LoopedTransformer(128, 4, 2, loops).parameters())
+                 for loops in (1, 3)]
+        self.assertEqual(sizes[0], sizes[1])
+        with self.assertRaises(ValueError):
+            replace(dense, loops=4, budget=601)
+
+    def test_learning_rate_warms_up_then_decays_to_final_fraction(self) -> None:
+        config = TrainConfig(budget=200, blocks=2, loops=1, warmup=0.1, lr=1e-3, final_lr=0.1)
+        self.assertAlmostEqual(learning_rate(config, 1), 1e-4)
+        self.assertAlmostEqual(learning_rate(config, 10), 1e-3)
+        self.assertAlmostEqual(learning_rate(config, 100), 1e-4)
+
+    def test_init_seed_sets_weights_and_data_seed_sets_batches(self) -> None:
+        device = torch.device("cpu")
+        config = TrainConfig(width=32, heads=2, blocks=1)
+
+        def state(changed: TrainConfig) -> tuple[torch.Tensor, list[Problem]]:
+            model, rng = initial_state(changed, device)
+            weights = torch.cat([p.detach().flatten() for p in model.parameters()])
+            return weights, [sample_train(rng, 4) for _ in range(4)]
+
+        weights, batch = state(config)
+        new_data = state(replace(config, data_seed=1))
+        new_init = state(replace(config, init_seed=1))
+        self.assertTrue(torch.equal(weights, new_data[0]))
+        self.assertNotEqual(batch, new_data[1])
+        self.assertFalse(torch.equal(weights, new_init[0]))
+        self.assertEqual(batch, new_init[1])
+
+    def test_sweep_skips_finished_runs_and_reports_both_splits(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            runs = Path(directory) / "runs"
+            sweep = ["sweep", "--output", str(runs), "--blocks", "1", "--loops", "1", "2",
+                     "--budgets", "8", "--digits", "3", "--width", "16", "--heads", "2",
+                     "--batch-size", "4", "--evaluations", "2", "--eval-per-bucket", "5",
+                     "--device", "cpu"]
+            with redirect_stdout(io.StringIO()):
+                main(sweep)
+            with redirect_stdout(io.StringIO()) as second:
+                main(sweep)
+            self.assertEqual(second.getvalue().count("skip finished"), 2)
+            with redirect_stdout(io.StringIO()):
+                main(["evaluate", "--runs", str(runs), "--split", "test", "--per-bucket", "5",
+                      "--device", "cpu"])
+            for split in ("validation", "test"):
+                csv_path, plot_path = Path(directory) / f"{split}.csv", Path(directory) / f"{split}.png"
+                with redirect_stdout(io.StringIO()) as printed:
+                    main(["summarize", "--runs", str(runs), "--split", split,
+                          "--csv", str(csv_path), "--plot", str(plot_path)])
+                self.assertIn("| 8 | 1 x 2 | 2 |", printed.getvalue())
+                self.assertEqual(len(csv_path.read_text().splitlines()), 1 + 2 * 4)
+                self.assertGreater(plot_path.stat().st_size, 0)
+
+    def test_diverged_run_is_recorded_skipped_and_scored_zero(self) -> None:
+        base = TrainConfig(digits=3, width=16, heads=2, blocks=1, batch_size=4, evaluations=1,
+                           eval_per_bucket=5)
+        real_train = training.train
+
+        def diverge_when_looped(config, output, device, log):
+            if config.loops == 2:
+                output.mkdir(parents=True)
+                raise DivergedError("Non-finite training loss by step 2")
+            return real_train(config, output, device, log)
+
+        with tempfile.TemporaryDirectory() as directory:
+            runs, cpu = Path(directory), torch.device("cpu")
+            with mock.patch("loopbudget.train.train", side_effect=diverge_when_looped):
+                sweep(base, runs, [1], [1, 2], [4], [1e-3], [0], cpu, lambda _: None)
+            messages: list[str] = []
+            sweep(base, runs, [1], [1, 2], [4], [1e-3], [0], cpu, messages.append)
+            self.assertEqual(sum("skip finished" in m for m in messages), 2)
+            scores, failed = final_scores(runs, "validation")
+            self.assertEqual(failed, ["b1-l2-B4-lr0.001-s0"])
+            self.assertEqual(scores[(4, 1, 2, 1e-3)], {0: {k: 0.0 for k in range(4)}})
+            self.assertIn((4, 1, 1, 1e-3), scores)
+
+
+class AnalysisTests(unittest.TestCase):
+    @staticmethod
+    def arm(easy: float, hard: list[float]) -> dict[int, dict[int, float]]:
+        return {seed: {0: easy, 1: easy, 2: h, 3: h, 4: h}
+                for seed, h in zip(range(1, 6), hard)}
+
+    def test_decision_rules(self) -> None:
+        scores = {
+            (100, 2, 1, 1e-3): self.arm(90, [40] * 5),
+            (100, 2, 2, 1e-3): self.arm(90, [43] * 5),
+            (100, 2, 3, 1e-3): self.arm(90, [60] * 5),
+            (100, 6, 1, 1e-3): self.arm(95, [70] * 5),
+            (200, 2, 1, 1e-3): self.arm(100, [100] * 5),
+            (200, 2, 3, 1e-3): self.arm(100, [99] * 5),
+            (300, 2, 1, 1e-3): self.arm(90, [40] * 5),
+            (300, 2, 3, 1e-3): self.arm(90, [80, 80, 80, 30, 30]),
+        }
+        results = evaluate_hypotheses(scores)
+        clear, saturated, split = results[100], results[200], results[300]
+        self.assertEqual((clear["h1"]["verdict"], clear["h1"]["mean"], clear["h1"]["agreeing"]),
+                         ("supported", 20, 5))
+        self.assertEqual(clear["h2"]["best_loops"], {0: 1, 1: 1, 2: 3, 3: 3, 4: 3})
+        self.assertEqual(clear["h2"]["verdict"], "supported")
+        self.assertEqual({(b["loops"], b["cascade"]) for b in clear["h0"]["beaten_by"]},
+                         {(3, 2), (3, 3), (3, 4)})
+        self.assertEqual(clear["unique_minus_looped"][2]["mean"], 10)
+        self.assertEqual([saturated[h]["verdict"] for h in ("h1", "h2", "h0")],
+                         ["uninformative", "not supported", "holds"])
+        self.assertEqual((split["h1"]["mean"], split["h1"]["agreeing"], split["h1"]["verdict"]),
+                         (20, 3, "not supported"))
+
+    def test_learning_rate_choice_prefers_macro_then_lower_rate(self) -> None:
+        scores = {(24, 2, 1, 1e-3): {0: {0: 60.0, 1: 40.0}},
+                  (24, 2, 1, 3e-4): {0: {0: 50.0, 1: 50.0}},
+                  (24, 2, 1, 3e-3): {0: {0: 10.0, 1: 10.0}},
+                  (24, 2, 3, 3e-4): {0: {0: 20.0, 1: 20.0}},
+                  (24, 2, 3, 1e-3): {0: {0: 30.0, 1: 30.0}}}
+        self.assertEqual(select_learning_rates(scores), {(2, 1): 3e-4, (2, 3): 1e-3})
+
+
+if __name__ == "__main__":
+    unittest.main()

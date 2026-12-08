@@ -1,0 +1,122 @@
+"""Command line: python -m loopbudget {train,sweep,evaluate,summarize,select-lr,analyze} ..."""
+
+import argparse
+from pathlib import Path
+import sys
+
+from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
+from loopbudget.data import EVAL_SPLITS
+from loopbudget.report import collect, plot, table, write_csv
+from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
+                              train, write_json)
+
+
+SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
+          "evaluations", "eval_per_bucket")
+PER_RUN = ("blocks", "loops", "budget", "lr", "init_seed", "data_seed")
+HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x loops",
+        "final_lr": "learning rate at the last step, as a fraction of --lr",
+        "warmup": "fraction of steps spent on linear warmup",
+        "evaluations": "validation checkpoints spread evenly over training",
+        "eval_per_bucket": "validation problems per cascade length"}
+
+
+def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...]) -> None:
+    defaults = TrainConfig()
+    for name in names:
+        default = getattr(defaults, name)
+        parser.add_argument("--" + name.replace("_", "-"), type=type(default), default=default,
+                            help=HELP.get(name, "") + f" (default: {default})")
+
+
+def _config(args: argparse.Namespace, names: tuple[str, ...]) -> dict:
+    return {name: getattr(args, name) for name in names}
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="python -m loopbudget", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    one = commands.add_parser("train", help="train one model")
+    _add_config_options(one, PER_RUN)
+    many = commands.add_parser("sweep", help="train every combination; reruns skip finished runs")
+    many.add_argument("--blocks", type=int, nargs="+", default=[2])
+    many.add_argument("--loops", type=int, nargs="+", required=True)
+    many.add_argument("--budgets", type=int, nargs="+", required=True,
+                      help=HELP["budget"])
+    many.add_argument("--lrs", type=float, nargs="+", default=[TrainConfig().lr])
+    many.add_argument("--seeds", type=int, nargs="+", default=[0],
+                      help="each seed sets both the initialization and the data order")
+    for command in (one, many):
+        _add_config_options(command, SHARED)
+        command.add_argument("--output", type=Path, required=True)
+        command.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+
+    evaluation = commands.add_parser("evaluate", help="score finished runs on a split")
+    evaluation.add_argument("--runs", type=Path, required=True,
+                            help="one run directory, or a directory of runs")
+    evaluation.add_argument("--split", choices=EVAL_SPLITS, required=True)
+    evaluation.add_argument("--per-bucket", type=int, default=400)
+    evaluation.add_argument("--loops", type=int, nargs="+",
+                            help="test-time loop counts (exploratory; writes eval-<split>-depth.json)")
+    evaluation.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    evaluation.add_argument("--force", action="store_true", help="replace existing results")
+
+    summary = commands.add_parser("summarize", help="CSV, markdown table, and plot")
+    summary.add_argument("--runs", type=Path, required=True)
+    summary.add_argument("--split", choices=EVAL_SPLITS, default="validation")
+    summary.add_argument("--csv", type=Path)
+    summary.add_argument("--plot", type=Path)
+
+    choose = commands.add_parser("select-lr", help="pick each arm's learning rate (protocol rule)")
+    choose.add_argument("--runs", type=Path, required=True)
+    choose.add_argument("--output", type=Path, help="write the choices as JSON")
+
+    analysis = commands.add_parser("analyze", help="apply the protocol's H1/H2/H0 decision rules")
+    analysis.add_argument("--runs", type=Path, required=True)
+    analysis.add_argument("--split", choices=EVAL_SPLITS, default="test")
+    analysis.add_argument("--output", type=Path, help="write the markdown report here")
+
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)  # show progress even when output is piped
+    if args.command == "train":
+        config = TrainConfig(**_config(args, SHARED + PER_RUN))
+        train(config, args.output, resolve_device(args.device))
+        print(f"Saved {args.output / 'metrics.json'}")
+    elif args.command == "sweep":
+        base = TrainConfig(**_config(args, SHARED))
+        sweep(base, args.output, args.blocks, args.loops, args.budgets, args.lrs, args.seeds,
+              resolve_device(args.device))
+    elif args.command == "evaluate":
+        device = resolve_device(args.device)
+        for run in find_runs(args.runs):
+            print(f"Saved {evaluate_run(run, args.split, device, args.per_bucket, args.loops, args.force)}")
+    elif args.command == "select-lr":
+        scores, failed = final_scores(args.runs, "validation")
+        choices = select_learning_rates(scores)
+        for (blocks, loops), lr in choices.items():
+            print(f"{blocks} x {loops}: lr {lr:g}")
+        if failed:
+            print("Diverged: " + ", ".join(failed))
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            write_json(args.output, {f"{b}x{l}": lr for (b, l), lr in choices.items()})
+            print(f"Saved {args.output}")
+    elif args.command == "analyze":
+        scores, failed = final_scores(args.runs, args.split)
+        text = report(evaluate_hypotheses(scores), failed)
+        print(text)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(text, encoding="utf-8")
+            print(f"Saved {args.output}")
+    else:
+        rows = collect(args.runs, args.split)
+        print(table(rows))
+        if args.csv:
+            write_csv(rows, args.csv)
+            print(f"Saved {args.csv}")
+        if args.plot:
+            plot(rows, args.plot)
+            print(f"Saved {args.plot}")

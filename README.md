@@ -1,0 +1,81 @@
+# Looped Compute Budget
+
+Experiments on looped (weight-shared) Transformers trained from scratch on one RTX 2070.
+
+## Goal
+
+At fixed parameters and fixed training compute, find out whether a small Transformer
+should spend compute on **more loops** through the same blocks or on **more optimizer
+steps**, and whether the answer depends on how long a dependency chain the problem has.
+
+## Objectives
+
+1. Measure loops versus steps at matched training compute on 4-digit addition.
+2. Measure how the result changes with carry-cascade length (0–4), keeping problem length fixed.
+3. Publish code, raw results and negative results.
+4. Rent GPUs to test a larger scale only if a stable effect appears locally.
+
+## Hypotheses (Experiment 1)
+
+- **H1:** at matched compute, 2 blocks × 3 loops beats 2 blocks × 1 loop by more on hard problems (cascade 2–4) than on easy ones (cascade 0).
+- **H2:** the best loop count grows with cascade length.
+- **H0:** one loop is never beaten. Schwethelm et al. 2026 predict this.
+
+Design, thresholds and commands are fixed in the [protocol](docs/protocol.md).
+
+## Status
+
+| Experiment | Question | Status |
+| --- | --- | --- |
+| [0. Pilot](docs/experiment-0.md) | 2-digit addition, equal steps: does looping 2 blocks 3 times beat 1 pass? | Done |
+| [1. Matched compute](docs/protocol.md) | Loops versus steps, by cascade length | Running |
+
+Progress is recorded in the [research log](docs/log.md).
+
+## Experiment 0 result
+
+Held-out test accuracy, mean of 3 seeds:
+
+| Model | Parameters | Block applications | Accuracy |
+| --- | ---: | ---: | ---: |
+| 2 blocks × 1 loop | 400,398 | 2 | 44.3% |
+| 2 blocks × 3 loops | 400,398 | 6 | 61.5% |
+| 6 blocks × 1 loop | 1,193,486 | 6 | 77.6% |
+
+- Looping beat one pass in all 3 seeds. However, it also used 3× the compute, which is why Experiment 1 matches compute.
+- Unique blocks beat shared blocks at equal depth.
+
+## Quick start
+
+Windows, Python 3.11 and an NVIDIA GPU are assumed. Add `--device cpu` to run on the CPU instead.
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu126
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m loopbudget train --loops 3 --budget 24000 --output runs\example --device cuda
+```
+
+`python -m loopbudget --help` lists the `train`, `sweep`, `evaluate`, `summarize`, `select-lr`
+and `analyze` commands. `scripts\run_experiment_1.py` runs Experiment 1 end to end.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| [loopbudget/](loopbudget/) | Data, model, training, sweeps, reports and decision rules for Experiment 1 onward |
+| [scripts/](scripts/) | End-to-end experiment runners |
+| [pilot/](pilot/) | Frozen Experiment 0 code |
+| [docs/](docs/) | Protocol, reports and [related work](docs/related-work.md) |
+| [results/](results/) | Committed result tables |
+| [tests/](tests/) | Unit tests |
+
+## Next, after Experiment 1
+
+- Compare explicit reasoning (reversed digits, scratchpad) with latent reasoning (loops) at matched compute.
+- Try input injection and adaptive halting.
+
+## License
+
+[MIT](LICENSE)

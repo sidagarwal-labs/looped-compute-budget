@@ -1,0 +1,147 @@
+"""Learning-rate selection and the decision rules fixed in docs/protocol.md."""
+
+from collections import defaultdict
+import json
+from pathlib import Path
+import statistics
+
+THRESHOLD = 5.0  # percentage points
+AGREEING_SEEDS = 4
+HARD = (2, 3, 4)
+REFERENCE, LOOPED, UNIQUE = (2, 1), (2, 3), (6, 1)
+
+# {(budget, blocks, loops, lr): {seed: {cascade: accuracy in percent}}}
+Scores = dict[tuple[int, int, int, float], dict[int, dict[int, float]]]
+
+
+def final_scores(runs: Path, split: str) -> tuple[Scores, list[str]]:
+    """Final accuracy of every run in `runs`; a diverged run scores 0 everywhere."""
+    scores: Scores = defaultdict(dict)
+    failed = []
+    for run in sorted(path for path in runs.iterdir() if path.is_dir()):
+        if (run / "metrics.json").exists():
+            metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
+            config = metrics["config"]
+            if split == "validation":
+                buckets = metrics["validation"]["buckets"]
+            else:
+                report = json.loads((run / f"eval-{split}.json").read_text(encoding="utf-8"))
+                buckets = report["results"][str(config["loops"])]["buckets"]
+            accuracy = {int(k): 100 * v["accuracy"] for k, v in buckets.items()}
+        elif (run / "failed.json").exists():
+            config = json.loads((run / "failed.json").read_text(encoding="utf-8"))["config"]
+            accuracy = {k: 0.0 for k in range(config["digits"] + 1)}
+            failed.append(run.name)
+        else:
+            continue
+        key = (config["budget"], config["blocks"], config["loops"], config["lr"])
+        scores[key][config["init_seed"]] = accuracy
+    return dict(scores), failed
+
+
+def select_learning_rates(scores: Scores) -> dict[tuple[int, int], float]:
+    """Per arm, the rate with the highest macro accuracy; ties go to the lower rate."""
+    best: dict[tuple[int, int], tuple[float, float]] = {}
+    for (_, blocks, loops, lr), by_seed in scores.items():
+        macro = statistics.mean(statistics.mean(acc.values()) for acc in by_seed.values())
+        current = best.get((blocks, loops))
+        if current is None or macro > current[0] or (macro == current[0] and lr < current[1]):
+            best[(blocks, loops)] = (macro, lr)
+    return {arm: lr for arm, (_, lr) in sorted(best.items())}
+
+
+def _rule(differences: list[float]) -> tuple[float, int, bool]:
+    mean = statistics.mean(differences)
+    agreeing = sum(d > 0 for d in differences)
+    return mean, agreeing, mean >= THRESHOLD and agreeing >= AGREEING_SEEDS
+
+
+def evaluate_hypotheses(scores: Scores) -> dict[int, dict]:
+    """H1, H2, H0 and the 6x1 versus 2x3 comparison, separately for each budget."""
+    arms: dict[int, dict[tuple[int, int], dict[int, dict[int, float]]]] = defaultdict(dict)
+    for (budget, blocks, loops, _), by_seed in scores.items():
+        if (blocks, loops) in arms[budget]:
+            raise ValueError(f"Several learning rates for {blocks}x{loops} at budget {budget}")
+        arms[budget][(blocks, loops)] = by_seed
+    results = {}
+    for budget, by_arm in sorted(arms.items()):
+        reference, looped = by_arm[REFERENCE], by_arm[LOOPED]
+        cascades = sorted(next(iter(reference.values())))
+        seeds = sorted(set(reference) & set(looped))
+
+        def mean_accuracy(arm: tuple[int, int], cascade: int) -> float:
+            return statistics.mean(by_arm[arm][seed][cascade] for seed in by_arm[arm])
+
+        hard = lambda acc: statistics.mean(acc[k] for k in HARD)
+        d = [(hard(looped[s]) - hard(reference[s])) - (looped[s][0] - reference[s][0])
+             for s in seeds]
+        mean_d, agreeing, supported = _rule(d)
+        saturated = all(mean_accuracy(arm, k) >= 98 or mean_accuracy(arm, k) <= 2
+                        for arm in (REFERENCE, LOOPED) for k in cascades)
+        h1 = {"seeds": seeds, "d": d, "mean": mean_d, "agreeing": agreeing,
+              "verdict": "uninformative" if saturated
+              else "supported" if supported else "not supported"}
+
+        two_block = sorted(loops for blocks, loops in by_arm if blocks == 2)
+        best = {k: max(two_block, key=lambda loops: (mean_accuracy((2, loops), k), -loops))
+                for k in cascades}
+        ordered = [best[k] for k in cascades]
+        h2 = {"best_loops": best,
+              "verdict": "supported" if ordered == sorted(ordered) and ordered[-1] > ordered[0]
+              else "not supported"}
+
+        beaten = []
+        for loops in two_block:
+            if loops == 1:
+                continue
+            shared = sorted(set(by_arm[(2, loops)]) & set(reference))
+            for k in cascades:
+                mean, count, wins = _rule([by_arm[(2, loops)][s][k] - reference[s][k]
+                                           for s in shared])
+                if wins:
+                    beaten.append({"loops": loops, "cascade": k, "mean": mean, "agreeing": count})
+        h0 = {"beaten_by": beaten, "verdict": "holds" if not beaten else "rejected"}
+
+        unique = {}
+        if UNIQUE in by_arm:
+            shared = sorted(set(by_arm[UNIQUE]) & set(looped))
+            for k in cascades:
+                diffs = [by_arm[UNIQUE][s][k] - looped[s][k] for s in shared]
+                mean, count, _ = _rule(diffs)
+                unique[k] = {"mean": mean, "agreeing": count, "seeds": len(shared)}
+        results[budget] = {"h1": h1, "h2": h2, "h0": h0, "unique_minus_looped": unique,
+                           "mean_accuracy": {f"{b}x{l}": {k: mean_accuracy((b, l), k)
+                                                          for k in cascades}
+                                             for b, l in sorted(by_arm)}}
+    return results
+
+
+def report(results: dict[int, dict], failed: list[str]) -> str:
+    """Markdown summary of the decision rules."""
+    lines = ["| Budget | H1: mean D | Seeds with D > 0 | H1 | Best loops by cascade | H2 | H0 |",
+             "| ---: | ---: | ---: | --- | --- | --- | --- |"]
+    for budget, r in results.items():
+        h1, h2, h0 = r["h1"], r["h2"], r["h0"]
+        best = ", ".join(f"{k}: {v}" for k, v in h2["best_loops"].items())
+        lines.append(f"| {budget:,} | {h1['mean']:+.1f} | {h1['agreeing']}/{len(h1['seeds'])} "
+                     f"| {h1['verdict']} | {best} | {h2['verdict']} | {h0['verdict']} |")
+    for budget, r in results.items():
+        lines += ["", f"### Budget {budget:,}", "",
+                  "Mean accuracy (%) by cascade length:", "",
+                  "| Arm | " + " | ".join(f"cascade {k}" for k in r["h2"]["best_loops"]) + " |",
+                  "| --- |" + " ---: |" * len(r["h2"]["best_loops"])]
+        for arm, by_cascade in r["mean_accuracy"].items():
+            lines.append(f"| {arm} | " + " | ".join(f"{v:.1f}" for v in by_cascade.values()) + " |")
+        lines += ["", "H1 per seed, D (points): " + ", ".join(
+            f"seed {s}: {d:+.1f}" for s, d in zip(r["h1"]["seeds"], r["h1"]["d"]))]
+        for item in r["h0"]["beaten_by"]:
+            lines.append(f"- H0 counterexample: 2x{item['loops']} beats 2x1 at cascade "
+                         f"{item['cascade']} by {item['mean']:+.1f} points "
+                         f"({item['agreeing']} seeds agree).")
+        if r["unique_minus_looped"]:
+            lines.append("- Exploratory, 6x1 minus 2x3 (points): " + ", ".join(
+                f"cascade {k}: {v['mean']:+.1f} ({v['agreeing']}/{v['seeds']} seeds > 0)"
+                for k, v in r["unique_minus_looped"].items()))
+    if failed:
+        lines += ["", "Diverged runs, scored 0: " + ", ".join(failed)]
+    return "\n".join(lines) + "\n"
