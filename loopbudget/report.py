@@ -111,3 +111,49 @@ def plot(rows: list[dict], output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(output, dpi=150)
     plt.close(figure)
+
+
+def plot_curves(path: Path, output: Path) -> None:
+    """Validation accuracy against block-steps, mean over seeds; one column per budget.
+
+    Top row: cascade 0. Bottom row: mean of cascades >= 2. Diverged runs are left out."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    curves: dict[tuple, list[list[dict]]] = defaultdict(list)
+    for run in find_runs(path):
+        metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
+        config = metrics["config"]
+        key = (config["budget"], config["blocks"], config["loops"], config["lr"])
+        curves[key].append(metrics["history"])
+    budgets = sorted({key[0] for key in curves})
+    several_lrs = len({key[3] for key in curves}) > 1
+    figure, axes = plt.subplots(2, len(budgets), figsize=(4.5 * len(budgets), 7),
+                                sharey=True, squeeze=False)
+    for column, budget in enumerate(budgets):
+        for (key_budget, blocks, loops, lr), histories in sorted(curves.items()):
+            if key_budget != budget:
+                continue
+            points = range(min(len(history) for history in histories))
+            x = [histories[0][i]["block_steps"] for i in points]
+            easy = [100 * statistics.mean(h[i]["validation"]["0"] for h in histories)
+                    for i in points]
+            hard = [100 * statistics.mean(
+                        statistics.mean(v for k, v in h[i]["validation"].items() if int(k) >= 2)
+                        for h in histories) for i in points]
+            label = f"{blocks}x{loops} ({len(histories)} seeds)" + (f", lr {lr:g}" if several_lrs else "")
+            axes[0][column].plot(x, easy, marker="o", markersize=3, label=label)
+            axes[1][column].plot(x, hard, marker="o", markersize=3, label=label)
+        axes[0][column].set_title(f"Budget {budget:,} block-steps")
+        axes[1][column].set_xlabel("Block-steps trained")
+    axes[0][0].set_ylabel("Validation accuracy, cascade 0 (%)")
+    axes[1][0].set_ylabel("Validation accuracy, cascades >= 2 (%)")
+    for axis in axes.flat:
+        axis.grid(True, alpha=0.3)
+        axis.set_ylim(-3, 103)
+    axes[0][-1].legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.02, 1))
+    figure.tight_layout()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(output, dpi=150, bbox_inches="tight")
+    plt.close(figure)

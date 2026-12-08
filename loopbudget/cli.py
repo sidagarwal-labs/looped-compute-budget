@@ -7,7 +7,7 @@ import sys
 from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
 from loopbudget.data import EVAL_SPLITS
 from loopbudget.explore import depth_table, ripple_breakdown
-from loopbudget.report import collect, plot, table, write_csv
+from loopbudget.report import collect, plot, plot_curves, table, write_csv
 from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
                               train, write_json)
 
@@ -69,6 +69,7 @@ def main(argv: list[str] | None = None) -> None:
     summary.add_argument("--split", choices=EVAL_SPLITS, default="validation")
     summary.add_argument("--csv", type=Path)
     summary.add_argument("--plot", type=Path)
+    summary.add_argument("--curves", type=Path, help="also plot validation learning curves here")
 
     choose = commands.add_parser("select-lr", help="pick each arm's learning rate (protocol rule)")
     choose.add_argument("--runs", type=Path, required=True)
@@ -135,3 +136,6 @@ def main(argv: list[str] | None = None) -> None:
         if args.plot:
             plot(rows, args.plot)
             print(f"Saved {args.plot}")
+        if args.curves:
+            plot_curves(args.runs, args.curves)
+            print(f"Saved {args.curves}")

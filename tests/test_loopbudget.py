@@ -166,12 +166,15 @@ class ModelAndTrainingTests(unittest.TestCase):
             self.assertIn("| 1 loops | 3 loops |", printed.getvalue())
             for split in ("validation", "test"):
                 csv_path, plot_path = Path(directory) / f"{split}.csv", Path(directory) / f"{split}.png"
+                curves_path = Path(directory) / f"{split}-curves.png"
                 with redirect_stdout(io.StringIO()) as printed:
                     main(["summarize", "--runs", str(runs), "--split", split,
-                          "--csv", str(csv_path), "--plot", str(plot_path)])
+                          "--csv", str(csv_path), "--plot", str(plot_path),
+                          "--curves", str(curves_path)])
                 self.assertIn("| 8 | 1 x 2 | 2 |", printed.getvalue())
                 self.assertEqual(len(csv_path.read_text().splitlines()), 1 + 2 * 4)
                 self.assertGreater(plot_path.stat().st_size, 0)
+                self.assertGreater(curves_path.stat().st_size, 0)
 
     def test_diverged_run_is_recorded_skipped_and_scored_zero(self) -> None:
         base = TrainConfig(digits=3, width=16, heads=2, blocks=1, batch_size=4, evaluations=1,
