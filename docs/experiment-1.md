@@ -74,6 +74,9 @@ had not caught up by 48,000.
 ## Limitations
 
 - One learning rate per arm, chosen at 24,000 on seed 0. The rate changes onset a lot (Experiment 4).
+  An exploratory check after the fact ([log](log.md)) found 2x1 better at 1e-3 than at its chosen
+  3e-3 at 48,000 (cascades 2-3: 83.5% against 75.4%). Against that 2x1, 2x3 leads by only
+  +3.1 points (3/5 seeds), so the 48,000 win is partly a rate-tuning effect.
 - Three budgets, so the crossover is located only to within a factor of 2.
 - H1's D can be positive when the looped arm has not learned. The uninformative rule covers only
   both arms at floor or ceiling.

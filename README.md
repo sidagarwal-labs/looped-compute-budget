@@ -63,9 +63,10 @@ Progress is recorded in the [research log](docs/log.md).
 
 ## Findings so far
 
-- **Loops pay off at matched compute only above a budget threshold** ([Experiment 1](docs/experiment-1.md)).
+- **Loops paid off at matched compute only above a budget threshold, and that win is fragile** ([Experiment 1](docs/experiment-1.md)).
   - At 48,000 block-steps, 2 blocks × 3 loops beat 1 loop on cascades 2–4 by 21 points (5/5 seeds); both were at least 99.9% on cascade 0.
   - At 12,000 and 24,000, 1 loop was as good or better, and 4–6 loops had mostly not learned. (H1 formally passes at 12,000, but only because most runs had not learned; see the report.)
+  - Exploratory rate check: Experiment 1 tuned rates on one seed at 24,000. With 1 loop at rate 1e-3 instead of 3e-3, its 48,000 accuracy on cascades 2–3 rose from 75.4% to 83.5%, and 3 loops led by only +3.1 points (3/5 seeds). A full rate grid for both arms is running ([log](docs/log.md)).
 - **Loops do not cut the optimizer steps needed to start learning** ([Experiment 4](docs/experiment-4.md), [Experiment 5](docs/experiment-5.md)).
   - Slope of log(onset steps) on log(loops) = +0.14, 95% interval [-0.19, +0.47], at rate 1e-3.
   - The same holds with each loop count at its best rate: +0.14, [-0.19, +0.47] (different per-seed slopes).
