@@ -243,12 +243,21 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
     """One run: its arm, status, and latest validation and test accuracy per cascade."""
     blocks, loops, budget, lr, seed = RUN_NAME.match(directory.name).groups()
     held_out = re.search(r"-c(\d+)(?:-|$)", directory.name)
-    suffix = directory.name.rsplit("-", 1)[-1]
+    answer_format = re.search(r"-(carries|reversed)(?:-|$)", directory.name)
+
+    def dimension(flag: str, default: int) -> int:
+        match = re.search(rf"-{flag}(\d+)(?:-|$)", directory.name)
+        return int(match[1]) if match else default
+
     row = {"id": directory.relative_to(runs_root).as_posix(),
            "group": directory.parent.relative_to(runs_root).as_posix(),
            "name": directory.name, "blocks": int(blocks), "loops": int(loops),
            "budget": int(budget), "lr": float(lr), "seed": int(seed),
-           "format": suffix if suffix in ("carries", "reversed") else "plain",
+           "format": answer_format[1] if answer_format else "plain",
+           "width": dimension("w", 128), "heads": dimension("h", 4),
+           "digits": dimension("n", 4), "train_pool_size": dimension("p", 0),
+           "cuda_graph": directory.name.endswith("-graph"),
+           "parameters": None, "sampled_examples": None, "approx_training_flops": None,
            "train_max_cascade": int(held_out[1]) if held_out else None,
            "status": "incomplete", "steps": None, "step": None, "validation": None,
            "validation_macro": None, "test": None, "test_macro": None, "train_seconds": None,
@@ -256,11 +265,18 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
     metrics = CACHE.get(directory / "metrics.json", json.loads)
     if metrics:
         final = metrics.get("validation") or {}
+        config = metrics["config"]
+        row.update({name: config.get(name, row[name])
+                    for name in ("width", "heads", "digits", "train_pool_size", "cuda_graph")})
+        row["format"] = config.get("answer_format", row["format"])
         row.update(status="done", steps=metrics["steps"],
                    step=metrics["history"][-1]["step"] if metrics["history"] else None,
                    validation=_buckets(final),
                    validation_macro=final.get("summary", {}).get("macro"),
                    train_seconds=metrics.get("train_seconds"),
+                   parameters=metrics.get("parameters"),
+                   sampled_examples=metrics.get("sampled_examples"),
+                   approx_training_flops=metrics.get("approx_training_flops"),
                    updated=_iso(datetime.fromtimestamp((directory / "metrics.json").stat().st_mtime)))
         test = _test(directory)
         if test:

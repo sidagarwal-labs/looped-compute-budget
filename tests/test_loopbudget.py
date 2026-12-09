@@ -2,6 +2,7 @@ from collections import Counter
 from contextlib import redirect_stdout
 from dataclasses import replace
 from datetime import datetime
+import gc
 import io
 import json
 from pathlib import Path
@@ -24,11 +25,68 @@ from loopbudget.cli import main
 from loopbudget.explore import faithfulness, implied_answer
 from loopbudget.data import (IGNORE, VOCAB, Problem, cascade_probabilities, encode,
                              evaluation_set, input_length, output_text, sample_train,
-                             sample_with_cascade, split_of, to_tensors)
+                             sample_with_cascade, split_of, to_tensors, training_pool)
 from loopbudget.model import LoopedTransformer, exact_match, generate, loss_for
+from loopbudget.report import collect, table
 from loopbudget import train as training
 from loopbudget.train import (DivergedError, TrainConfig, initial_state, learning_rate, sweep,
                               training_flops)
+from scripts import run_experiment_9 as scaling
+
+
+class ScalingStudyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        torch.set_num_threads(1)
+
+    def test_cells_match_flops_to_within_one_update_and_pools_keep_the_same_updates(self) -> None:
+        plan = scaling.study_plan()
+        for cell in plan["cells"]:
+            config = TrainConfig(**cell["config"])
+            shortfall = cell["target_flops"] - training_flops(config)
+            self.assertGreaterEqual(shortfall, 0)
+            self.assertLess(shortfall, training_flops(config) / config.steps)
+        online, small, large = [TrainConfig(**c["config"]) for c in plan["cells"][-3:]]
+        self.assertEqual(replace(small, train_pool_size=0), online)
+        self.assertEqual(replace(large, train_pool_size=0), online)
+        self.assertLess(online.steps, TrainConfig(**plan["cells"][4]["config"]).steps)
+
+    def test_paired_decisions_exclude_degenerate_buckets_and_do_not_hide_large_gaps(self) -> None:
+        baseline = {seed: {0: 100.0, 2: 100.0, 3: 50.0} for seed in range(5)}
+        self.assertEqual(scaling.compare_cells(baseline, baseline, [2])["verdict"], "uninformative")
+        floor = {seed: {0: 100.0, 2: 0.0, 3: 50.0} for seed in range(5)}
+        self.assertEqual(scaling.compare_cells(baseline, floor, [2])["verdict"], "supported")
+        with self.assertRaisesRegex(ValueError, "same confirmation seeds"):
+            scaling.compare_cells(baseline, {0: baseline[0]}, [2])
+        self.assertEqual(scaling.pick_rate({0.003: [20, 40, 60], 0.001: [40, 40, 40]}), 0.001)
+
+    def test_resume_rejects_changed_plan_config_budget_and_test_sample(self) -> None:
+        plan = scaling.study_plan(smoke=True)
+        config = scaling.run_config(plan["cells"][0], 0.001, 201)
+        cpu = torch.device("cpu")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            frozen = root / "plan.json"
+            scaling.freeze(frozen, plan)
+            scaling.freeze(frozen, plan)
+            with self.assertRaisesRegex(ValueError, "frozen study"):
+                scaling.freeze(frozen, {**plan, "test_seed": 1})
+            run = root / "run"
+            metrics = training.train(config, run, cpu, lambda _: None)
+            source = metrics["environment"]
+            scaling.read_record(run, config, source)
+            with self.assertRaisesRegex(ValueError, "Config or provenance"):
+                scaling.read_record(run, replace(config, batch_size=8), source)
+            changed = {**metrics, "sampled_examples": 1}
+            training.write_json(run / "metrics.json", changed)
+            with self.assertRaisesRegex(ValueError, "Incomplete training budget"):
+                scaling.read_record(run, config, source)
+            training.write_json(run / "metrics.json", {**metrics, "checkpoint_sha256": "0" * 64})
+            with self.assertRaisesRegex(ValueError, "Changed checkpoint"):
+                scaling.read_record(run, config, source)
+            training.evaluate_run(run, "test", cpu, plan["test_per_bucket"], eval_seed=1)
+            with self.assertRaisesRegex(ValueError, "Test evaluation"):
+                scaling.test_score(run, config, plan)
 
 
 class DataTests(unittest.TestCase):
@@ -96,6 +154,17 @@ class DataTests(unittest.TestCase):
         inputs, targets = to_tensors([problem], torch.device("cpu"))
         self.assertEqual(inputs[0].tolist(), encode(problem.prompt + problem.answer)[:-1])
         self.assertEqual(targets[0][targets[0] != IGNORE].tolist(), encode(problem.answer))
+
+    def test_training_pools_are_nested_unique_and_exclude_held_out_pairs(self) -> None:
+        small = training_pool(3, 32, 10, max_cascade=1)
+        large = training_pool(3, 128, 10, max_cascade=1)
+        self.assertEqual(small, large[:32])
+        self.assertNotEqual(small, training_pool(3, 32, 11, max_cascade=1))
+        pairs = {(min(p.a, p.b), max(p.a, p.b)) for p in large}
+        self.assertEqual(len(pairs), 128)
+        self.assertTrue(all(split_of(p.a, p.b, 3) == "train" and p.cascade <= 1 for p in large))
+        with self.assertRaisesRegex(ValueError, "Found only"):
+            training_pool(1, 55, 0)
 
     def test_answer_formats(self) -> None:
         expected = {"plain": ("10000~", "105~"), "reversed": ("00001~", "501~"),
@@ -196,7 +265,7 @@ class ModelAndTrainingTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 main(["evaluate", "--runs", str(runs), "--split", "test", "--per-bucket", "5",
                       "--eval-seed", "20261209", "--device", "cpu"])
-            evaluated = json.loads((runs / "b1-l1-B8-lr0.001-s0" / "eval-test.json")
+            evaluated = json.loads((runs / "b1-l1-B8-lr0.001-s0-w16-h2-n3" / "eval-test.json")
                                    .read_text(encoding="utf-8"))
             self.assertEqual(evaluated["eval_seed"], 20261209)
             with redirect_stdout(io.StringIO()):
@@ -239,7 +308,7 @@ class ModelAndTrainingTests(unittest.TestCase):
             sweep(base, runs, [1], [1, 2], [4], [1e-3], [0], cpu, messages.append)
             self.assertEqual(sum("skip finished" in m for m in messages), 2)
             scores, failed = final_scores(runs, "validation")
-            self.assertEqual(failed, ["b1-l2-B4-lr0.001-s0"])
+            self.assertEqual(failed, ["b1-l2-B4-lr0.001-s0-w16-h2-n3"])
             self.assertEqual(scores[(4, 1, 2, 1e-3)], {0: {k: 0.0 for k in range(4)}})
             self.assertIn((4, 1, 1, 1e-3), scores)
             self.assertEqual(onset_steps(runs, threshold=0.0),
@@ -317,6 +386,54 @@ class ModelAndTrainingTests(unittest.TestCase):
                               [1e-3], [0], torch.device("cuda" if requested else "cpu"))
                     self.assertEqual(metrics.read_text(encoding="utf-8"), original)
 
+    def test_pool_training_samples_only_the_pool_and_records_actual_exposure(self) -> None:
+        config = TrainConfig(digits=3, width=16, heads=2, blocks=1, budget=8, batch_size=4,
+                             evaluations=2, eval_per_bucket=5, train_pool_size=9)
+        pool = training_pool(config.digits, config.train_pool_size, config.data_seed)
+        batches = []
+
+        def capture(problems, device, answer_format):
+            batches.extend(problems)
+            return to_tensors(problems, device, answer_format)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root, cpu = Path(directory), torch.device("cpu")
+            with mock.patch.object(training, "to_tensors", side_effect=capture):
+                first = training.train(config, root / "first", cpu, lambda _: None)
+            second = training.train(config, root / "second", cpu, lambda _: None)
+            self.assertEqual(first["validation"], second["validation"])
+            self.assertEqual(first["data_pool_sha256"], second["data_pool_sha256"])
+            self.assertEqual(first["data_pool_unique_seen"], len(set(batches)))
+            self.assertEqual(first["sampled_examples"], len(batches))
+            self.assertEqual(len(batches), config.steps * config.batch_size)
+            self.assertTrue(set(batches) <= set(pool))
+            saved, _ = training.load_run(root / "first", cpu)
+            self.assertEqual(saved, config)
+        with self.assertRaisesRegex(ValueError, "train_pool_size"):
+            replace(config, train_pool_size=-1)
+
+    def test_scaling_runs_and_reports_do_not_merge_different_settings(self) -> None:
+        base = TrainConfig(digits=3, width=16, heads=2, blocks=1, budget=4, batch_size=4,
+                           evaluations=1, eval_per_bucket=3)
+        with tempfile.TemporaryDirectory() as directory:
+            root, cpu = Path(directory), torch.device("cpu")
+            variants = [base, replace(base, width=32), replace(base, train_pool_size=9)]
+            names = []
+            for config in variants:
+                names.extend(sweep(config, root, [1], [1], [4], [base.lr], [0], cpu,
+                                   lambda _: None))
+            self.assertEqual(len({run.name for run in names}), 3)
+            rows = collect(root, "validation")
+            text = table(rows)
+            self.assertEqual(len(text.splitlines()), 5)
+            self.assertIn("w32 h2 d3, online", text)
+            self.assertIn("w16 h2 d3, pool 9", text)
+            with self.assertRaisesRegex(ValueError, "Legacy arm analysis"):
+                final_scores(root, "validation")
+            with self.assertRaisesRegex(ValueError, "different training config"):
+                sweep(replace(base, batch_size=8), root, [1], [1], [4], [base.lr], [0],
+                      cpu, lambda _: None)
+
 
 @unittest.skipUnless(torch.cuda.is_available(), "CUDA graph tests require a GPU")
 class CudaGraphTests(unittest.TestCase):
@@ -358,7 +475,8 @@ class CudaGraphTests(unittest.TestCase):
     def test_graph_sweep_stops_restarts_and_loads_for_cpu_evaluation(self) -> None:
         config = TrainConfig(digits=3, width=16, heads=2, blocks=1, loops=2, budget=16,
                              batch_size=4, evaluations=2, eval_per_bucket=5,
-                             answer_format="carries", stop_accuracy=0.0, cuda_graph=True)
+                             answer_format="carries", stop_accuracy=0.0, cuda_graph=True,
+                             train_pool_size=11)
         with tempfile.TemporaryDirectory() as directory:
             root, device = Path(directory), torch.device("cuda")
             grid = ([1], [2], [16], [1e-3], [0, 1])
@@ -370,6 +488,8 @@ class CudaGraphTests(unittest.TestCase):
                 self.assertEqual(metrics["stopped_at"], 3)
                 self.assertEqual([h["step"] for h in metrics["history"]], [3])
                 self.assertGreater(metrics["cuda_graph_setup_seconds"], 0)
+                self.assertEqual(metrics["sampled_examples"], 12)
+                self.assertLessEqual(metrics["data_pool_unique_seen"], 11)
                 saved, _ = training.load_run(run, torch.device("cpu"))
                 self.assertEqual(saved, replace(config, init_seed=metrics["config"]["init_seed"],
                                                data_seed=metrics["config"]["data_seed"]))
@@ -393,6 +513,19 @@ class CudaGraphTests(unittest.TestCase):
             self.assertIn("Non-finite training loss", failure["error"])
             self.assertTrue(failure["config"]["cuda_graph"])
             self.assertFalse((runs[0] / "metrics.json").exists())
+
+    def test_graph_sweep_does_not_accumulate_per_stream_gpu_workspaces(self) -> None:
+        config = TrainConfig(digits=3, width=16, heads=2, blocks=1, batch_size=4, budget=1,
+                             evaluations=1, eval_per_bucket=1, cuda_graph=True)
+        allocated = []
+        with tempfile.TemporaryDirectory() as directory:
+            for index in range(4):
+                training.train(config, Path(directory) / str(index), torch.device("cuda"),
+                               lambda _: None)
+                gc.collect()
+                torch.cuda.synchronize()
+                allocated.append(torch.cuda.memory_allocated())
+        self.assertLessEqual(max(allocated[1:]) - allocated[0], 1024**2)
 
 
 class AnalysisTests(unittest.TestCase):
@@ -700,6 +833,16 @@ class DashboardTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+    def test_scaling_dimensions_and_graph_answer_format_are_visible(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            name = "b2-l3-B48-lr0.001-s100-w256-h4-n8-p32768-carries-graph"
+            (root / "runs" / "exp9" / name).mkdir(parents=True)
+            [row] = dashboard.scan_runs(root / "runs", {})
+            self.assertEqual((row["width"], row["heads"], row["digits"], row["train_pool_size"]),
+                             (256, 4, 8, 32768))
+            self.assertEqual((row["format"], row["cuda_graph"]), ("carries", True))
 
 
 if __name__ == "__main__":

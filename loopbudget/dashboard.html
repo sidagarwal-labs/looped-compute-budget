@@ -265,7 +265,8 @@ function statusOf(rows) {
 function armRows(rows) {
   const arms = new Map();
   for (const r of rows) {
-    const key = [r.group, r.blocks, r.loops, r.budget, r.lr, r.format, r.train_max_cascade].join("|");
+    const key = [r.group, r.blocks, r.loops, r.budget, r.lr, r.format, r.train_max_cascade,
+      r.width, r.heads, r.digits, r.train_pool_size, r.cuda_graph].join("|");
     if (!arms.has(key)) arms.set(key, []);
     arms.get(key).push(r);
   }
@@ -281,13 +282,13 @@ function armRows(rows) {
 }
 
 const COLUMNS = [
-  ["group", "experiment"], ["name", "run"], ["arm", "blocks × loops", "num"], ["budget", "budget", "num"],
+  ["group", "experiment"], ["name", "run"], ["width", "width", "num"], ["digits", "digits", "num"],
+  ["train_pool_size", "data pool", "num"], ["arm", "blocks × loops", "num"], ["budget", "budget", "num"],
   ["lr", "lr", "num"], ["format", "format"], ["seed", "seed", "num"], ["status", "status"],
-  ["c0", "c0", "num"], ["c1", "c1", "num"], ["c2", "c2", "num"], ["c3", "c3", "num"], ["c4", "c4", "num"],
   ["macro", "macro", "num"], ["train_seconds", "train time", "num"]];
 
 function value(r, key) {
-  if (/^c\d$/.test(key)) return r.acc ? r.acc[key.slice(1)] ?? -1 : -1;
+  if (/^c\d+$/.test(key)) return r.acc ? r.acc[key.slice(1)] ?? -1 : -1;
   if (key === "arm") return r.blocks * 100 + r.loops;
   if (key === "macro") return r.macro ?? -1;
   return r[key] ?? "";
@@ -316,13 +317,16 @@ function renderRuns() {
   }
   const rows = filteredRows();
   $("f-count").textContent = `${rows.length} ${$("f-arms").checked ? "arms" : "runs"}`;
-  const head = "<tr>" + COLUMNS.map(([k, label, cls]) => `<th class="${cls || ""}" data-sort="${k}">${label}${sortKey === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
+  const cascades = [...new Set(rows.flatMap((r) => Object.keys(r.acc || {})))].sort((a, b) => +a - +b);
+  const columns = [...COLUMNS.slice(0, -2), ...cascades.map((k) => [`c${k}`, `c${k}`, "num"]), ...COLUMNS.slice(-2)];
+  const head = "<tr>" + columns.map(([k, label, cls]) => `<th class="${cls || ""}" data-sort="${k}">${label}${sortKey === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
   const body = rows.map((r) => {
     const key = r.id ?? `arm:${r.members.join(",")}`;
-    const cells = [0, 1, 2, 3, 4].map((k) => `<td class="num" style="${heat(r.acc?.[k])}">${pct(r.acc?.[k])}</td>`).join("");
+    const cells = cascades.map((k) => `<td class="num" style="${heat(r.acc?.[k])}">${pct(r.acc?.[k])}</td>`).join("");
     const steps = r.status === "training" && r.step != null ? ` <span class="small">${Math.round(100 * r.step / r.steps)}%</span>` : "";
     return `<tr class="row ${selected === key ? "sel" : ""}" data-key="${esc(key)}">`
-      + `<td>${esc(r.group)}</td><td>${esc(r.name)}</td><td class="num">${r.blocks} × ${r.loops}</td>`
+      + `<td>${esc(r.group)}</td><td>${esc(r.name)}</td><td class="num">${r.width}</td><td class="num">${r.digits}</td>`
+      + `<td class="num">${r.train_pool_size ? r.train_pool_size.toLocaleString() : "online"}</td><td class="num">${r.blocks} × ${r.loops}</td>`
       + `<td class="num">${r.budget.toLocaleString()}</td><td class="num">${r.lr}</td>`
       + `<td>${esc(r.format)}${r.train_max_cascade != null ? ` ≤c${r.train_max_cascade}` : ""}</td>`
       + `<td class="num">${esc(r.seed)}</td><td class="${r.status}">${r.status}${steps}</td>${cells}`
@@ -349,6 +353,11 @@ function runDetail(d) {
   const facts = [["blocks × loops", `${r.blocks} × ${r.loops}`], ["budget (block-steps)", r.budget?.toLocaleString()],
     ["optimizer steps", r.steps?.toLocaleString()], ["learning rate", r.lr], ["seed", r.seed],
     ["answer format", r.format], ["trained on cascades", r.train_max_cascade != null ? `0–${r.train_max_cascade}` : "all"],
+    ["width / heads / digits", `${r.width} / ${r.heads} / ${r.digits}`],
+    ["training pool", r.train_pool_size ? r.train_pool_size.toLocaleString() : "online"],
+    ["sampled examples", r.sampled_examples?.toLocaleString()],
+    ["estimated training FLOPs", r.approx_training_flops?.toExponential(3)],
+    ["training mode", r.cuda_graph ? "CUDA graph" : "eager"],
     ["batch size", c.batch_size], ["parameters", d.parameters?.toLocaleString()], ["train time", dur(r.train_seconds)]];
   html += `<table class="kv">${facts.filter((f) => f[1] != null && f[1] !== "").map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
   if (d.live) html += `<p class="small training">Training: curves come from the pipeline log (2-decimal accuracies).</p>`;
@@ -367,7 +376,7 @@ function runDetail(d) {
 
 function armDetail(details) {
   const first = S.runs.find((x) => x.id === details[0]?.id) || {};
-  let html = `<h3>${esc(first.group)} · ${first.blocks} × ${first.loops} · ${first.budget?.toLocaleString()} · lr ${first.lr} · ${esc(first.format)}</h3>`;
+  let html = `<h3>${esc(first.group)} · w${first.width} · ${first.digits} digits · pool ${first.train_pool_size || "online"} · ${first.blocks} × ${first.loops} · ${first.budget?.toLocaleString()} · lr ${first.lr} · ${esc(first.format)}</h3>`;
   html += chart(details.map((d, i) => ({name: d.id.split("-").find((p) => /^s\d+$/.test(p)) || d.id, color: COLORS[i % COLORS.length],
     points: d.history.map((h) => [h.step, mean(Object.values(h.validation))])})), {ymin: 0, ymax: 1, percent: true, title: "validation macro accuracy (%) by seed"});
   const finished = details.filter((d) => d.history.length);

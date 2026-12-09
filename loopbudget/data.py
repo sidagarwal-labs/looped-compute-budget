@@ -116,6 +116,29 @@ def sample_train(rng: random.Random, digits: int, max_cascade: int | None = None
             return problem
 
 
+def training_pool(digits: int, size: int, seed: int,
+                  max_cascade: int | None = None) -> list[Problem]:
+    """A reproducible, nested pool of unique unordered training pairs."""
+    if not 1 <= digits <= 20 or (max_cascade is not None and max_cascade < 0):
+        raise ValueError("Use digits between 1 and 20 and a non-negative max_cascade")
+    operands = 10**digits
+    if size < 1 or size > operands * (operands + 1) // 2:
+        raise ValueError("training pool size exceeds the possible unordered operand pairs")
+    rng = random.Random(f"pool:{digits}:{seed}")
+    chosen: list[Problem] = []
+    seen: set[tuple[int, int]] = set()
+    for _ in range(100 * size + 10_000):
+        problem = sample_train(rng, digits, max_cascade)
+        key = (min(problem.a, problem.b), max(problem.a, problem.b))
+        if key not in seen:
+            seen.add(key)
+            chosen.append(problem)
+            if len(chosen) == size:
+                return chosen
+    raise ValueError(f"Found only {len(chosen)} unique training pairs for a pool of {size}; "
+                     "lower train_pool_size or raise digits")
+
+
 @lru_cache(maxsize=None)
 def _patterns(digits: int) -> dict[int, tuple[tuple[tuple[bool, ...], ...], tuple[float, ...]]]:
     """Group sum-9 column patterns by cascade, weighted by their natural probability."""

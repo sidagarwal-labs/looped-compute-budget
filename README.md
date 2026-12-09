@@ -10,8 +10,8 @@ steps**, and whether the answer depends on how long a dependency chain the probl
 
 ## Objectives
 
-1. Measure loops versus steps at matched training compute on 4-digit addition.
-2. Measure how the result changes with carry-cascade length (0–4), keeping problem length fixed.
+1. Measure loops versus steps at matched training compute on fixed-width addition.
+2. Measure how the result changes with carry-cascade length, model size and data exposure.
 3. Publish code, raw results and negative results.
 4. Rent GPUs to test a larger scale only if a stable effect appears locally.
 
@@ -54,7 +54,12 @@ Experiment 8 (96,000 block-steps, wider grid and fresh seeds 11–15):
 
 - **H12:** after tuning each arm on validation seeds 1–5, 2x3 beats 2x1 on fresh seeds.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md), [Experiment 7](docs/protocol-7.md) and [Experiment 8](docs/protocol-8.md).
+Experiment 9 (eight digits; width, loops, compute and a separate data-diversity ablation):
+
+- **H13:** three loops beat one at width 256 and the high matched-FLOP target.
+- **H14:** a 262,144-pair training pool beats a 32,768-pair pool at the same updates.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md), [Experiment 7](docs/protocol-7.md), [Experiment 8](docs/protocol-8.md) and [Experiment 9](docs/protocol-9.md).
 
 ## Status
 
@@ -69,9 +74,11 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [6. More compute](docs/experiment-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Done: H8 narrowly supported (3 loops beat 1 by +6.3 points, 4/5 seeds); H9 not supported (2 loops best) |
 | [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (no supported gap at 48,000); H11: 1 loop better at 24,000 |
 | [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
+| [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Pre-registered; ready to launch |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
-Progress is recorded in the [research log](docs/log.md). New experiments are paused for review.
+Progress is recorded in the [research log](docs/log.md). The next step is the
+[controlled scaling study](docs/protocol-9.md), not a claim that a scaling law is established.
 
 ## Findings so far
 
@@ -148,6 +155,8 @@ Keep a pipeline's code version fixed through final scoring; use a separate workt
 
 Warm-up and capture do not consume training batches or updates. Their cost is saved as
 `cuda_graph_setup_seconds`, separately from `train_seconds` (which still excludes validation).
+Within each worker, graph runs reuse one CUDA stream per device so a long sweep does
+not accumulate per-stream GPU workspaces.
 Benchmark actual training, including data generation, and total wall time including setup,
 all ten validation checkpoints and saving:
 
@@ -169,6 +178,24 @@ http://127.0.0.1:8050: every job running now (parallel workers included) with it
 end time, pipeline ETAs, every run's accuracy by cascade and its curves, and the reports and
 figures.
 
+### Model and data scaling
+
+Experiment 9 matches **estimated FLOPs**, not raw block-steps, across model widths.
+Its [protocol](docs/protocol-9.md) fixes the grid, tuning, fresh seeds and decision
+rules before training. Run it from a pinned worktree so live development cannot
+change the code underneath training or scoring.
+
+For independent new runs, `--train-pool-size N` samples with replacement from
+`N` deterministic, unique unordered training pairs. The default `0` keeps the
+existing online sampler unchanged. Pools exclude both held-out splits and are
+nested across sizes for a fixed data seed. Metrics record the pool hash, cascade
+counts, number of unique entries visited, example draws and pool setup time.
+
+Non-default width/head/digit settings and finite pools are included in run names.
+Reports and the dashboard keep those settings separate; the dashboard shows all
+observed cascade columns, including eight-digit tasks. Legacy hypothesis analysis
+rejects mixed settings rather than averaging incompatible models together.
+
 ## Layout
 
 | Path | Contents |
@@ -180,10 +207,11 @@ figures.
 | [results/](results/) | Committed result tables |
 | [tests/](tests/) | Unit tests |
 
-## Next (after review)
+## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- Resolve the remaining rate-grid edge and test another width or task before scaling up.
+- Run the pre-registered eight-digit width/loop/compute/data study and retain negative results.
+- Replicate any stable signal at another scale or task before renting more compute.
 - Consider input injection and adaptive halting as separate, pre-registered follow-ups.
 
 ## License

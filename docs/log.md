@@ -266,3 +266,46 @@ what comes next.
   results that did not survive controls, the onset hypothesis, output-format findings,
   speed measurements and remaining limitations. No new experiments launched; paused
   for review before choosing the next pre-registered question.
+
+## 2026-12-09: registering controlled width/loop/compute/data scaling
+
+- The user authorized continued scaling after the research review.
+- [Experiment 9](protocol-9.md) moves to eight-digit addition: widths 128/256
+  (400,141 / 1,586,701 parameters), loops 1/3 and two matched estimated-FLOP
+  targets, followed by a fixed-pool comparison at identical updates.
+- The eight main cells spend 203.397 or 406.795 estimated TFLOPs; integer
+  rounding loses less than one update and less than 0.023% of the target.
+  Raw block-steps are not treated as equal compute across widths.
+- Two additional cells compare 32,768 / 262,144 unique training pairs at width
+  256, three loops and 8,165 updates. The online baseline is reused from the
+  grid. Pool hashes, visited-unique counts and cascade coverage are recorded.
+- Three selection seeds per rate, one bounded edge extension, five new
+  confirmation seeds per cell: 140-170 runs. Test cascades 2-7 are primary;
+  the degenerate cascade-8 bucket is not used for decisions.
+- Added dimension-safe run identities, separated reporting/dashboard groups,
+  full cascade columns, strict restart checks and a frozen source/runtime plan.
+  Research execution will use an immutable pinned worktree with outputs in the
+  ordinary checkout, avoiding Experiment 8's live-code interruption.
+- No new scientific outcomes at registration. This grid can reveal an allocation
+  trade-off; two widths/two budgets cannot establish a scaling exponent.
+- Validation: **50 tests passed**. Separate comparisons against the previous main
+  reproduced weights, losses and per-example validation outcomes exactly for
+  CPU eager (60 updates), CUDA eager (300) and CUDA graph (300) online training.
+- A disposable **60-run CUDA-graph pipeline** exercised both widths, both loop
+  counts, both budgets, both pools, rate selection, 20 test evaluations and all
+  CSV/figure/report outputs. After deleting one test evaluation, restart regenerated
+  only that file; all 140 checkpoint/metrics/evaluation hashes matched the originals.
+  A report-only rebuild was byte-identical. Temporary checkpoints were deleted.
+- The browser check kept different widths/pools separate and rendered all nine
+  cascade columns, with aligned headers/rows. Legacy runs still loaded correctly.
+- Repeated production-shape graph runs exposed 16.25 MiB of persistent GPU
+  allocation growth per new training stream. Reusing the stream per device
+  removed that accumulation: after collection, eight consecutive width-256 /
+  three-loop runs each held 24.375 MiB. The numerical regression remained exact.
+- Six timing-only probes used eight digits, 600 updates, batch 64, ten validation
+  checkpoints of 200 per bucket and seed 9001. Online update rates were 297.58 /
+  133.99 per second at width 128 (one/three loops), and 170.49 / 67.54 at width 256.
+  The two pools at width 256 / three loops measured 67.51 / 67.21 updates per second.
+  No accuracy was inspected. Extrapolating training plus measured nontraining
+  overhead gives **5.9-7.2 hours** for 140-170 runs before final test scoring;
+  allow roughly **6-8 hours**, depending on grid extensions and machine load.

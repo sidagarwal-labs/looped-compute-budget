@@ -1,7 +1,9 @@
 """Training at a fixed compute budget, evaluation by cascade length, and sweeps."""
 
 from dataclasses import asdict, dataclass, replace
+from functools import lru_cache
 from itertools import product
+import hashlib
 import json
 import math
 import multiprocessing
@@ -19,7 +21,8 @@ import torch
 from torch import nn
 
 from loopbudget.data import (ANSWER_FORMATS, EVAL_SEED, VOCAB, Problem, cascade_probabilities,
-                             evaluation_set, input_length, sample_train, to_tensors)
+                             evaluation_set, input_length, sample_train, to_tensors,
+                             training_pool)
 from loopbudget.model import LoopedTransformer, exact_match, loss_for
 
 
@@ -44,12 +47,15 @@ class TrainConfig:
     answer_format: str = "plain"
     stop_accuracy: float | None = None
     cuda_graph: bool = False
+    train_pool_size: int = 0
 
     def __post_init__(self) -> None:
         if not 1 <= self.digits <= 20:
             raise ValueError("digits must be between 1 and 20")
         if self.train_max_cascade < 0:
             raise ValueError("train_max_cascade must be non-negative")
+        if self.train_pool_size < 0:
+            raise ValueError("train_pool_size must be non-negative (0 means online sampling)")
         if self.answer_format not in ANSWER_FORMATS:
             raise ValueError(f"answer_format must be one of {ANSWER_FORMATS}")
         if min(self.blocks, self.loops, self.batch_size, self.evaluations,
@@ -92,6 +98,12 @@ class TrainConfig:
 
 def run_name(config: TrainConfig) -> str:
     name = f"b{config.blocks}-l{config.loops}-B{config.budget}-lr{config.lr:g}-s{config.init_seed}"
+    if config.width != 128 or config.heads != 4:
+        name += f"-w{config.width}-h{config.heads}"
+    if config.digits != 4:
+        name += f"-n{config.digits}"
+    if config.train_pool_size:
+        name += f"-p{config.train_pool_size}"
     if config.data_seed != config.init_seed:
         name += f"-d{config.data_seed}"
     if config.max_cascade is not None:
@@ -180,6 +192,11 @@ def initial_state(config: TrainConfig,
     return model.to(device), random.Random(f"train:{config.digits}:{config.data_seed}")
 
 
+@lru_cache(maxsize=None)
+def _training_stream(device_index: int) -> torch.cuda.Stream:
+    return torch.cuda.Stream(device=device_index)
+
+
 class _CudaGraphStep:
     """Capture a fixed-shape FP32 step, including AdamW, clipping and loss accumulation."""
 
@@ -195,7 +212,9 @@ class _CudaGraphStep:
         parameters = list(model.parameters())
         initial = [parameter.detach().clone() for parameter in parameters]
         model.train()
-        stream = torch.cuda.Stream(device=device)
+        # Reuse the stream so repeated runs do not accumulate per-stream GPU workspaces.
+        index = torch.cuda.current_device() if device.index is None else device.index
+        stream = _training_stream(index)
         stream.wait_stream(torch.cuda.current_stream(device))
         with torch.cuda.stream(stream):
             for _ in range(3):
@@ -251,6 +270,22 @@ def train(config: TrainConfig, output: Path, device: torch.device,
                    for i in range(1, config.evaluations + 1)}
     log(f"{output.name}: parameters={parameters:,} steps={config.steps:,} "
         f"block_applications={config.blocks * config.loops} device={device}")
+    pool, pool_used = None, bytearray()
+    data_setup_seconds = 0.0
+    pool_hash = None
+    pool_cascades = {str(k): 0 for k in range(config.digits + 1)}
+    if config.train_pool_size:
+        data_started = time.perf_counter()
+        pool = training_pool(config.digits, config.train_pool_size, config.data_seed,
+                             config.max_cascade)
+        pool_used = bytearray(len(pool))
+        digest = hashlib.sha256()
+        for problem in pool:
+            digest.update(f"{problem.a},{problem.b};".encode("ascii"))
+            pool_cascades[str(problem.cascade)] += 1
+        pool_hash = digest.hexdigest()
+        data_setup_seconds = time.perf_counter() - data_started
+        log(f"  training pool ready: pairs={len(pool):,} setup={data_setup_seconds:.3f}s")
     history: list[dict] = []
     scores: dict = {}
     stopped_at = None
@@ -273,9 +308,15 @@ def train(config: TrainConfig, output: Path, device: torch.device,
         if optimizer is not None:
             for group in optimizer.param_groups:
                 group["lr"] = learning_rate(config, step)
-        inputs, targets = to_tensors(
-            [sample_train(rng, config.digits, config.max_cascade)
-             for _ in range(config.batch_size)], device, config.answer_format)
+        if pool is None:
+            problems = [sample_train(rng, config.digits, config.max_cascade)
+                        for _ in range(config.batch_size)]
+        else:
+            indices = [rng.randrange(len(pool)) for _ in range(config.batch_size)]
+            for index in indices:
+                pool_used[index] = 1
+            problems = [pool[index] for index in indices]
+        inputs, targets = to_tensors(problems, device, config.answer_format)
         if graph_step is not None:
             graph_step(inputs, targets, learning_rate(config, step))
         else:
@@ -324,11 +365,16 @@ def train(config: TrainConfig, output: Path, device: torch.device,
         "peak_allocated_mib": torch.cuda.max_memory_allocated(device) / 2**20
         if device.type == "cuda" else None,
         "history": history, "validation": scores, "environment": environment(device),
+        "sampled_examples": history[-1]["step"] * config.batch_size,
+        "checkpoint_sha256": hashlib.sha256((output / "checkpoint.pt").read_bytes()).hexdigest(),
     }
     if config.stop_accuracy is not None:
         result["stopped_at"] = stopped_at
     if config.cuda_graph:
         result["cuda_graph_setup_seconds"] = graph_setup_seconds
+    if pool is not None:
+        result.update(data_setup_seconds=data_setup_seconds, data_pool_sha256=pool_hash,
+                      data_pool_unique_seen=sum(pool_used), data_pool_cascades=pool_cascades)
     write_json(output / "metrics.json", result)
     return result
 
@@ -365,6 +411,7 @@ def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
     write_json(path, {
         "split": split, "per_bucket": per_bucket, "eval_seed": eval_seed,
         "trained_loops": config.loops,
+        "checkpoint_sha256": hashlib.sha256((run / "checkpoint.pt").read_bytes()).hexdigest(),
         "results": {str(count): score_buckets(model, buckets, device, count, config.answer_format)
                     for count in (loops or [config.loops])},
     })
@@ -399,6 +446,11 @@ def sweep(base: TrainConfig, output: Path, blocks: list[int], loops: list[int],
         runs.append(run)
         label = f"[{index}/{len(configs)}] "
         if (run / "metrics.json").exists() or (run / "failed.json").exists():
+            saved = run / ("metrics.json" if (run / "metrics.json").exists() else "failed.json")
+            previous = TrainConfig(**json.loads(saved.read_text(encoding="utf-8"))["config"])
+            if previous != config:
+                raise ValueError(f"{run} has a different training config; use a new output "
+                                 "directory rather than reusing its result")
             log(label + f"skip finished {run.name}")
         elif workers > 1:
             pending.append((label + run.name, config, run))
@@ -417,7 +469,8 @@ def _train_or_record(label: str, config: TrainConfig, run: Path, device: torch.d
     try:
         train(config, run, device, log)
     except DivergedError as error:
-        write_json(run / "failed.json", {"config": asdict(config), "error": str(error)})
+        write_json(run / "failed.json", {"config": asdict(config), "error": str(error),
+                                        "environment": environment(device)})
         log(f"  diverged: {error}")
 
 

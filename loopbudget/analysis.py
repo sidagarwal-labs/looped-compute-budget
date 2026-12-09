@@ -19,6 +19,7 @@ def final_scores(runs: Path, split: str) -> tuple[Scores, list[str]]:
     """Final accuracy of every run in `runs`; a diverged run scores 0 everywhere."""
     scores: Scores = defaultdict(dict)
     failed = []
+    settings = set()
     for run in sorted(path for path in runs.iterdir() if path.is_dir()):
         if (run / "metrics.json").exists():
             metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
@@ -35,6 +36,12 @@ def final_scores(runs: Path, split: str) -> tuple[Scores, list[str]]:
             failed.append(run.name)
         else:
             continue
+        settings.add((config["width"], config["heads"], config["digits"],
+                      config.get("train_pool_size", 0), config.get("answer_format", "plain"),
+                      config.get("cuda_graph", False)))
+        if len(settings) > 1:
+            raise ValueError("Legacy arm analysis requires one width/head/digit/pool/format/"
+                             "training-mode setting; split runs or use the study report")
         key = (config["budget"], config["blocks"], config["loops"], config["lr"])
         scores[key][config["init_seed"]] = accuracy
     return dict(scores), failed

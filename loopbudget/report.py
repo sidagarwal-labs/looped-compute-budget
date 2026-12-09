@@ -11,7 +11,8 @@ from loopbudget.train import find_runs
 
 FIELDS = ["run", "split", "blocks", "loops", "eval_loops", "budget", "steps", "lr",
           "init_seed", "data_seed", "parameters", "approx_training_flops", "train_seconds",
-          "cascade", "n", "correct", "accuracy"]
+          "cascade", "n", "correct", "accuracy", "width", "heads", "digits",
+          "train_pool_size", "answer_format", "cuda_graph", "sampled_examples"]
 
 
 def collect(path: Path, split: str) -> list[dict]:
@@ -35,6 +36,12 @@ def collect(path: Path, split: str) -> list[dict]:
                     "budget": config["budget"], "steps": metrics["steps"], "lr": config["lr"],
                     "init_seed": config["init_seed"], "data_seed": config["data_seed"],
                     "parameters": metrics["parameters"],
+                    "width": config["width"], "heads": config["heads"], "digits": config["digits"],
+                    "train_pool_size": config.get("train_pool_size", 0),
+                    "answer_format": config.get("answer_format", "plain"),
+                    "cuda_graph": config.get("cuda_graph", False),
+                    "sampled_examples": metrics.get(
+                        "sampled_examples", metrics["history"][-1]["step"] * config["batch_size"]),
                     "approx_training_flops": metrics["approx_training_flops"],
                     "train_seconds": round(metrics["train_seconds"], 2),
                     "cascade": int(cascade), "n": score["n"], "correct": score["correct"],
@@ -50,10 +57,22 @@ def write_csv(rows: list[dict], path: Path) -> None:
         writer.writerows(rows)
 
 
+def _setting(row: dict) -> tuple:
+    return (row["width"], row["heads"], row["digits"], row.get("train_pool_size", 0),
+            row.get("answer_format", "plain"), row.get("cuda_graph", False))
+
+
+def _setting_label(setting: tuple) -> str:
+    width, heads, digits, pool, answer_format, graph = setting
+    data = f"pool {pool:,}" if pool else "online"
+    return f"w{width} h{heads} d{digits}, {data}, {answer_format}, " + ("graph" if graph else "eager")
+
+
 def _grouped(rows: list[dict]) -> dict[tuple, dict[int, list[float]]]:
     groups: dict[tuple, dict[int, list[float]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
-        key = (row["budget"], row["blocks"], row["loops"], row["eval_loops"], row["lr"])
+        key = (row["budget"], row["blocks"], row["loops"], row["eval_loops"], row["lr"],
+               _setting(row))
         groups[key][row["cascade"]].append(row["accuracy"])
     return groups
 
@@ -64,10 +83,10 @@ def table(rows: list[dict]) -> str:
     `macro` is the mean over cascade lengths, the learning-rate selection criterion."""
     groups = _grouped(rows)
     cascades = sorted({row["cascade"] for row in rows})
-    lines = ["| budget | blocks x loops | eval loops | lr | seeds | "
+    lines = ["| budget | blocks x loops | eval loops | lr | seeds | setup | "
              + " | ".join(f"cascade {c}" for c in cascades) + " | macro |",
-             "|" + " --- |" * (6 + len(cascades))]
-    for (budget, blocks, loops, eval_loops, lr), by_cascade in sorted(groups.items()):
+             "|" + " --- |" * (7 + len(cascades))]
+    for (budget, blocks, loops, eval_loops, lr, setting), by_cascade in sorted(groups.items()):
         cells = []
         for cascade in cascades:
             values = [100 * v for v in by_cascade.get(cascade, [])]
@@ -76,7 +95,7 @@ def table(rows: list[dict]) -> str:
         macro = statistics.mean(100 * statistics.mean(v) for v in by_cascade.values())
         seeds = max(len(v) for v in by_cascade.values())
         lines.append(f"| {budget:,} | {blocks} x {loops} | {eval_loops} | {lr:g} | {seeds} | "
-                     + " | ".join(cells) + f" | {macro:.1f} |")
+                     + _setting_label(setting) + " | " + " | ".join(cells) + f" | {macro:.1f} |")
     return "\n".join(lines)
 
 
@@ -89,10 +108,11 @@ def plot(rows: list[dict], output: Path) -> None:
     groups = _grouped([row for row in rows if row["eval_loops"] == row["loops"]])
     budgets = sorted({key[0] for key in groups})
     several_lrs = len({key[4] for key in groups}) > 1
+    several_settings = len({key[5] for key in groups}) > 1
     figure, axes = plt.subplots(1, len(budgets), figsize=(4.5 * len(budgets), 3.8),
                                 sharey=True, squeeze=False)
     for axis, budget in zip(axes[0], budgets):
-        for (key_budget, blocks, loops, _, lr), by_cascade in sorted(groups.items()):
+        for (key_budget, blocks, loops, _, lr, setting), by_cascade in sorted(groups.items()):
             if key_budget != budget:
                 continue
             cascades = sorted(by_cascade)
@@ -100,6 +120,8 @@ def plot(rows: list[dict], output: Path) -> None:
             errors = [100 * statistics.stdev(by_cascade[c]) if len(by_cascade[c]) > 1 else 0
                       for c in cascades]
             label = f"{blocks} blocks x {loops} loop{'s' if loops != 1 else ''}" + (f", lr {lr:g}" if several_lrs else "")
+            if several_settings:
+                label += ", " + _setting_label(setting)
             axis.errorbar(cascades, means, yerr=errors, marker="o", capsize=3, label=label)
         axis.set_title(f"Budget {budget:,} block-steps")
         axis.set_xlabel("Carry cascade length")
@@ -125,18 +147,19 @@ def plot_curves(path: Path, output: Path) -> None:
     for run in find_runs(path):
         metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
         config = metrics["config"]
-        key = (config["budget"], config["blocks"], config["loops"], config["lr"])
+        key = (config["budget"], config["blocks"], config["loops"], config["lr"], _setting(config))
         curves[key].append(metrics["history"])
     budgets = sorted({key[0] for key in curves})
     several_lrs = len({key[3] for key in curves}) > 1
-    arms = sorted({(blocks, loops) for _, blocks, loops, _ in curves})
+    several_settings = len({key[4] for key in curves}) > 1
+    arms = sorted({(blocks, loops, setting) for _, blocks, loops, _, setting in curves})
     colors = {arm: plt.cm.tab10(index % 10) for index, arm in enumerate(arms)}
     styles = {lr: ("-", "--", ":", "-.")[index % 4]
               for index, lr in enumerate(sorted({key[3] for key in curves}))}
     figure, axes = plt.subplots(2, len(budgets), figsize=(max(6.5, 4.5 * len(budgets)), 7),
                                 sharey=True, squeeze=False)
     for column, budget in enumerate(budgets):
-        for (key_budget, blocks, loops, lr), histories in sorted(curves.items()):
+        for (key_budget, blocks, loops, lr, setting), histories in sorted(curves.items()):
             if key_budget != budget:
                 continue
             points = range(min(len(history) for history in histories))
@@ -147,7 +170,9 @@ def plot_curves(path: Path, output: Path) -> None:
                         statistics.mean(v for k, v in h[i]["validation"].items() if int(k) >= 2)
                         for h in histories) for i in points]
             label = f"{blocks}x{loops} ({len(histories)} seeds)" + (f", lr {lr:g}" if several_lrs else "")
-            style = {"color": colors[(blocks, loops)], "linestyle": styles[lr],
+            if several_settings:
+                label += ", " + _setting_label(setting)
+            style = {"color": colors[(blocks, loops, setting)], "linestyle": styles[lr],
                      "marker": "o", "markersize": 3, "label": label}
             axes[0][column].plot(x, easy, **style)
             axes[1][column].plot(x, hard, **style)
