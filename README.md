@@ -7,6 +7,7 @@ Experiments on looped (weight-shared) Transformers trained from scratch on one R
 At fixed parameters and fixed training compute, find out whether a small Transformer
 should spend compute on **more loops** through the same blocks or on **more optimizer
 steps**, and whether the answer depends on how long a dependency chain the problem has.
+Then measure how that trade-off changes with parameter count and available training data.
 
 ## Objectives
 
@@ -74,7 +75,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [6. More compute](docs/experiment-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Done: H8 narrowly supported (3 loops beat 1 by +6.3 points, 4/5 seeds); H9 not supported (2 loops best) |
 | [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (no supported gap at 48,000); H11: 1 loop better at 24,000 |
 | [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
-| [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Pre-registered; ready to launch |
+| [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Running: rate selection; 140-170 total runs planned |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
 Progress is recorded in the [research log](docs/log.md). The next step is the
@@ -184,6 +185,10 @@ Experiment 9 matches **estimated FLOPs**, not raw block-steps, across model widt
 Its [protocol](docs/protocol-9.md) fixes the grid, tuning, fresh seeds and decision
 rules before training. Run it from a pinned worktree so live development cannot
 change the code underneath training or scoring.
+The current study started on 2026-12-09 from registration commit
+[`f8dd103`](https://github.com/sidagarwal-labs/looped-compute-budget/commit/f8dd103781853d614f8dd9da1b82d5c39c49d6eb).
+The [frozen plan](results/experiment-9/plan.json) and
+[compute table](results/experiment-9/plan.csv) record the exact settings and provenance.
 
 For independent new runs, `--train-pool-size N` samples with replacement from
 `N` deterministic, unique unordered training pairs. The default `0` keeps the
@@ -195,6 +200,8 @@ Non-default width/head/digit settings and finite pools are included in run names
 Reports and the dashboard keep those settings separate; the dashboard shows all
 observed cascade columns, including eight-digit tasks. Legacy hypothesis analysis
 rejects mixed settings rather than averaging incompatible models together.
+The dashboard's macro column averages all cascade buckets; Experiment 9's
+selection and primary metrics deliberately exclude cascade 8, as the protocol specifies.
 
 ## Layout
 

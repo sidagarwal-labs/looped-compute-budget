@@ -309,3 +309,20 @@ what comes next.
   No accuracy was inspected. Extrapolating training plus measured nontraining
   overhead gives **5.9-7.2 hours** for 140-170 runs before final test scoring;
   allow roughly **6-8 hours**, depending on grid extensions and machine load.
+
+### Launch
+
+- Published registration commit `f8dd103781853d614f8dd9da1b82d5c39c49d6eb`
+  before research training. The pipeline started at **13:38:18 local time** on
+  2026-12-09, from the detached `looped-compute-budget-exp9` worktree pinned to
+  that commit. It writes outputs into the ordinary checkout for the dashboard.
+- The [frozen design/runtime manifest](../results/experiment-9/plan.json) and
+  [exact compute allocations](../results/experiment-9/plan.csv) are published.
+  The source tree was clean; Python 3.11.4, PyTorch 2.7.1+cu126, CUDA 12.6 and
+  the RTX 2070 were recorded.
+- Verified real progress, not just process startup: the first 400,141-parameter,
+  eight-digit CUDA-graph run reached 28,800/48,000 updates by 13:39:44.
+  This is selection-stage validation, not a new research finding or test result.
+- Restarted and checked the updated dashboard at http://127.0.0.1:8050.
+  Both it and the study run as persistent background processes. Development
+  and report commits in the ordinary checkout do not alter the pinned trainer.
