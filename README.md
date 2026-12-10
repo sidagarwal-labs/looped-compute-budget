@@ -75,7 +75,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [6. More compute](docs/experiment-6.md) | Does the 48,000 loop advantage survive at 96,000 block-steps? | Done: H8 narrowly supported (3 loops beat 1 by +6.3 points, 4/5 seeds); H9 not supported (2 loops best) |
 | [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (no supported gap at 48,000); H11: 1 loop better at 24,000 |
 | [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
-| [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Running: rate selection; 140-170 total runs planned |
+| [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
 Progress is recorded in the [research log](docs/log.md). The next step is the
@@ -97,6 +97,10 @@ Progress is recorded in the [research log](docs/log.md). The next step is the
   - The same holds with each loop count at its best rate: +0.14, [-0.19, +0.47] (different per-seed slopes).
   - So the compute needed to start learning grows with loops: median 4,600 block-steps for 1 loop, 36,000 for 6 at the best rates.
   - This onset predicted which Experiment 1 arms had learned in 16 of 18 cases (exploratory). In Experiment 7, the three fresh seeds where 3 loops never learned at 24,000 were the three slowest to start at 48,000 (exploratory).
+- **Experiment 9 did not establish a wider-model or larger-data advantage** ([full results](results/experiment-9/analysis.md)).
+  - At width 256 and the high estimated-FLOP target, 3 loops minus 1 was +6.2 points, 95% interval [-39.0, +51.5], 2/5 seeds positive. The comparison was learning-limited, so it is not evidence of a reasoning-specific effect.
+  - With the same width, loops, updates and compute, the 262,144-pair pool beat the 32,768-pair pool by only +0.5 points, [-6.8, +7.9], 4/5 seeds. Neither pre-registered decision threshold was met.
+  - The study used two widths and two compute budgets; these results do not establish a scaling law or optimal model size.
 - **At equal optimizer steps (so L times the compute), 2–4 loops raised cascade 2–4 accuracy by 5 to 14 points over 1 loop** (Experiment 4, rate 1e-3).
 - **Loops did not help on carry cascades never seen in training** ([Experiment 2](docs/experiment-2.md)).
   - At 48,000 block-steps with cascades 2–4 held out, 2x3 and 2x1 were about equal on them (D = -2.2, 3/5 seeds).
@@ -217,7 +221,7 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 ## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- Run the pre-registered eight-digit width/loop/compute/data study and retain negative results.
+- Design a follow-up that gives the larger models enough optimizer updates to learn before testing whether extra parameters or loops help.
 - Replicate any stable signal at another scale or task before renting more compute.
 - Consider input injection and adaptive halting as separate, pre-registered follow-ups.
 

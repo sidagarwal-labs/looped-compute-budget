@@ -1,0 +1,240 @@
+{
+  "w128-l1-C96000-p0": {
+    "lr": 0.006,
+    "initial_lr": 0.003,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": true,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l1-B96000-lr0.0003-s100-n8-graph/metrics.json": "0918f3be2d9a04bcf5eb9c94ee1487cbc4dce3852f20ca61c29feece5266b5b6",
+      "runs/exp9-select/b2-l1-B96000-lr0.0003-s101-n8-graph/metrics.json": "0734e46374ef72a38f39902b605ccaa9535aa1d20503f7fa907aa3faa4bcfc0f",
+      "runs/exp9-select/b2-l1-B96000-lr0.0003-s102-n8-graph/metrics.json": "9fcf9f22b8d31004e9b757dfa61028b30c6f67f994d170567b370380c2d05d0f",
+      "runs/exp9-select/b2-l1-B96000-lr0.001-s100-n8-graph/metrics.json": "fb3be5eeb491dffb867bdfbec585a1aed2c19cdb6285f766104e3933f228f920",
+      "runs/exp9-select/b2-l1-B96000-lr0.001-s101-n8-graph/metrics.json": "524c0d0ea14218993e8b68c02e3612406310bc885ab21fb79a35e98fa4ba48c3",
+      "runs/exp9-select/b2-l1-B96000-lr0.001-s102-n8-graph/metrics.json": "965bbeb925bd20fddc1513783908e30fec72ec5ac7d85cf6ccb40be023317a3b",
+      "runs/exp9-select/b2-l1-B96000-lr0.003-s100-n8-graph/metrics.json": "5ef1b60d658ecd50994c0e6de05d9a53164fcff8f13abc27be8ea20319ee6f7f",
+      "runs/exp9-select/b2-l1-B96000-lr0.003-s101-n8-graph/metrics.json": "920ed891050eb28df6d8f1fec3991baa9545d5e671ccf4926b43c0f1bebdc990",
+      "runs/exp9-select/b2-l1-B96000-lr0.003-s102-n8-graph/metrics.json": "de1dba5f8bac411eb19d96b30f828dc9c14fb78cd061e0f08c06361ec9325443",
+      "runs/exp9-select/b2-l1-B96000-lr0.006-s100-n8-graph/metrics.json": "f0f24ba0f7c0847b21703298a1badd3961119f36ff0f7bdd0b309bae92fadedc",
+      "runs/exp9-select/b2-l1-B96000-lr0.006-s101-n8-graph/metrics.json": "199a13f86abbe17e91f13a732db77a715524a8bfe18855460bdf7ebf10599a88",
+      "runs/exp9-select/b2-l1-B96000-lr0.006-s102-n8-graph/metrics.json": "d58fcf50eaec27ff4941f5aef55813b7c79bdc007ecfa23d72cfcd01fbdb1f55"
+    }
+  },
+  "w128-l3-C96000-p0": {
+    "lr": 0.001,
+    "initial_lr": 0.001,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l3-B96258-lr0.0003-s100-n8-graph/metrics.json": "fe219529e3413de34f4c3e5755cfe7fb87adc12c20edc009ebf859f5b9be1e87",
+      "runs/exp9-select/b2-l3-B96258-lr0.0003-s101-n8-graph/metrics.json": "bbe5e5904eb476f26d59db70fc38bc9313fb83fa0961f83a45a73b4356dfc046",
+      "runs/exp9-select/b2-l3-B96258-lr0.0003-s102-n8-graph/metrics.json": "9bf33da892ab70c96878110dc9ddfcacb35d843f92618b4f561e2727e7a249e8",
+      "runs/exp9-select/b2-l3-B96258-lr0.001-s100-n8-graph/metrics.json": "55d7b3c12d7c7b6e179359f4f8c033a15ccd8e2f42e14556a068b9b910de8d42",
+      "runs/exp9-select/b2-l3-B96258-lr0.001-s101-n8-graph/metrics.json": "c80359996a51ce9cdee95c2b0bf4f7e1fb89fc3000664993f656f8b9b1550fa0",
+      "runs/exp9-select/b2-l3-B96258-lr0.001-s102-n8-graph/metrics.json": "1bb6b0c5ed18059bf98a191b7294dfe04697f149dca6d2f7f859a59d5ca366d4",
+      "runs/exp9-select/b2-l3-B96258-lr0.003-s100-n8-graph/metrics.json": "7e3485780a1628b36f8c2d57b225b234916c7115bd033f1979eeb29ef008c29e",
+      "runs/exp9-select/b2-l3-B96258-lr0.003-s101-n8-graph/metrics.json": "2ba235d4904844fa8865275ff78c62a52b5cd72585cfae9727753548c3091e64",
+      "runs/exp9-select/b2-l3-B96258-lr0.003-s102-n8-graph/metrics.json": "59ada95006632c47dad3c97121002339700da238e4ce160a1b3912c7a10a9b25"
+    }
+  },
+  "w256-l1-C96000-p0": {
+    "lr": 0.001,
+    "initial_lr": 0.001,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l1-B24462-lr0.0003-s100-w256-h4-n8-graph/metrics.json": "110bde8029c1287a8c84d9b0f556ea3b558ded6e8e4386d321d793cb0d024e82",
+      "runs/exp9-select/b2-l1-B24462-lr0.0003-s101-w256-h4-n8-graph/metrics.json": "ac34cc627ccf9a81fa28b774ae008c2daec7b28e558b54217658b1354c4f17c9",
+      "runs/exp9-select/b2-l1-B24462-lr0.0003-s102-w256-h4-n8-graph/metrics.json": "b99174b7d9e746fcfa39f730f4493b55983e9e166168ecad616e798601e5843f",
+      "runs/exp9-select/b2-l1-B24462-lr0.001-s100-w256-h4-n8-graph/metrics.json": "73868cdadbb98809abdeebf6f42a4c393722f0c50eb97dc14c0c6a574a328219",
+      "runs/exp9-select/b2-l1-B24462-lr0.001-s101-w256-h4-n8-graph/metrics.json": "805f027c62c7324b823c697212607592febc309a5ad84bcff02eeb1259acb76c",
+      "runs/exp9-select/b2-l1-B24462-lr0.001-s102-w256-h4-n8-graph/metrics.json": "a9bfb2d59b357ca61594fb329838cdc271269f3682d64a798f479703947185cc",
+      "runs/exp9-select/b2-l1-B24462-lr0.003-s100-w256-h4-n8-graph/metrics.json": "84ed6c4597ce4b5e62250dc2d8bf8e506e78c4434a0c229f7112dc6bce4a6b4b",
+      "runs/exp9-select/b2-l1-B24462-lr0.003-s101-w256-h4-n8-graph/metrics.json": "c5d21bde05ffb3a99ce3a45f710af6af419d334427cefbfdf0e98f456bdf5e85",
+      "runs/exp9-select/b2-l1-B24462-lr0.003-s102-w256-h4-n8-graph/metrics.json": "10b08f910b6a54b36641bcdd5e53dbe19db4ade685cd2e3742fcca5bcb027bc2"
+    }
+  },
+  "w256-l3-C96000-p0": {
+    "lr": 0.0003,
+    "initial_lr": 0.0003,
+    "tried": [
+      0.00015,
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l3-B24492-lr0.0003-s100-w256-h4-n8-graph/metrics.json": "96b6b0696fe5fae721e2b466fba02a737d7e3848212f88d7e3786f62ddfb9799",
+      "runs/exp9-select/b2-l3-B24492-lr0.0003-s101-w256-h4-n8-graph/metrics.json": "90917a12089c5a5d1045209de4706fea9bdc91e60d081c7de80c18d9541b5426",
+      "runs/exp9-select/b2-l3-B24492-lr0.0003-s102-w256-h4-n8-graph/metrics.json": "1940b878b7929f316ae52511396d30df32c8fb8f9fa42f7c276dbc7f2a211ed4",
+      "runs/exp9-select/b2-l3-B24492-lr0.001-s100-w256-h4-n8-graph/metrics.json": "f6ff97d8ae3c17a18a8861b15b92c682ee30e662436d6456ef290d3a277a14fc",
+      "runs/exp9-select/b2-l3-B24492-lr0.001-s101-w256-h4-n8-graph/metrics.json": "b5e16e189589cc882678dd451b92dcc9dec57d8e48dab8a5e0b58e3390d529e3",
+      "runs/exp9-select/b2-l3-B24492-lr0.001-s102-w256-h4-n8-graph/metrics.json": "1382369a49a9842dd99fc8d2809a0c1d87a0e32650ba072a5248e8f9cee8f9cf",
+      "runs/exp9-select/b2-l3-B24492-lr0.003-s100-w256-h4-n8-graph/metrics.json": "092777027f0530b4da3b06da2209e37de1af9dda9e62bbc805e67453ddeb564e",
+      "runs/exp9-select/b2-l3-B24492-lr0.003-s101-w256-h4-n8-graph/metrics.json": "3f4fdaa9df3ce30372ebe2c453a80a33611323b9bd35c0f600feba8a0baa3db7",
+      "runs/exp9-select/b2-l3-B24492-lr0.003-s102-w256-h4-n8-graph/metrics.json": "800cc252d814971b25e23bb50e07b7d9e6a5a6064ef443a6a93155fe2fc23fc3",
+      "runs/exp9-select/b2-l3-B24492-lr0.00015-s100-w256-h4-n8-graph/metrics.json": "21acef3169618cc919251531627c394705bc46ad9064f7e0afe3e2d9f65ad06f",
+      "runs/exp9-select/b2-l3-B24492-lr0.00015-s101-w256-h4-n8-graph/metrics.json": "f256ad6d0cabf930a4894ea316e6f2587069dcc8f1800f2840e433b794e867c3",
+      "runs/exp9-select/b2-l3-B24492-lr0.00015-s102-w256-h4-n8-graph/metrics.json": "497c01d534692260762546310bafc7f51bfe8b1080bbb51752fb5088901b4a48"
+    }
+  },
+  "w128-l1-C192000-p0": {
+    "lr": 0.006,
+    "initial_lr": 0.003,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": true,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l1-B192000-lr0.0003-s100-n8-graph/metrics.json": "9edb1feedcba4632ded11c4d90c51f2c3fe3d101515e1f024646743fb2858780",
+      "runs/exp9-select/b2-l1-B192000-lr0.0003-s101-n8-graph/metrics.json": "c3995f902996cf401d8da28b8627c958cd8ed759350fa903cb8cca3eccebe79d",
+      "runs/exp9-select/b2-l1-B192000-lr0.0003-s102-n8-graph/metrics.json": "650a9de9ef12a320e26ab0f258673d04224e6b9344b6c55b9ef944004bcacb97",
+      "runs/exp9-select/b2-l1-B192000-lr0.001-s100-n8-graph/metrics.json": "99acfef2289f3fca5d08006c220d35830579ac3f7b6fa67f1320cc97fdc57547",
+      "runs/exp9-select/b2-l1-B192000-lr0.001-s101-n8-graph/metrics.json": "ce0adac9ca0960bb7c31695bb0acaa18a01c3d12d3368273c7e5f42aa3c39bcc",
+      "runs/exp9-select/b2-l1-B192000-lr0.001-s102-n8-graph/metrics.json": "2450396699f3218e7ff4300eacd7135c0c466cac8956cea4e4e388f0d3f77cf4",
+      "runs/exp9-select/b2-l1-B192000-lr0.003-s100-n8-graph/metrics.json": "83358e7984a843aef344c26f42eefedee0cd6de782b91248dca7c1117152d5fd",
+      "runs/exp9-select/b2-l1-B192000-lr0.003-s101-n8-graph/metrics.json": "779dac657f6446ab116ee6ee9d6460138c84ea264aa0cb9af5178664b5dc08c8",
+      "runs/exp9-select/b2-l1-B192000-lr0.003-s102-n8-graph/metrics.json": "69a78b4970121dbb0f10163c260dc3540c9c9b7c87881937a0a34d72664b9320",
+      "runs/exp9-select/b2-l1-B192000-lr0.006-s100-n8-graph/metrics.json": "265d218c6b5f9943c4c4ffb52d471ac0ba48b2e06de844bd15853241862e5df3",
+      "runs/exp9-select/b2-l1-B192000-lr0.006-s101-n8-graph/metrics.json": "3ff223aafde3e43e5a1f398960c74aa7d437d88a9c3c764bb2cb30ba7fec9c86",
+      "runs/exp9-select/b2-l1-B192000-lr0.006-s102-n8-graph/metrics.json": "198477116281aca5d530deb894e4899de452465dd17eb29b55069fd8513dcc5a"
+    }
+  },
+  "w128-l3-C192000-p0": {
+    "lr": 0.003,
+    "initial_lr": 0.003,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l3-B192522-lr0.0003-s100-n8-graph/metrics.json": "50db42f316c76b2e409ce6d58fca9af40564281af5cbd6e3f7cd92faf2188a9d",
+      "runs/exp9-select/b2-l3-B192522-lr0.0003-s101-n8-graph/metrics.json": "24be41801270e76badd8bd112b015c80b546eb95ebfdcb911e045aeb98257b18",
+      "runs/exp9-select/b2-l3-B192522-lr0.0003-s102-n8-graph/metrics.json": "86f50c04d995a890866350f136f86afac3e88f8034bf683e925e1fc4e8bf8d38",
+      "runs/exp9-select/b2-l3-B192522-lr0.001-s100-n8-graph/metrics.json": "abcc8df094536ce2646871eb68b8b7d8480c1a741687c283f56b95b8d30067f5",
+      "runs/exp9-select/b2-l3-B192522-lr0.001-s101-n8-graph/metrics.json": "43fac3589d19725642f63888e4e112d613ed7edb11fc0de387518dcd186b9378",
+      "runs/exp9-select/b2-l3-B192522-lr0.001-s102-n8-graph/metrics.json": "67b9ce6bee4bdb76c0fcfb590a78ce79df19187e927332bcd9901cf58f897c30",
+      "runs/exp9-select/b2-l3-B192522-lr0.003-s100-n8-graph/metrics.json": "8098deb643da1683685803f4cd8334eba20264e36ee1756b441cea15855a8c85",
+      "runs/exp9-select/b2-l3-B192522-lr0.003-s101-n8-graph/metrics.json": "80a1c95261ef881f98e8cc677b190301c1505ba3a6e7b9b1aafd500a0d26af08",
+      "runs/exp9-select/b2-l3-B192522-lr0.003-s102-n8-graph/metrics.json": "1848c16872fe1b46ff4cac75fe5cedfdb3c0080c773d7b1d3ddbe2b3dcb5518e",
+      "runs/exp9-select/b2-l3-B192522-lr0.006-s100-n8-graph/metrics.json": "f7f492e52225a23c41cb18fef7a5cd34dac98941d98bcb3c29566eef88c0f14e",
+      "runs/exp9-select/b2-l3-B192522-lr0.006-s101-n8-graph/metrics.json": "52ed246b64a25e14d748de0414290698dd90969e3be9d7436e85d5cc855d8ffd",
+      "runs/exp9-select/b2-l3-B192522-lr0.006-s102-n8-graph/metrics.json": "60a4151c0bc263c07e9deed5226fbb2dbf21c2e41416870faeba75c0c0bb3b47"
+    }
+  },
+  "w256-l1-C192000-p0": {
+    "lr": 0.001,
+    "initial_lr": 0.001,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l1-B48926-lr0.0003-s100-w256-h4-n8-graph/metrics.json": "463799a98be32a207c53c1c117c980f05153ee385086cf0d8db62b236cd94811",
+      "runs/exp9-select/b2-l1-B48926-lr0.0003-s101-w256-h4-n8-graph/metrics.json": "6a824a62db41f457c0baaf1c13174e167a8a9e0a1069008b6e604da66ad6d17c",
+      "runs/exp9-select/b2-l1-B48926-lr0.0003-s102-w256-h4-n8-graph/metrics.json": "054c9c85d2d078d83edefb1db22c947d5111f2daab4787bd1d857506a53898b1",
+      "runs/exp9-select/b2-l1-B48926-lr0.001-s100-w256-h4-n8-graph/metrics.json": "337f2bce58c0c621b4ea7a106ebb6c5fa54856346fdd57c76b28aa26b4f119a3",
+      "runs/exp9-select/b2-l1-B48926-lr0.001-s101-w256-h4-n8-graph/metrics.json": "bc7062e68ce418109480e97ffaa3f870723071a961a786898bd540f99cb02519",
+      "runs/exp9-select/b2-l1-B48926-lr0.001-s102-w256-h4-n8-graph/metrics.json": "e4bcff5e4b90d9eb02514ae8f2490e8e330c279c07d3edca33376340a73e54f7",
+      "runs/exp9-select/b2-l1-B48926-lr0.003-s100-w256-h4-n8-graph/metrics.json": "b767193d44a807f3f7cea48d220b818af3929b05d15f0106c40a6c28ca310e13",
+      "runs/exp9-select/b2-l1-B48926-lr0.003-s101-w256-h4-n8-graph/metrics.json": "69c38e44d3fb73f79907ac09b3b4d01172b08610308ebb8778c56235feeea3df",
+      "runs/exp9-select/b2-l1-B48926-lr0.003-s102-w256-h4-n8-graph/metrics.json": "205d894184df2d5f75f575ad61f0ab753de4c98bbe1a40a0d439a8d0d6c76aee"
+    }
+  },
+  "w256-l3-C192000-p0": {
+    "lr": 0.0003,
+    "initial_lr": 0.0003,
+    "tried": [
+      0.00015,
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-select/b2-l3-B48990-lr0.0003-s100-w256-h4-n8-graph/metrics.json": "50bc25a288b6ff134d7ab79073611d878cfc2a82ec9042f78159a269970f541d",
+      "runs/exp9-select/b2-l3-B48990-lr0.0003-s101-w256-h4-n8-graph/metrics.json": "b1968327652fa684b0ccfea32f00feae64e7beb273cd589610959d5ebab21910",
+      "runs/exp9-select/b2-l3-B48990-lr0.0003-s102-w256-h4-n8-graph/metrics.json": "dc14f50257571b12e83d361862fa1a4e0632b194e61f427544253a1079102d7c",
+      "runs/exp9-select/b2-l3-B48990-lr0.001-s100-w256-h4-n8-graph/metrics.json": "9bb3a839bbf499775d42b6af13be947832a5efbf4a71b027e7ecd8e783ffab08",
+      "runs/exp9-select/b2-l3-B48990-lr0.001-s101-w256-h4-n8-graph/metrics.json": "976c89cca0ed00ac36d8e21a8ce9da10bfebf4471eb550c93734c1d017e1adb2",
+      "runs/exp9-select/b2-l3-B48990-lr0.001-s102-w256-h4-n8-graph/metrics.json": "098d357db8a28a5cbb7bb3c0d5d946afb42214fdb00df70ef44da0ded466e8df",
+      "runs/exp9-select/b2-l3-B48990-lr0.003-s100-w256-h4-n8-graph/metrics.json": "069945218fc220e65abb7b6ed340e3e55407a528a18c41ef26322e10798b4a7e",
+      "runs/exp9-select/b2-l3-B48990-lr0.003-s101-w256-h4-n8-graph/metrics.json": "01bb97777e0e0eee8d5f98159a8fb44449f062e18e517ef722c09f0c19e7c8c9",
+      "runs/exp9-select/b2-l3-B48990-lr0.003-s102-w256-h4-n8-graph/metrics.json": "b43739314b3b778df41c03fcfa1e8227be246b49b86d964f71a4b4512514e83e",
+      "runs/exp9-select/b2-l3-B48990-lr0.00015-s100-w256-h4-n8-graph/metrics.json": "ff5de29f38b40f0e8bf96495501efedac9157f373cb097f10d9f46a0c3d7589d",
+      "runs/exp9-select/b2-l3-B48990-lr0.00015-s101-w256-h4-n8-graph/metrics.json": "7a4f1ddeceec51fc0ea11fa4793d4c87a9a7747bc2d8576b8590f76b727e2d80",
+      "runs/exp9-select/b2-l3-B48990-lr0.00015-s102-w256-h4-n8-graph/metrics.json": "fe7237a8076543bffc64a45600e5bc7f0a588bdc05726ee395ca591b2f60409e"
+    }
+  },
+  "w256-l3-C192000-p32768": {
+    "lr": 0.0003,
+    "initial_lr": 0.0003,
+    "tried": [
+      0.00015,
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.0003-s100-w256-h4-n8-p32768-graph/metrics.json": "a9f858e3f4e0efe27ec32a40e3fdf4701828548c406e5c6b591e6480cc592e54",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.0003-s101-w256-h4-n8-p32768-graph/metrics.json": "bd99272cf516e44c9b234add7bbe934cc2cccd203daa9d9a69a1f3bb3d6556af",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.0003-s102-w256-h4-n8-p32768-graph/metrics.json": "a293977fc2dfb59707731476158a96d9effc3ede93901467090b51d694bba019",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.001-s100-w256-h4-n8-p32768-graph/metrics.json": "a9678b91fab028e8624f95a740827ac000ffaf610590614610da7b5e3d40d63e",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.001-s101-w256-h4-n8-p32768-graph/metrics.json": "92eebb5b90310aa48dbb4b8a90e0011af400a602931b17a682386ee68e02e7c2",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.001-s102-w256-h4-n8-p32768-graph/metrics.json": "a4f208923fd4e3718aafde28840c22223662a0b637b6c6a5d67a20b2d603d3f7",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.003-s100-w256-h4-n8-p32768-graph/metrics.json": "f7260c694b5860f7fd5de8922b233f6cfc73249f15cc1d8c388c58d82e98b2b2",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.003-s101-w256-h4-n8-p32768-graph/metrics.json": "de222debebc52d605e6a301e7b9fc2015a2ff25dde1defed4c87cb1aed6cd9b2",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.003-s102-w256-h4-n8-p32768-graph/metrics.json": "067fbbd4f8a9bb7ebe0487329b2b1cc9953a18092bf2793fbac1860ec3b48c8a",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.00015-s100-w256-h4-n8-p32768-graph/metrics.json": "ead5a6a786bbbb8cfda0fac6c623df992395a169f209153f4beb952aba7f7f75",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.00015-s101-w256-h4-n8-p32768-graph/metrics.json": "8cb37535fbe3da8f2cbdda641300d2ce59eb3831a82dfc660f17ec8a30ea1c2f",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.00015-s102-w256-h4-n8-p32768-graph/metrics.json": "306a308d6c736657566e789e40d975fab79a9d68c9a672bea37f4ea37266b5cf"
+    }
+  },
+  "w256-l3-C192000-p262144": {
+    "lr": 0.0003,
+    "initial_lr": 0.0003,
+    "tried": [
+      0.00015,
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_sha256": {
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.0003-s100-w256-h4-n8-p262144-graph/metrics.json": "6e76a4e5a45447c16d99cc7f79908798c00a5a416dd5828d74325c3af0332067",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.0003-s101-w256-h4-n8-p262144-graph/metrics.json": "24a1b421ef5e885033e0cecfeaf268481a9adfb5cda75fcae2c13c68a4fd2c43",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.0003-s102-w256-h4-n8-p262144-graph/metrics.json": "976eae3e5275ddd18ac00623dfcf39dc86a1b2ed155a7996a0af5a394ebb07b6",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.001-s100-w256-h4-n8-p262144-graph/metrics.json": "d113ac40be4d2b25455f0f12cea026bf53310de7d65686a8d2111b14cf6d9354",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.001-s101-w256-h4-n8-p262144-graph/metrics.json": "7ff60aa9eea036691fe0caf970454ac29c05c43c6c53e83fb850302d9f030c48",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.001-s102-w256-h4-n8-p262144-graph/metrics.json": "c0753ccc7282074606e985330f049191f3ae40e6463db1196351c87acb64a992",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.003-s100-w256-h4-n8-p262144-graph/metrics.json": "41d2418172952efdd107f5a493880678532f5af739c8ada98c318cba0450e4a6",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.003-s101-w256-h4-n8-p262144-graph/metrics.json": "f4e9973c892f7177ba2fc0f76c00788b5dbc03d2c39481c0829858b63b39771b",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.003-s102-w256-h4-n8-p262144-graph/metrics.json": "f823e5605b4c7fd7a38fc402bcede53fc7560a167ddcae2342b9f1eaa8518135",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.00015-s100-w256-h4-n8-p262144-graph/metrics.json": "89960c86019b9b43676aff1ee91e560efb35387857a54ba6d019f08c5f94cc89",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.00015-s101-w256-h4-n8-p262144-graph/metrics.json": "84486c7cc25a7febf8937265a3bf3b1e436103e5f5c88bb067533c4b83ebca43",
+      "runs/exp9-pools-select/b2-l3-B48990-lr0.00015-s102-w256-h4-n8-p262144-graph/metrics.json": "391ebb12ec2e34a72c8e114d6875844736dd3c37bb1e9a02308d575fdb9cea68"
+    }
+  }
+}

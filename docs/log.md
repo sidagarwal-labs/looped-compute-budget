@@ -326,3 +326,32 @@ what comes next.
 - Restarted and checked the updated dashboard at http://127.0.0.1:8050.
   Both it and the study run as persistent background processes. Development
   and report commits in the ordinary checkout do not alter the pinned trainer.
+
+## 2026-12-09: Experiment 9 completed; no pre-registered advantage established
+
+- The pinned run finished test scoring and wrote
+  [the analysis](../results/experiment-9/analysis.md), confirmation CSV,
+  validation-selection CSV, ripple breakdown and figure. It ran from 13:38:18
+  to 20:31:40 local time. The test file contains all 50 expected completed
+  evaluations: 10 cells × 5 fresh confirmation seeds; no confirmation diverged.
+- **H13 not supported:** at width 256 and the high estimated-compute target,
+  three loops minus one was +6.2 percentage points on cascades 2–7, with a
+  95% interval [-39.0, +51.5] and 2/5 positive paired seeds. The comparison is
+  learning-limited: the one-loop arm reached the cascade-0 learning threshold
+  in only 3/5 seeds. Do not interpret this as a reasoning-specific effect.
+- **H14 not supported:** at fixed model and updates, the 262,144-pair pool
+  minus the 32,768-pair pool was +0.5 points, [-6.8, +7.9], with 4/5 positive
+  seeds. The small mean does not support a benefit from the larger pool here.
+- Width-128/256 and the two compute targets show mixed descriptive loop gaps.
+  The larger width received fewer optimizer updates and data draws under the
+  matched-FLOP budget and often failed to learn the easy bucket. This is a
+  compute-allocation/optimization limitation, not evidence that larger models
+  are intrinsically worse. The two widths and budgets do not establish a
+  scaling law or optimal model size.
+- Independently recomputed H13 and H14 from `test.csv`; paired seed gaps,
+  means and t intervals agree with the generated analysis. All 111
+  validation-selection records and all 50 test records have status `done`.
+- **Next:** use this negative/learning-limited result to design a separately
+  registered study that ensures larger models receive enough optimizer updates
+  to learn before testing model-size or loop effects. Keep this study's
+  settings and results unchanged.
