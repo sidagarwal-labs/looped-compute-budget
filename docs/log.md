@@ -390,3 +390,30 @@ what comes next.
   validation, train five fresh paired seeds per width, then score the fixed
   test set once. Expected total: 34-40 training runs. Experiment 9 remains
   unchanged as the matched-compute reference.
+
+## 2026-12-11: Experiment 10 completed; wider model did not win
+
+- The pinned study completed at **15:04:16 local time**. Rate selection used
+  24 validation runs (four rates × three seeds × two widths); no boundary
+  extension was needed. All ten fresh-seed confirmation runs completed and
+  were scored on the fixed test set; no run diverged.
+- Both widths got exactly **48,000 optimizer updates** and **3,072,000
+  example draws**. Selected rates were 0.003 for width 128 and 0.001 for
+  width 256. All five seeds in both arms reached at least 90% validation
+  cascade-0 accuracy, so the preregistered learning check passed.
+- **H15 was not supported; width 128 was better by the mirrored decision
+  rule.** On test cascades 2-7, width 128 averaged **65.12%** and width 256
+  **47.69%**. Width 256 minus width 128 was **-17.42 points**, 95% interval
+  **[-40.63, +5.78]**, with width 128 ahead in **4/5 paired seeds**.
+- The wider model used about **3.9× estimated training FLOPs** for the same
+  update and data exposure. This is a result for one task, one loop count and
+  one budget; it does not establish that smaller models are generally better
+  or explain the gap mechanistically.
+- Independently recomputed the paired gaps and interval from `test.csv`.
+  All 24 selection rows and 10 test rows have status `done`; the saved source
+  provenance matches the clean pinned commit. The generated report and plot
+  are in `results/experiment-10/`.
+- **Next:** pause before adding another scale. Inspect per-cascade and
+  selection-validation results for the current model/learning-rate behavior,
+  then decide whether a narrow replication or a different optimization
+  hypothesis is warranted. Do not claim a scaling law from these two widths.

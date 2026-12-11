@@ -80,7 +80,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (no supported gap at 48,000); H11: 1 loop better at 24,000 |
 | [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
-| [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Running: rate selection; 34-40 total runs planned |
+| [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
 Progress is recorded in the [research log](docs/log.md). Experiment 10 is a
@@ -106,6 +106,10 @@ focused follow-up to the controlled scaling study, not a claim that a scaling la
   - At width 256 and the high estimated-FLOP target, 3 loops minus 1 was +6.2 points, 95% interval [-39.0, +51.5], 2/5 seeds positive. The comparison was learning-limited, so it is not evidence of a reasoning-specific effect.
   - With the same width, loops, updates and compute, the 262,144-pair pool beat the 32,768-pair pool by only +0.5 points, [-6.8, +7.9], 4/5 seeds. Neither pre-registered decision threshold was met.
   - The study used two widths and two compute budgets; these results do not establish a scaling law or optimal model size.
+- **At equal updates, width 128 beat width 256 in this eight-digit task** ([Experiment 10](results/experiment-10/analysis.md)).
+  - Both models trained for 48,000 updates on 3.07M example draws. Width 256 used about 3.9x the estimated FLOPs.
+  - On cascades 2-7, width 128 scored 65.1% and width 256 47.7%. Width 256 minus 128 was -17.4 points, 95% interval [-40.6, +5.8], with width 128 ahead in 4/5 paired seeds.
+  - Both widths learned cascade 0 in all five seeds, so this comparison passed the preregistered easy-task learning check. It is one task, one loop count and one update budget—not a general claim that smaller models are better.
 - **At equal optimizer steps (so L times the compute), 2–4 loops raised cascade 2–4 accuracy by 5 to 14 points over 1 loop** (Experiment 4, rate 1e-3).
 - **Loops did not help on carry cascades never seen in training** ([Experiment 2](docs/experiment-2.md)).
   - At 48,000 block-steps with cascades 2–4 held out, 2x3 and 2x1 were about equal on them (D = -2.2, 3/5 seeds).
