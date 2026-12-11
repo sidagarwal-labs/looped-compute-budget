@@ -1,0 +1,3 @@
+cell,width,parameters,loops,digits,heads,answer_format,cuda_graph,optimizer_steps,example_draws,estimated_training_flops
+w128-l1-S48000,128,400141,1,8,4,plain,True,48000,3072000,203397267456000.0
+w256-l1-S48000,256,1586701,1,8,4,plain,True,48000,3072000,798173429760000.0

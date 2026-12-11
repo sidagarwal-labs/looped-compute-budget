@@ -379,6 +379,8 @@ what comes next.
 - The dedicated runner passed compilation and a full disposable CPU smoke
   pipeline, including rate selection, fresh-seed training, test scoring and
   report/figure generation. Smoke outputs are not research results.
-- **Next:** publish the registered runner and protocol, then launch from a
-  clean immutable worktree. Preserve Experiment 9 results and report any
-  learning-limited or negative outcome.
+- Published the registered runner and protocol at commit `e4f7b81`. Froze
+  `results/experiment-10/plan.json` and `plan.csv` from the clean pinned
+  worktree; the plan records 0.203 and 0.798 estimated PFLOPs per run.
+- **Next:** launch from that immutable source snapshot. Preserve Experiment 9
+  results and report any learning-limited or negative outcome.

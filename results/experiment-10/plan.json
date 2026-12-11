@@ -1,0 +1,125 @@
+{
+  "design": {
+    "version": 1,
+    "smoke": false,
+    "widths": [
+      128,
+      256
+    ],
+    "steps": 48000,
+    "grid": [
+      0.0003,
+      0.001,
+      0.003,
+      0.006
+    ],
+    "edge": {
+      "0.0003": 0.00015,
+      "0.006": 0.012
+    },
+    "selection_seeds": [
+      301,
+      302,
+      303
+    ],
+    "confirmation_seeds": [
+      401,
+      402,
+      403,
+      404,
+      405
+    ],
+    "validation_seed": 20261208,
+    "test_seed": 20261211,
+    "test_per_bucket": 400,
+    "selection_cascades": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "decision": {
+      "mean_gap_points": 5.0,
+      "positive_seeds": 4,
+      "learning_c0_pct": 90,
+      "learning_seed_minimum": 4
+    },
+    "cells": [
+      {
+        "id": "w128-l1-S48000",
+        "width": 128,
+        "parameters": 400141,
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 1,
+          "budget": 96000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        }
+      },
+      {
+        "id": "w256-l1-S48000",
+        "width": 256,
+        "parameters": 1586701,
+        "config": {
+          "digits": 8,
+          "width": 256,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 1,
+          "budget": 96000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        }
+      }
+    ]
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "e4f7b81be0191037ca60f9e2fc4f8dca2a5c2455",
+    "git_dirty": false
+  }
+}
