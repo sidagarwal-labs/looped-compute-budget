@@ -382,5 +382,11 @@ what comes next.
 - Published the registered runner and protocol at commit `e4f7b81`. Froze
   `results/experiment-10/plan.json` and `plan.csv` from the clean pinned
   worktree; the plan records 0.203 and 0.798 estimated PFLOPs per run.
-- **Next:** launch from that immutable source snapshot. Preserve Experiment 9
-  results and report any learning-limited or negative outcome.
+- Launched at **12:18:56 local time** from the clean detached worktree pinned
+  to `e4f7b81be0191037ca60f9e2fc4f8dca2a5c2455`; outputs go to the main
+  checkout for the dashboard. The first 400,141-parameter CUDA-graph run
+  initialized successfully and began its 48,000-update schedule.
+- The pipeline is in learning-rate selection. It will freeze rates from
+  validation, train five fresh paired seeds per width, then score the fixed
+  test set once. Expected total: 34-40 training runs. Experiment 9 remains
+  unchanged as the matched-compute reference.
