@@ -60,7 +60,11 @@ Experiment 9 (eight digits; width, loops, compute and a separate data-diversity 
 - **H13:** three loops beat one at width 256 and the high matched-FLOP target.
 - **H14:** a 262,144-pair training pool beats a 32,768-pair pool at the same updates.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md), [Experiment 7](docs/protocol-7.md), [Experiment 8](docs/protocol-8.md) and [Experiment 9](docs/protocol-9.md).
+Experiment 10 (eight digits; equal optimizer updates):
+
+- **H15:** width 256 beats width 128 on cascades 2-7 when both get 48,000 updates and one loop.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md), [Experiment 7](docs/protocol-7.md), [Experiment 8](docs/protocol-8.md), [Experiment 9](docs/protocol-9.md) and [Experiment 10](docs/protocol-10.md).
 
 ## Status
 
@@ -76,10 +80,11 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [7. Tuned rates, fresh seeds](docs/experiment-7.md) | Does it survive when each arm's rate is tuned at each budget? | Done: H10 not supported (no supported gap at 48,000); H11: 1 loop better at 24,000 |
 | [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
+| [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Pre-registered; launching after software validation |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
-Progress is recorded in the [research log](docs/log.md). The next step is the
-[controlled scaling study](docs/protocol-9.md), not a claim that a scaling law is established.
+Progress is recorded in the [research log](docs/log.md). Experiment 10 is a
+focused follow-up to the controlled scaling study, not a claim that a scaling law is established.
 
 ## Findings so far
 
@@ -221,7 +226,7 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 ## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- Design a follow-up that gives the larger models enough optimizer updates to learn before testing whether extra parameters or loops help.
+- Run Experiment 10 to test wider-model capacity at equal optimizer updates; the wider model deliberately spends more estimated FLOPs.
 - Replicate any stable signal at another scale or task before renting more compute.
 - Consider input injection and adaptive halting as separate, pre-registered follow-ups.
 

@@ -355,3 +355,30 @@ what comes next.
   registered study that ensures larger models receive enough optimizer updates
   to learn before testing model-size or loop effects. Keep this study's
   settings and results unchanged.
+
+## 2026-12-11: Experiment 10 pre-registered
+
+- Experiment 9's matched-FLOP comparison gave width 256 substantially fewer
+  optimizer updates; the one-loop width-256 arm reached the easy-task learning
+  threshold in only 3/5 confirmation seeds. That makes its wider-model result
+  learning-limited, not evidence that extra parameters hurt.
+- Registered [Experiment 10](protocol-10.md) to isolate the complementary
+  question: compare widths 128 and 256 on eight-digit addition with the same
+  one-loop architecture, **48,000 optimizer updates and 3,072,000 example
+  draws** in each arm. Width 256 intentionally uses about 3.9x the estimated
+  matmul FLOPs; this is equal exposure, not equal compute.
+- H15 is fixed before training: width 256 minus width 128 on cascades 2-7,
+  with width-specific validation-tuned learning rates and five new paired
+  confirmation seeds. Support requires at least +5 points and a positive gap
+  in at least 4/5 seeds. A comparison is learning-limited if either arm learns
+  the easy bucket in fewer than 4/5 seeds.
+- The frozen design uses selection seeds 301-303, confirmation seeds 401-405,
+  test seed 20261211, and a four-rate grid with at most one validation-only
+  edge extension. Expected workload: 34-40 training runs, roughly 2.5-3.5
+  hours on the RTX 2070 based on prior timing probes.
+- The dedicated runner passed compilation and a full disposable CPU smoke
+  pipeline, including rate selection, fresh-seed training, test scoring and
+  report/figure generation. Smoke outputs are not research results.
+- **Next:** publish the registered runner and protocol, then launch from a
+  clean immutable worktree. Preserve Experiment 9 results and report any
+  learning-limited or negative outcome.
