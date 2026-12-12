@@ -417,3 +417,52 @@ what comes next.
   selection-validation results for the current model/learning-rate behavior,
   then decide whether a narrow replication or a different optimization
   hypothesis is warranted. Do not claim a scaling law from these two widths.
+
+## 2026-12-12: cross-experiment synthesis (no new training)
+
+- Added `loopbudget/scaling.py`, `loopbudget/scaling_plots.py` and
+  `scripts/analyze_scaling.py`. They read every test-scored run from
+  Experiments 1-4 and 6-10 into one table (`results/scaling/runs.csv`, 330
+  runs) with a per-configuration summary (`cells.csv`, 63 cells), four
+  figures and `analysis.md`. Experiment 0 (different codebase) and
+  Experiment 5 (validation only) are excluded.
+- **Pooling hazard found and handled.** The same configuration and seed gave
+  different results in Experiments 1 and 4 (for example 12.88 against 39.62)
+  because Experiment 4 uses a constant learning rate and every other
+  experiment decays to 0.1x. The schedule is now part of the configuration
+  key, so such runs are never merged. Rates, loops, stored blocks, task,
+  answer format, training cascades, data pool and graph versus eager numerics
+  are also part of the key. Identical configurations from different
+  experiments are pooled as extra seeds and the seed count is shown.
+- **Validation.** All 270 run-level accuracies were recomputed from the
+  committed per-experiment CSVs and matched the table (largest difference
+  7e-15). The published paired gaps were reproduced from the table:
+  Experiment 6 +6.33 [-0.73, +13.38] (4/5), Experiment 8 +13.30
+  [+4.18, +22.42] (5/5), Experiment 7 at 48,000 -0.25 [-21.38, +20.88] (2/5)
+  and at 24,000 -45.88 [-82.54, -9.21] (0/5), Experiment 1 at 48,000 +11.20
+  [-3.89, +26.29] (4/5), and Experiment 10 -17.43 (published -17.42, from
+  rounding -17.425).
+- **Descriptive findings, not laws.** (1) Accuracy is not one function of
+  compute or of updates; at fixed updates it ranges from about 5% to 85%
+  depending on loops and rate. (2) At matched block-steps the loop effect
+  changes sign with budget: one loop is best or tied at 12,000-24,000, 2-3
+  loops match or lead at 48,000 and 2-4 loops lead at 96,000; six loops are
+  never best. (3) Four-digit learning is gated by update count: 80 of 80 runs
+  with at least 8,000 updates learned, against 4 of 35 with fewer than 4,000
+  (observational; rates and loops are mixed). (4) Written carries and
+  reversed answers reached 100% at every compute level tested. (5) The
+  untied-minus-shared gap at depth 6 shrinks with budget (+11.3, +31.1, +3.4,
+  +2.0). (6) At eight digits width 256 trailed width 128 at every matched
+  comparison, including equal updates; the cause is not isolated.
+- **Limits.** Two widths, at most five loop counts, grid-edge rates,
+  unlearned seeds and mixed protocols cannot identify an exponent, so none is
+  fitted or claimed. One-loop width-128 eight-digit cells ended at the 0.006
+  grid edge, and at that rate doubling the budget lowered accuracy
+  (67.7% to 55.5%).
+- Four unit tests cover the collector, primary metric and interval, cell
+  keys, and the table round trip. The full suite of 47 tests passes.
+- **Next (recommended, not started):** eight-digit width-128 loops at equal
+  updates. Give three loops the 48,000 updates that Experiment 10's one-loop
+  arm used (seeds 401-405), with the rate chosen on validation seeds;
+  about 6 minutes per run, 1-2 hours in total. Pre-register the protocol and
+  run it from a pinned clean worktree before launching anything.

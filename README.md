@@ -82,9 +82,30 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
 | [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
 
+| [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no new training): no scaling law is supported |
+
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
 Progress is recorded in the [research log](docs/log.md). Experiment 10 is a
 focused follow-up to the controlled scaling study, not a claim that a scaling law is established.
+
+## Across all experiments
+
+Every finished test-scored run from Experiments 1–4 and 6–10 (330 runs, 63 distinct configurations) is in one tidy table, [runs.csv](results/scaling/runs.csv), with a per-configuration summary in [cells.csv](results/scaling/cells.csv) and the tables behind the figures in [analysis.md](results/scaling/analysis.md). Experiment 0 (a different codebase) and Experiment 5 (validation only) are excluded. Reproduce with `python scripts/analyze_scaling.py collect` (needs the local `runs/` directory) and `python scripts/analyze_scaling.py plot`.
+
+![Accuracy against loop count at matched block-steps, one panel per budget](results/scaling/loops.png)
+
+![Accuracy against estimated FLOPs and against optimizer updates](results/scaling/compute.png)
+
+More views: [parameters and weight sharing](results/scaling/parameters.png) and [answer format](results/scaling/representation.png).
+
+What the figures do and do not show:
+
+- **No scaling or accuracy law is supported.** Accuracy is not a single function of compute or of updates. At the same number of updates it ranges from about 5% to 85% depending on loops and learning rate. The data have two widths, at most five loop counts, grid-edge learning rates, unlearned seeds and different protocols, so no exponent can be identified and none is fitted. Configurations that differ in schedule, rate, task, format or numerics are never pooled; the same configuration and seed gave different results under Experiment 1's cosine schedule and Experiment 4's constant rate.
+- **The effect of loops at matched block-steps depends on the budget.** At 12,000–24,000 block-steps one loop is best or tied; at 48,000, 2–3 loops match or slightly beat it (84.1% for 3 loops against 81.8% for 1 loop, rate 0.001); at 96,000, 2–4 loops lead (97.6% for 2 loops at rate 0.003). Six loops are never the best configuration and are far behind at 12,000–48,000 block-steps (at most 36.1%). Rates and seeds differ across budgets, so this is a pattern across separate experiments, not one controlled curve.
+- **Learning looks gated by the number of optimizer updates.** On the four-digit task, runs with at least 8,000 updates learned in 80 of 80 cases, whatever the loop count, while runs with fewer than 4,000 updates learned in 4 of 35. This is observational because rates and loops are mixed. It is consistent with looped models losing at small matched budgets because they get fewer updates.
+- **Representation dominates.** Written carries and reversed answers scored 100% at every compute level tested, including cascades never seen in training. The plain format ranged from 30% to 89% on seen cascades and was 55.5% on unseen cascades.
+- **Shared and untied blocks converge with budget.** At depth 6, six untied blocks beat two blocks shared across three loops by +11.3, +31.1, +3.4 and +2.0 points at 12,000, 24,000, 48,000 and 96,000 block-steps (unpaired means).
+- **At eight digits, width 256 lagged width 128 at every comparison, including equal updates.** The cause is not isolated; the width-256 cells include unlearned seeds and untuned corners of the rate grid.
 
 ## Findings so far
 
@@ -220,17 +241,18 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 
 | Path | Contents |
 | --- | --- |
-| [loopbudget/](loopbudget/) | Data, model, training, sweeps, reports and decision rules for Experiment 1 onward |
-| [scripts/](scripts/) | End-to-end experiment runners |
+| [loopbudget/](loopbudget/) | Data, model, training, sweeps, reports and decision rules for Experiment 1 onward; `scaling.py` and `scaling_plots.py` build the cross-experiment synthesis |
+| [scripts/](scripts/) | End-to-end experiment runners and `analyze_scaling.py` |
 | [pilot/](pilot/) | Frozen Experiment 0 code |
 | [docs/](docs/) | Protocol, reports and [related work](docs/related-work.md) |
-| [results/](results/) | Committed result tables |
+| [results/](results/) | Committed result tables, including the [cross-experiment synthesis](results/scaling/analysis.md) |
 | [tests/](tests/) | Unit tests |
 
 ## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- Run Experiment 10 to test wider-model capacity at equal optimizer updates; the wider model deliberately spends more estimated FLOPs.
+- Recommended next experiment (not started; it needs a pre-registered protocol and a pinned clean worktree first): **eight-digit loops at equal updates.** Give width-128 models with 3 loops the same 48,000 optimizer updates that Experiment 10's 1-loop arm used (seeds 401–405), with the 3-loop rate chosen on validation seeds. The cross-experiment tables show learning is gated by update count and that the matched-FLOP eight-digit comparisons gave the looped model fewer updates, so this is the cleanest open test of whether loops help once learning is not the bottleneck. Estimated cost is about 6 minutes per run, 1–2 hours in total, but the looped arm spends 3× the FLOPs.
+- Then, only if that is stable: a narrow width-256 optimization diagnostic (rate, warmup, longer training) to explain why it lagged, and a rate extension above 0.006 for the one-loop width-128 cells that ended on the grid edge.
 - Replicate any stable signal at another scale or task before renting more compute.
 - Consider input injection and adaptive halting as separate, pre-registered follow-ups.
 

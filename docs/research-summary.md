@@ -1,6 +1,6 @@
 # Research review: what we built, tested, and learned
 
-**As of 2026-12-08. Experiments 0-8 are complete; new experiments are paused for review.**
+**As of 2026-12-12. Experiments 0-10 and a cross-experiment synthesis are complete; new experiments are paused pending a pre-registered choice.**
 
 ## The short version
 
@@ -85,6 +85,9 @@ receive fewer updates to account for their extra tokens; inference cost is not m
 | [6: larger budget](experiment-6.md) | Does a loop lead remain at 96k? | A tentative +6.3-point lead; two loops ranked highest under the tested rates |
 | [7: tuned, fresh seeds](experiment-7.md) | Does the smaller-budget lead survive stronger controls? | No supported gap at 48k; one loop better at 24k |
 | [8: fresh 96k confirmation](experiment-8.md) | Does the high-budget lead survive a wider rate grid and new seeds? | Yes: +13.3 points, positive in all five seeds |
+| [9: controlled scaling](protocol-9.md) | At eight digits, do width, loops, compute or data pools help? | No pre-registered advantage; the width-256 comparison was learning-limited ([results](../results/experiment-9/analysis.md)) |
+| [10: width at equal updates](protocol-10.md) | Does width 256 help when both widths get 48,000 updates? | No: width 128 scored 65.1% against 47.7%, a -17.4 point gap for width 256 ([results](../results/experiment-10/analysis.md)) |
+| [Synthesis](../results/scaling/analysis.md) | What do all runs show together? | No scaling law is supported; descriptive regularities only (below) |
 
 ### Latest result: our strongest controlled loop comparison
 
@@ -111,6 +114,43 @@ For context, the freshly checked comparisons are:
 The first two rows use seeds 6-10; the last uses 11-15 and different selected rates.
 This suggests budget dependence, but is **not a controlled scaling curve** or a precise
 estimate of where the advantage begins.
+
+### Experiments 9-10 and the cross-experiment view
+
+Experiment 9 moved to eight digits with widths 128 and 256 (0.40M and 1.59M parameters),
+matched estimated FLOPs, and fixed data pools. At width 256 and the higher FLOP target,
+three loops minus one loop was +6.2 points, interval [-39.0, +51.5], 2/5 positive seeds,
+and learning-limited; a 262,144-pair pool beat a 32,768-pair pool by +0.5 points,
+[-6.8, +7.9]. Neither registered threshold was met. Experiment 10 then gave both widths the
+same 48,000 updates: width 128 scored 65.1% and width 256 47.7% on cascades 2-7
+(-17.4 points for width 256, [-40.6, +5.8], 4/5 seeds favoring width 128).
+
+The [cross-experiment synthesis](../results/scaling/analysis.md) puts 330 test-scored runs
+from Experiments 1-4 and 6-10 in one [table](../results/scaling/runs.csv) and plots them
+by [loops](../results/scaling/loops.png), [compute and updates](../results/scaling/compute.png),
+[parameters](../results/scaling/parameters.png) and [answer format](../results/scaling/representation.png).
+It is descriptive only: configurations that differ in schedule, rate, task, format or
+numerics are never pooled, and no curve is fitted. A recomputation from the committed CSVs
+reproduced the published paired gaps for Experiments 1, 6, 7 and 8.
+
+What holds across the data:
+
+- **No scaling or accuracy law is supported.** At a fixed number of updates, accuracy runs
+  from about 5% to 85% depending on loops and rate. Two widths, at most five loop counts,
+  rate-edge cells, unlearned seeds and mixed protocols cannot identify an exponent.
+- **Loops at matched block-steps depend on the budget.** One loop is best or tied at
+  12,000-24,000 block-steps, 2-3 loops match or slightly lead at 48,000, and 2-4 loops lead
+  at 96,000; six loops are never best.
+- **Update count gates learning.** On the four-digit task, 80 of 80 runs with at least 8,000
+  updates learned the easy cases, against 4 of 35 with fewer than 4,000 (observational:
+  rates and loops are mixed). Looped models at small matched budgets get fewer updates.
+- **Representation dominates.** Written carries and reversed answers scored 100% at every
+  compute level tested, including cascades never seen in training.
+- **Weight sharing costs less as the budget grows.** Six untied blocks beat two shared
+  blocks looped three times by +11.3, +31.1, +3.4 and +2.0 points at 12,000, 24,000, 48,000
+  and 96,000 block-steps (unpaired means).
+- **Width 256 lagged width 128 at eight digits** at every comparison, including equal
+  updates. The cause is not isolated.
 
 ## What we learned
 
@@ -156,7 +196,7 @@ It also prevents treating five noisy seeds or a lucky learning rate as a general
 
 ## Engineering and validation
 
-- **42 automated tests pass**, including data splits, causal attention, weight sharing,
+- **47 automated tests pass**, including data splits, causal attention, weight sharing,
   exact-match scoring, budget accounting, checkpoint/restart behavior, analysis rules,
   parallel-worker behavior, dashboard parsing/serving and CUDA-graph parity.
 - CUDA graphs measured **3.08x full-run speed-up for one loop and 3.03x for three loops**,
@@ -185,7 +225,8 @@ That is a defensible, bounded research result and a strong portfolio story. We h
 
 Important limits:
 
-- One main task and width, five confirmation seeds, no large-language-model experiments.
+- Addition only (four and eight digits), two widths, five confirmation seeds, no
+  large-language-model experiments.
 - The latest baseline's selected rate is still at the grid edge.
 - The new test sample has 18/800 primary problems in common with the old one; the test
   partition has been inspected before, although it remains excluded from training.
@@ -195,11 +236,17 @@ Important limits:
 
 ## Review checkpoint: proposed next steps, not started
 
-1. **Stress-test the main finding locally:** resolve the baseline's remaining rate-grid
-   edge and fairly compare two versus three loops with fresh confirmation seeds.
-2. **Test transfer:** repeat one well-defined comparison at another width or on another
-   algorithmic task before proposing a law or renting larger GPUs.
-3. **Then explore mechanisms:** input injection, training with variable loop counts,
+1. **Eight-digit loops at equal updates (recommended).** Give width-128, three-loop models
+   the 48,000 updates that Experiment 10's one-loop arm used (seeds 401-405), with the
+   three-loop rate chosen on validation seeds. This is the cleanest open test of whether
+   loops help once learning is not the bottleneck; the looped arm spends 3x the FLOPs.
+   Estimated cost: about 6 minutes per run, 1-2 hours in total.
+2. **Explain the width-256 lag** with a narrow optimization diagnostic (rate, warmup,
+   longer training), and extend the rate grid above 0.006 for the one-loop width-128 cells
+   that ended on the grid edge.
+3. **Test transfer:** repeat one well-defined comparison on another algorithmic task
+   before proposing a law or renting larger GPUs.
+4. **Then explore mechanisms:** input injection, training with variable loop counts,
    loop curricula or adaptive halting, one controlled change at a time.
 
 The recommendation is to review this evidence first, choose one next question, and

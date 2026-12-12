@@ -28,6 +28,7 @@ from loopbudget.data import (IGNORE, VOCAB, Problem, cascade_probabilities, enco
                              sample_with_cascade, split_of, to_tensors, training_pool)
 from loopbudget.model import LoopedTransformer, exact_match, generate, loss_for
 from loopbudget.report import collect, table
+from loopbudget import scaling as synthesis
 from loopbudget import train as training
 from loopbudget.train import (DivergedError, TrainConfig, initial_state, learning_rate, sweep,
                               training_flops)
@@ -843,6 +844,77 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual((row["width"], row["heads"], row["digits"], row["train_pool_size"]),
                              (256, 4, 8, 32768))
             self.assertEqual((row["format"], row["cuda_graph"]), ("carries", True))
+
+
+def synthetic_run(root: Path, experiment: str, name: str, *, loops: int, final_lr: float,
+                  validation: float, evaluate: bool = True) -> None:
+    run = root / "runs" / experiment / name
+    run.mkdir(parents=True)
+    config = {"digits": 4, "width": 128, "heads": 4, "blocks": 2, "loops": loops, "budget": 12000,
+              "batch_size": 64, "lr": 0.003, "final_lr": final_lr, "init_seed": 7}
+    metrics = {"config": config, "steps": 12000 // (2 * loops), "parameters": 400141,
+               "approx_training_flops": 1.0e13, "history": [{"step": 12000 // (2 * loops)}],
+               "validation": {"buckets": {"0": {"accuracy": validation}}}}
+    (run / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+    if evaluate:
+        scores = {str(c): {"accuracy": 0.1 * c, "n": 400, "correct": 0} for c in range(5)}
+        other = {str(c): {"accuracy": 0.9, "n": 400, "correct": 0} for c in range(5)}
+        (run / "eval-test.json").write_text(json.dumps({
+            "per_bucket": 400, "results": {"1": {"buckets": other}, str(loops): {"buckets": scores}}}),
+            encoding="utf-8")
+
+
+class SynthesisTests(unittest.TestCase):
+    def test_collect_scores_trained_loops_on_the_primary_cascades_and_skips_unevaluated_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            synthetic_run(root, "exp1", "b2-l3-B12000-lr0.003-s7", loops=3, final_lr=0.1, validation=0.95)
+            synthetic_run(root, "exp4", "b2-l2-B12000-lr0.003-s7", loops=2, final_lr=1.0, validation=0.5)
+            synthetic_run(root, "exp6", "b2-l1-B12000-lr0.003-s7", loops=1, final_lr=0.1,
+                          validation=0.95, evaluate=False)
+            rows = synthesis.collect_runs(root)
+        self.assertEqual([r["experiment"] for r in rows], [1, 4])
+        first, second = rows
+        self.assertAlmostEqual(first["primary"], 25.0)  # mean of cascades 2 and 3 at 3 loops, not 1
+        self.assertEqual((first["depth"], first["block_steps"], first["schedule"]), (6, 12000, "cosine"))
+        self.assertEqual((first["learned"], second["learned"], second["schedule"]),
+                         (True, False, "constant"))
+
+    def test_primary_metric_excludes_the_single_answer_cascade(self) -> None:
+        eight = {c: float(c) for c in range(9)}
+        self.assertEqual(synthesis.primary_accuracy(8, eight), 4.5)
+        self.assertEqual(synthesis.primary_accuracy(4, eight), 2.5)
+        values = [10.0, 20.0, 30.0, 40.0, 50.0]
+        mean, low, high = synthesis.mean_interval(values)
+        half = 2.776 * 15.811388 / 5 ** 0.5
+        self.assertAlmostEqual(mean, 30.0)
+        self.assertAlmostEqual(low, 30.0 - half, places=2)
+        self.assertAlmostEqual(high, 30.0 + half, places=2)
+
+    def test_cells_never_merge_schedules_or_rates_but_join_seeds_across_experiments(self) -> None:
+        base = {"digits": 4, "answer_format": "plain", "train_max_cascade": 20, "schedule": "cosine",
+                "width": 128, "heads": 4, "blocks": 2, "loops": 1, "steps": 6000, "lr": 0.003,
+                "pool": 0, "cuda_graph": False, "parameters": 400141, "depth": 2,
+                "block_steps": 12000, "example_draws": 384000, "flops": 1e13, "learned": True}
+        rows = [{**base, "experiment": 1, "seed": 1, "primary": 10.0},
+                {**base, "experiment": 7, "seed": 6, "primary": 30.0},
+                {**base, "experiment": 4, "seed": 1, "primary": 50.0, "schedule": "constant"},
+                {**base, "experiment": 1, "seed": 1, "primary": 70.0, "lr": 0.001}]
+        summary = synthesis.cells(rows)
+        self.assertEqual(len(summary), 3)
+        merged = next(c for c in summary if c["schedule"] == "cosine" and c["lr"] == 0.003)
+        self.assertEqual((merged["seeds"], merged["mean"], merged["experiments"]), (2, 20.0, "1+7"))
+
+    def test_run_table_round_trips_unknown_learning_status(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            synthetic_run(root, "exp1", "b2-l1-B12000-lr0.003-s7", loops=1, final_lr=0.1, validation=0.95)
+            [row] = synthesis.collect_runs(root)
+            unknown = {**row, "learned": None, "experiment": 3}
+            synthesis.write_runs([row, unknown], root / "runs.csv")
+            first, second = synthesis.read_runs(root / "runs.csv")
+        self.assertEqual((first["learned"], second["learned"]), (True, None))
+        self.assertEqual((first["primary"], first["test_c4"], first["test_c5"]), (row["primary"], 40.0, None))
 
 
 if __name__ == "__main__":
