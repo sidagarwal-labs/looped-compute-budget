@@ -64,7 +64,12 @@ Experiment 10 (eight digits; equal optimizer updates):
 
 - **H15:** width 256 beats width 128 on cascades 2-7 when both get 48,000 updates and one loop.
 
-Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md), [Experiment 7](docs/protocol-7.md), [Experiment 8](docs/protocol-8.md), [Experiment 9](docs/protocol-9.md) and [Experiment 10](docs/protocol-10.md).
+Experiment 11 (eight digits; IsoFLOP study of 1, 2, 4 and 8 loops at five budgets from 24,000 to 384,000 block-steps):
+
+- **H16:** the loss-minimizing loop count grows with compute as a power law (positive exponent for the pooled data and for each seed alone, and at least a twofold change across the range).
+- **H17:** whether a run learns at all is better predicted by its number of optimizer updates than by its compute.
+
+Design, thresholds and commands are fixed in the protocols for [Experiment 1](docs/protocol.md), [Experiment 2](docs/protocol-2.md), [Experiment 3](docs/protocol-3.md), [Experiment 4](docs/protocol-4.md), [Experiment 5](docs/protocol-5.md), [Experiment 6](docs/protocol-6.md), [Experiment 7](docs/protocol-7.md), [Experiment 8](docs/protocol-8.md), [Experiment 9](docs/protocol-9.md), [Experiment 10](docs/protocol-10.md) and [Experiment 11](docs/protocol-11.md).
 
 ## Status
 
@@ -81,7 +86,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
 | [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
-
+| [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Pre-registered; running (120 grid runs, interim reports per budget in [results](results/experiment-11/)) |
 | [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no new training): no scaling law is supported |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
@@ -241,7 +246,7 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 
 | Path | Contents |
 | --- | --- |
-| [loopbudget/](loopbudget/) | Data, model, training, sweeps, reports and decision rules for Experiment 1 onward; `scaling.py` and `scaling_plots.py` build the cross-experiment synthesis |
+| [loopbudget/](loopbudget/) | Data, model, training, sweeps, reports and decision rules for Experiment 1 onward; `scaling.py` and `scaling_plots.py` build the cross-experiment synthesis; `isoflop.py` holds the Experiment 11 rules and law fit |
 | [scripts/](scripts/) | End-to-end experiment runners and `analyze_scaling.py` |
 | [pilot/](pilot/) | Frozen Experiment 0 code |
 | [docs/](docs/) | Protocol, reports and [related work](docs/related-work.md) |
@@ -251,10 +256,9 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 ## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- Recommended next experiment (not started; it needs a pre-registered protocol and a pinned clean worktree first): **eight-digit loops at equal updates.** Give width-128 models with 3 loops the same 48,000 optimizer updates that Experiment 10's 1-loop arm used (seeds 401–405), with the 3-loop rate chosen on validation seeds. The cross-experiment tables show learning is gated by update count and that the matched-FLOP eight-digit comparisons gave the looped model fewer updates, so this is the cleanest open test of whether loops help once learning is not the bottleneck. Estimated cost is about 6 minutes per run, 1–2 hours in total, but the looped arm spends 3× the FLOPs.
-- Then, only if that is stable: a narrow width-256 optimization diagnostic (rate, warmup, longer training) to explain why it lagged, and a rate extension above 0.006 for the one-loop width-128 cells that ended on the grid edge.
+- **Running: [Experiment 11](docs/protocol-11.md), compute-optimal loop counts.** It trains 1, 2, 4 and 8 loops at five budgets that double from 24,000 to 384,000 block-steps (eight digits, width 128, three learning rates, two seeds) and fits the loss-minimizing loop count at each budget, as Chinchilla-style IsoFLOP studies do for model size. The lattice also contains the previously recommended equal-update comparison: cells with the same number of updates but different loop counts (for example 48,000 updates at 1, 2 and 4 loops).
+- Then, depending on the result: a narrow width-256 optimization diagnostic, and pre-registered input-injection and adaptive-halting follow-ups.
 - Replicate any stable signal at another scale or task before renting more compute.
-- Consider input injection and adaptive halting as separate, pre-registered follow-ups.
 
 ## License
 

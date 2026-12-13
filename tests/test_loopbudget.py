@@ -5,6 +5,7 @@ from datetime import datetime
 import gc
 import io
 import json
+import math
 from pathlib import Path
 import random
 import tempfile
@@ -18,6 +19,7 @@ import urllib.request
 import torch
 
 from loopbudget import dashboard
+from loopbudget import isoflop
 from loopbudget.analysis import (arm_scores, best_loops, compare_arms, evaluate_hypotheses,
                                  final_scores, loop_slope, onset_steps, select_learning_rates,
                                  select_onset_rates)
@@ -915,6 +917,95 @@ class SynthesisTests(unittest.TestCase):
             first, second = synthesis.read_runs(root / "runs.csv")
         self.assertEqual((first["learned"], second["learned"]), (True, None))
         self.assertEqual((first["primary"], first["test_c4"], first["test_c5"]), (row["primary"], 40.0, None))
+
+
+class IsoflopTests(unittest.TestCase):
+    LATTICE = [(loops, budget) for budget in (24_000, 48_000, 96_000, 192_000, 384_000)
+               for loops in (1, 2, 4, 8)]
+
+    def test_loss_evaluation_matches_the_training_loss_and_is_written_once(self) -> None:
+        torch.manual_seed(0)
+        config = TrainConfig(digits=3, width=16, heads=2, blocks=1, loops=2, budget=8,
+                             batch_size=4, evaluations=1, eval_per_bucket=5)
+        device = torch.device("cpu")
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory) / "run"
+            training.train(config, run, device, log=lambda message: None)
+            path = training.evaluate_losses(run, "test", device, 6, eval_seed=11)
+            report = json.loads(path.read_text(encoding="utf-8"))
+            _, model = training.load_run(run, device)
+            model.eval()
+            for cascade, problems in evaluation_set("test", 3, 6, 11).items():
+                inputs, targets = to_tensors(problems, device)
+                with torch.no_grad():
+                    expected = loss_for(model, inputs, targets).item()
+                self.assertAlmostEqual(report["losses"][str(cascade)], expected, places=5)
+            self.assertEqual((report["trained_loops"], report["eval_seed"], report["per_bucket"]),
+                             (2, 11, 6))
+            with self.assertRaises(FileExistsError):
+                training.evaluate_losses(run, "test", device, 6, eval_seed=11)
+
+    def test_quadratic_optimum_interpolates_or_falls_back_to_the_best_point(self) -> None:
+        xs = [0.0, 1.0, 2.0, 3.0]
+        x, interior = isoflop.quadratic_optimum(xs, [(x - 1.3) ** 2 for x in xs])
+        self.assertAlmostEqual(x, 1.3)
+        self.assertTrue(interior)
+        x, interior = isoflop.quadratic_optimum(xs, [-(x - 2.2) ** 2 for x in xs], minimize=False)
+        self.assertAlmostEqual(x, 2.2)
+        self.assertEqual(isoflop.quadratic_optimum(xs, [4.0, 3.0, 2.0, 1.0]), (3.0, False))
+        self.assertEqual(isoflop.quadratic_optimum(xs, [1.0, 2.0, 2.0, 1.0]), (0.0, False))
+        values = {(loops, 1): (math.log2(loops) - 1.5) ** 2 for loops in (1, 2, 4, 8)}
+        [(best, interior)] = isoflop.optimal_loops(values).values()
+        self.assertAlmostEqual(best, 2 ** 1.5)
+
+    def test_h16_needs_every_seed_to_agree_and_a_twofold_change(self) -> None:
+        budgets = [24_000, 48_000, 96_000, 192_000, 384_000]
+        rising = dict(zip(budgets, [1.5, 2.0, 3.0, 4.0, 6.0]))
+        falling = dict(zip(budgets, [6.0, 4.0, 3.0, 2.0, 1.5]))
+        decision = isoflop.decide_h16(rising, [rising, rising])
+        self.assertEqual(decision["verdict"], "supported")
+        self.assertAlmostEqual(decision["ratio"], 4.0)
+        self.assertEqual(isoflop.decide_h16(rising, [rising, falling])["verdict"], "not supported")
+        self.assertEqual(isoflop.decide_h16(falling, [falling, falling])["verdict"],
+                         "optimal loops shrink with compute")
+        shallow = dict(zip(budgets, [2.0, 2.2, 2.5, 3.0, 3.5]))
+        self.assertEqual(isoflop.decide_h16(shallow, [shallow, shallow])["verdict"], "not supported")
+
+    def test_h17_compares_update_and_compute_thresholds_per_rate(self) -> None:
+        def runs(learned):
+            return [{"lr": lr, "updates": budget // (2 * loops), "block_steps": budget,
+                     "learned": learned(lr, loops, budget)}
+                    for lr in (1e-3, 3e-3) for loops, budget in self.LATTICE]
+
+        by_updates = isoflop.decide_h17(runs(lambda lr, l, b: b // (2 * l) >= (6000 if lr == 1e-3 else 3000)))
+        self.assertEqual((by_updates["verdict"], by_updates["errors"]["updates"]), ("supported", 0))
+        self.assertGreater(by_updates["errors"]["block_steps"], 0)
+        self.assertEqual(by_updates["by_rate"][3e-3]["updates"]["threshold"], 3000)
+        by_compute = isoflop.decide_h17(runs(lambda lr, l, b: b >= 96_000))
+        self.assertEqual(by_compute["verdict"], "compute gates learning")
+
+    def test_separable_fit_recovers_known_constants_and_its_optimal_loop_count(self) -> None:
+        updates = [budget // (2 * loops) for loops, budget in self.LATTICE]
+        loops = [loops for loops, _ in self.LATTICE]
+        u0 = math.exp(sum(math.log(u) for u in updates) / len(updates))
+        truth = {"E": 0.05, "A": 0.4, "B": 0.3, "alpha": 0.5, "beta": 1.0, "u0": u0}
+        losses = isoflop.predict_separable(truth, updates, loops)
+        fit = isoflop.fit_separable(updates, loops, losses)
+        for key in ("E", "A", "B", "alpha", "beta"):
+            self.assertAlmostEqual(fit[key], truth[key], places=4)
+        self.assertAlmostEqual(fit["exponent"], 1 / 3, places=4)
+        budget = 96_000
+        candidates = [2 ** (i / 1000) for i in range(0, 6001)]
+        predicted = isoflop.predict_separable(fit, [budget / (2 * l) for l in candidates], candidates)
+        brute = candidates[int(predicted.argmin())]
+        self.assertAlmostEqual(isoflop.separable_optimal_loops(fit, budget), brute, delta=0.01 * brute)
+
+    def test_runner_selects_the_lowest_validation_loss_and_breaks_ties_low(self) -> None:
+        from scripts import run_experiment_11 as study
+        self.assertEqual(study.pick_rate({1e-3: [0.5, 0.7], 3e-3: [0.4, 0.6], 6e-3: [0.9, 0.1]}), 3e-3)
+        self.assertEqual(study.pick_rate({6e-3: [0.2], 1e-3: [0.2]}), 1e-3)
+        plan = study.study_plan()
+        self.assertEqual(sorted(c["updates"] for c in plan["cells"])[::19], [1500, 192_000])
 
 
 if __name__ == "__main__":

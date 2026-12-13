@@ -20,9 +20,9 @@ from typing import Callable
 import torch
 from torch import nn
 
-from loopbudget.data import (ANSWER_FORMATS, EVAL_SEED, VOCAB, Problem, cascade_probabilities,
-                             evaluation_set, input_length, sample_train, to_tensors,
-                             training_pool)
+from loopbudget.data import (ANSWER_FORMATS, EVAL_SEED, IGNORE, VOCAB, Problem,
+                             cascade_probabilities, evaluation_set, input_length, sample_train,
+                             to_tensors, training_pool)
 from loopbudget.model import LoopedTransformer, exact_match, loss_for
 
 
@@ -145,6 +145,26 @@ def score_buckets(model: LoopedTransformer, buckets: dict[int, list[Problem]],
     return {"buckets": scores, "summary": {
         "natural": sum(w * a for w, a in zip(weights, accuracies)),
         "macro": sum(accuracies) / len(accuracies)}}
+
+
+@torch.no_grad()
+def bucket_losses(model: LoopedTransformer, buckets: dict[int, list[Problem]],
+                  device: torch.device, loops: int | None = None,
+                  answer_format: str = "plain", batch_size: int = 1024) -> dict[str, float]:
+    """Teacher-forced mean cross-entropy (nats) per scored output token, by cascade bucket."""
+    model.eval()
+    losses = {}
+    for cascade, problems in buckets.items():
+        total, tokens = 0.0, 0
+        for offset in range(0, len(problems), batch_size):
+            inputs, targets = to_tensors(problems[offset:offset + batch_size], device,
+                                         answer_format)
+            logits = model(inputs, loops).reshape(-1, len(VOCAB))
+            total += nn.functional.cross_entropy(logits, targets.reshape(-1),
+                                                 ignore_index=IGNORE, reduction="sum").item()
+            tokens += int((targets != IGNORE).sum())
+        losses[str(cascade)] = total / tokens
+    return losses
 
 
 def synchronize(device: torch.device) -> None:
@@ -414,6 +434,23 @@ def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
         "checkpoint_sha256": hashlib.sha256((run / "checkpoint.pt").read_bytes()).hexdigest(),
         "results": {str(count): score_buckets(model, buckets, device, count, config.answer_format)
                     for count in (loops or [config.loops])},
+    })
+    return path
+
+
+def evaluate_losses(run: Path, split: str, device: torch.device, per_bucket: int,
+                    eval_seed: int = EVAL_SEED) -> Path:
+    """Write eval-<split>-loss.json: per-bucket output-token loss at the trained loop count."""
+    path = run / f"eval-{split}-loss.json"
+    if path.exists():
+        raise FileExistsError(f"{path} exists; delete it deliberately to rescore")
+    config, model = load_run(run, device)
+    buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
+    write_json(path, {
+        "split": split, "per_bucket": per_bucket, "eval_seed": eval_seed,
+        "trained_loops": config.loops,
+        "checkpoint_sha256": hashlib.sha256((run / "checkpoint.pt").read_bytes()).hexdigest(),
+        "losses": bucket_losses(model, buckets, device, answer_format=config.answer_format),
     })
     return path
 

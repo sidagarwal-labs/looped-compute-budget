@@ -466,3 +466,33 @@ what comes next.
   arm used (seeds 401-405), with the rate chosen on validation seeds;
   about 6 minutes per run, 1-2 hours in total. Pre-register the protocol and
   run it from a pinned clean worktree before launching anything.
+
+## 2026-12-13: Experiment 11 pre-registered (compute-optimal loop counts)
+
+- **Why:** every earlier comparison measured loops at one or two budgets, and
+  the synthesis found the loop effect changes with budget but could not fit
+  any law from mixed protocols. A Chinchilla-style IsoFLOP design measures the
+  full loss-against-loops curve at each of several budgets under one protocol.
+- **Design** ([protocol](protocol-11.md)): eight digits, width 128, two stored
+  blocks; loops 1, 2, 4, 8; budgets 24,000-384,000 block-steps (doubling);
+  rates 0.001, 0.003, 0.006 chosen per cell on validation loss, with one edge
+  extension; seeds 501 and 502; test seed 20261213. 120 grid runs plus
+  extensions. Updates per run form a lattice from 1,500 to 192,000, so cells
+  on an anti-diagonal share their update count.
+- **Hypotheses:** H16, the loss-minimizing loop count L* grows with compute as
+  a power law (all slopes positive, at least a twofold change); H17, whether a
+  run learns is better predicted by updates than by compute. E1 (exploratory)
+  fits loss = E + A (U/u0)^-alpha + B L^-beta and predicts the largest budget
+  from the smaller four.
+- **Primary metric:** test output-token cross-entropy on cascades 2-7 (loss
+  keeps moving when accuracy saturates at 0% or 100%). Accuracy is secondary.
+- **Code:** `loopbudget/isoflop.py` (decision rules and law fit),
+  `evaluate_losses` in `loopbudget/train.py` (new, opt-in) and
+  `scripts/run_experiment_11.py`. Six new unit tests; a CPU smoke run of the
+  whole pipeline, including resume, reproduced identical outputs.
+- **Throughput:** with CUDA graphs the GPU is the bottleneck: 1, 3 and 4
+  workers took 35.8, 36.3 and 33.1 s per benchmark run. The study uses two
+  workers; the worker count changes only wall time. Estimated 7-10 hours,
+  including evaluation and edge extensions.
+- **Next:** launch from a pinned clean worktree; interim reports appear after
+  each budget in `results/experiment-11/`.
