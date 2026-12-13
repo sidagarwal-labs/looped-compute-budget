@@ -496,3 +496,7 @@ what comes next.
   including evaluation and edge extensions.
 - **Next:** launch from a pinned clean worktree; interim reports appear after
   each budget in `results/experiment-11/`.
+- **Launched** 2026-12-13 01:25 from the detached worktree
+  `looped-compute-budget-exp11` pinned at `29c3791` (clean), outputs in this
+  checkout, two workers. A game was using the GPU at launch, so wall time is
+  about 2.5 times the benchmark; this affects timing only.
