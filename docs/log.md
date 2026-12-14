@@ -500,3 +500,21 @@ what comes next.
   `looped-compute-budget-exp11` pinned at `29c3791` (clean), outputs in this
   checkout, two workers. A game was using the GPU at launch, so wall time is
   about 2.5 times the benchmark; this affects timing only.
+- **Interrupted and resumed (infrastructure, not a run outcome).** At
+  01:48:14 the NVIDIA driver logged an error (`nvlddmkm` event 153, the only
+  one on record) while a game and both workers shared the GPU; the training
+  processes stopped without a Python error and the machine was later
+  rebooted. 21 of the 24 first-budget runs had finished; two 8-loop runs
+  (seed 502, rates 0.001 and 0.003) had started and left empty directories.
+  No rate had been selected and nothing had been scored.
+- Before resuming, re-trained one finished run (8 loops, rate 0.001, seed
+  501) from the pinned code into a temporary directory with one worker after
+  the reboot: the checkpoint SHA-256 (`3c78a9a6...58e1`) and final training
+  loss were identical to the original two-worker run. Redoing an interrupted
+  run therefore repeats the same computation rather than re-drawing it.
+- Resumed at 22:49 from the same pinned worktree and environment (the runner
+  checks both), after removing the stale lock whose process no longer
+  existed. The runner skipped the 21 finished runs and restarted the partial
+  ones from scratch, as `sweep` does by design. To lower the risk of another
+  driver reset, it now uses **one worker** instead of two; the worker count
+  changes wall time only (benchmark: under 8% throughput difference).
