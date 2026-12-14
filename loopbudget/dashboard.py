@@ -23,7 +23,7 @@ WORKER = re.compile(r"^\[w(\d+)\] (.*)$")
 START = re.compile(r"^(\S+): parameters=([\d,]+) steps=([\d,]+) block_applications=(\d+)")
 STEP = re.compile(r"^\s+step=\s*(\d+) loss=(\S+) natural=(\S+)((?: c\d+=\S+)+)")
 SWEEP = re.compile(r"^\[(\d+)/(\d+)\] (skip finished )?(\S+)$")
-STAGE = re.compile(r"^(Stage \d+|Training:|Waiting|Done)")
+STAGE = re.compile(r"^(Stage (?:\d+|[a-z]+:)|Training:|Waiting|Done)")
 RUN_NAME = re.compile(r"^b(\d+)-l(\d+)-B(\d+)-lr([\d.e-]+)-s(\d+)")
 QUIET_MINUTES = 15
 FILE_TYPES = {".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8",

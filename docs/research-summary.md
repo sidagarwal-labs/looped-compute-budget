@@ -2,11 +2,11 @@
 
 **As of 2026-12-14. Experiments 0-11 and a cross-experiment synthesis are complete. Experiment 11 gave the project's first supported scaling result.**
 
-**Next study registered:** [Experiment 12](protocol-12.md) broadens width to 512
+**Now running:** [Experiment 12](protocol-12.md) broadens width to 512
 (6.32M parameters), stored blocks to 8, tasks to 16 digits, finite pools to
 1,048,576 pairs, and the recurrent-compute grid to 768,000 block-steps / 16 loops.
 It uses 17 controlled cells and five fresh confirmation seeds per cell. These are
-planned experiments, not additional findings; the stages do not combine every maximum.
+ongoing experiments, not additional findings; the stages do not combine every maximum.
 
 ## The short version
 

@@ -597,3 +597,10 @@ what comes next.
 - **Next:** publish registration, pin a clean worktree and launch one worker.
   The finite pipeline stops after all 187-221 runs, or on an infrastructure
   error; it never automatically launches another study.
+- **Launched at 12:44 local time** from clean detached worktree
+  `looped-compute-budget-exp12`, pinned to published registration `9c86663`.
+  The live frozen design matches the published design; source provenance
+  records a clean tree. One worker began capacity-stage rate selection.
+- The dashboard initially omitted the stage name because it accepted only
+  numbered `Stage` labels. Its reader now accepts the new named stages too,
+  with regression coverage; this changes monitoring only, not pinned training.

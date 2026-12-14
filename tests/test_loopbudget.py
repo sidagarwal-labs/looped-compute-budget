@@ -734,6 +734,11 @@ class DashboardTests(unittest.TestCase):
             rerun = dashboard.pipeline_summary(log, datetime(2026, 12, 8, 10, 3, 5))
             self.assertEqual((rerun["status"], [r["name"] for r in rerun["active"]]),
                              ("running", ["b2-l1-B100-lr0.001-s7"]))
+            for stage in ("capacity", "length", "data", "compute"):
+                label = f"Stage {stage}: validation-only rate selection"
+                named = dashboard.parse_log(LOG.replace("Stage 1: rate grid", label))
+                self.assertEqual(named["stage"], label)
+                self.assertEqual(named["unfinished"][0]["stage"], label)
 
     def test_parallel_workers_each_have_a_live_run(self) -> None:
         start = "parameters=1,000 steps=100 block_applications=2 device=cuda"
