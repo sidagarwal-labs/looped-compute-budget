@@ -545,9 +545,11 @@ what comes next.
     the size depends on interpolation between powers of two.
   - At 384k, seed 501's best is 8 loops and seed 502's is 4.
   - Updates at the fitted optimum grow as compute^0.517.
-- **One-loop dip at 384k explained.** At 96k and above, 19 of 22 one-loop runs
+- **One-loop dip at 384k inspected.** At 96k and above, 19 of 22 one-loop runs
   scored 29-56%, and 3 (all seed 501) broke through to 84-93%. The 192k cell
-  contains one breakthrough (92.7%), which makes 384k look like a decline.
+  contains one breakthrough (92.7%), making the comparison sensitive to seed
+  variation. Two seeds do not establish whether the decline is noise or a
+  genuine budget or optimization effect.
 - **Update gate across all 142 runs:** 0/20 learned with 3,000 updates or
   fewer, 4/20 at 6,000, 18/28 at 12,000, and 71/74 at 24,000 or more.
 - **Synthesis updated.** Experiment 11 test-scores every rate, so the
@@ -558,3 +560,9 @@ what comes next.
   `loops.png` and `parameters.png` are unchanged.
 - **Next:** replicate before generalizing. Fresh seeds plus 3 and 6 loops at
   96k-384k, a 768k budget with 16 loops, and a second width or task.
+- **Final evidence check:** all 54 package tests pass and an independent
+  recomputation reproduces the selected rates, cell values, optima and H17
+  thresholds. Clarified the showcase wording: H16 supports increasing
+  optimal loops under its registered rule; it does not select a power law
+  over stepwise or other increasing relationships. The exponent is a
+  candidate fit, not a separately replicated law.

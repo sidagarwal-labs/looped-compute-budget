@@ -95,7 +95,7 @@ receive fewer updates to account for their extra tokens; inference cost is not m
 | [9: controlled scaling](protocol-9.md) | At eight digits, do width, loops, compute or data pools help? | No pre-registered advantage; the width-256 comparison was learning-limited ([results](../results/experiment-9/analysis.md)) |
 | [10: width at equal updates](protocol-10.md) | Does width 256 help when both widths get 48,000 updates? | No: width 128 scored 65.1% against 47.7%, a -17.4 point gap for width 256 ([results](../results/experiment-10/analysis.md)) |
 | [11: compute-optimal loops](protocol-11.md) | Does the best loop count grow with compute (IsoFLOP curves, 1-8 loops, 24k-384k block-steps)? | Yes: H16 supported, fitted L* ~ compute^0.48; the update-gate test H17 narrowly missed ([results](../results/experiment-11/analysis.md)) |
-| [Synthesis](../results/scaling/analysis.md) | What do all runs show together? | Descriptive regularities only when pooled (below); the controlled law comes from Experiment 11 |
+| [Synthesis](../results/scaling/analysis.md) | What do all runs show together? | Descriptive regularities only when pooled (below); the candidate scaling relationship comes from Experiment 11 |
 
 ### Latest result: our strongest controlled loop comparison
 
@@ -145,10 +145,11 @@ reproduced the published paired gaps for Experiments 1, 6, 7 and 8.
 
 What holds across the data:
 
-- **Pooling does not give a law; a controlled grid does.** At a fixed number of updates,
+- **Pooling does not establish a law.** At a fixed number of updates,
   pooled accuracy runs from about 5% to 85% depending on loops and rate. Two widths, mixed
   loop counts, rate-edge cells, unlearned seeds and mixed protocols cannot identify an
-  exponent. Experiment 11 (below) was designed for this, and found one.
+  exponent. Experiment 11 (below) separately estimates one on a controlled grid; its
+  decision rule does not distinguish a power law from other increasing relationships.
 - **Loops at matched block-steps depend on the budget.** One loop is best or tied at
   12,000-24,000 block-steps, 2-3 loops match or slightly lead at 48,000, and 2-4 loops lead
   at 96,000; six loops are never best.
@@ -185,13 +186,14 @@ Experiment 11 asked Chinchilla's question with loops in place of parameters.
 - **H16 supported.** The pooled exponent was +0.483 (L* ~ compute^0.48). It was positive
   for each seed alone (+0.700 and +0.459), and L* rose 3.49x. Hard accuracy agreed (+0.504).
   An independent script that does not import the project code reproduced every selected
-  rate, cell, optimum and exponent.
-- **The direction is robust; the size is not pinned down** ([robustness](../results/experiment-11/robustness.md),
+  rate, cell, optimum and exponent. This verifies the calculation, not independent
+  replication: H16 tests the direction and size of the change, not the power-law form.
+- **The direction is consistent across checks; the size is not pinned down** ([robustness](../results/experiment-11/robustness.md),
   post hoc). Each fixed rate gives +0.41 to +0.72. Dropping any one budget gives +0.43 to
   +0.61. The best measured grid point alone gives +0.30, and a local three-point parabola
   gives +0.39. At 384k the seeds disagree on the best loop count (8 against 4), and the
   pooled best measured cell is 2.
-- **Updates gate learning; then loops help** (H17 narrowly not supported).
+- **An update gate remains a hypothesis** (H17 narrowly not supported).
   - Across all 142 runs, those with 3,000 updates or fewer never learned (0/20), and 71/74
     with at least 24,000 did.
   - The registered test asked whether an update threshold classifies learning better than
@@ -201,7 +203,8 @@ Experiment 11 asked Chinchilla's question with loops in place of parameters.
     24,000 updates, hard accuracy was 57.1%, 58.3%, 74.8% and 86.5% for 1, 2, 4 and 8 loops.
 - **One loop usually stalls.** At 96k and above, 19 of 22 one-loop runs (all rates) scored
   29-56% hard accuracy. Three, all with seed 501, broke through to 84-93%. The 384k cell's dip
-  is therefore seed noise: the 192k cell includes one of the breakthroughs (92.7%). One loop
+  is sensitive to seed variation: the 192k cell includes one of the breakthroughs (92.7%).
+  Two seeds do not isolate noise from a genuine budget or optimization effect. One loop
   can solve the task but rarely does. At 192k and 384k, across all rates, 9 of 16 two-loop
   runs reached 80% or more, against 2 of 16 one-loop runs.
 - **Chinchilla-like split.** Under the registered fit, updates at the optimum grow as
@@ -285,13 +288,13 @@ It also prevents treating five noisy seeds or a lucky learning rate as a general
 
 That is a defensible, bounded research result and a strong portfolio story. We have
 **not established that it is novel in the literature or a universal scaling law**: the
-loop law is one task, one width and two seeds.
+candidate relationship is one task, one width and two seeds.
 
 Important limits:
 
 - Addition only (four and eight digits), two widths, five confirmation seeds, no
   large-language-model experiments.
-- The loop law's exponent depends on how the optimum is read off a grid of powers of two
+- The candidate exponent depends on how the optimum is read off a grid of powers of two
   (+0.30 to +0.72 across post hoc variants). Its two smallest budgets sit at the 1-loop edge.
 - The latest baseline's selected rate is still at the grid edge.
 - The new test sample has 18/800 primary problems in common with the old one; the test
@@ -304,7 +307,7 @@ Important limits:
 
 Experiment 11 included the equal-update comparison previously recommended here. Next:
 
-1. **Replicate the loop law (recommended).** The cheapest strong test is the same IsoFLOP
+1. **Replicate the candidate relationship (recommended).** The cheapest strong test is the same IsoFLOP
    grid with fresh seeds plus 3 and 6 loops at 96k-384k, so the optimum is measured rather
    than interpolated. Then transfer it to width 256 or the four-digit task.
 2. **Extend the range.** Add 768k (and 16 loops) to check that L* keeps rising and to move

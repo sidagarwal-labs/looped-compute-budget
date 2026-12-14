@@ -33,7 +33,10 @@ How large the exponent is depends on how the optimum is read off the grid of 1, 
 - **A local three-point parabola:** 1 → 2.71 (+0.39).
 - **Each seed alone:** both seeds' best measured loop count grew by the largest budget (seed 501: 1 → 8; seed 502: 1 → 4), but they disagreed there.
 
-The direction is robust. The exact exponent is not yet pinned down.
+The direction is consistent across these checks. The exact exponent is not yet pinned down.
+H16 tests an increasing fitted optimum, not whether a power law fits better than a
+stepwise or other increasing relationship. This is a **candidate scaling relationship**,
+not an established law or an independently replicated exponent.
 
 ![IsoFLOP curves: hard loss and accuracy against loop count at five budgets, and the optimal loop count against compute](results/experiment-11/isoflop.png)
 
@@ -136,7 +139,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
 | [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
 | [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Done: H16 supported (fitted L* ∝ compute^0.48, 1 → 3.5 loops over 16× compute; best measured 1 → 2); H17 narrowly not supported (89.2% against a 90% bar) ([results](results/experiment-11/analysis.md)) |
-| [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). The only supported law is Experiment 11's registered result |
+| [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). Experiment 11 separately supports increasing optimal loops, with a candidate power-law fit |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
 Progress is recorded in the [research log](docs/log.md). Experiment 10 is a
@@ -155,7 +158,7 @@ More views: [parameters and weight sharing](results/scaling/parameters.png) and 
 
 What the figures do and do not show:
 
-- **Pooling experiments does not give a scaling law; the controlled study does.** Across experiments, accuracy is not a single function of compute or of updates. At the same number of updates it ranges from about 5% to 85% depending on loops and learning rate. These pooled data have two widths, at most five loop counts, grid-edge learning rates, unlearned seeds and different protocols, so no exponent is fitted to them. The one supported law, that the optimal loop count grows with compute (registered fit: compute^0.48), comes from Experiment 11's single controlled grid ([above](#main-result-the-compute-optimal-loop-count-grows-with-compute)). Configurations that differ in schedule, rate, task, format or numerics are never pooled; the same configuration and seed gave different results under Experiment 1's cosine schedule and Experiment 4's constant rate.
+- **Pooling experiments does not establish a scaling law.** Across experiments, accuracy is not a single function of compute or of updates. At the same number of updates it ranges from about 5% to 85% depending on loops and learning rate. These pooled data have two widths, mixed loop counts, grid-edge learning rates, unlearned seeds and different protocols, so no exponent is fitted to them. Experiment 11's controlled grid supports increasing optimal loops and a candidate fit (compute^0.48), not a uniquely established power-law form ([above](#main-result-the-compute-optimal-loop-count-grows-with-compute)). Configurations that differ in schedule, rate, task, format or numerics are never pooled; the same configuration and seed gave different results under Experiment 1's cosine schedule and Experiment 4's constant rate.
 - **The effect of loops at matched block-steps depends on the budget.** At 12,000–24,000 block-steps one loop is best or tied; at 48,000, 2–3 loops match or slightly beat it (84.1% for 3 loops against 81.8% for 1 loop, rate 0.001); at 96,000, 2–4 loops lead (97.6% for 2 loops at rate 0.003). Six loops are never the best configuration and are far behind at 12,000–48,000 block-steps (at most 36.1%). Rates and seeds differ across budgets, so this is a pattern across separate experiments, not one controlled curve.
 - **Learning looks gated by the number of optimizer updates.** On the four-digit task, runs with at least 8,000 updates learned in 80 of 80 cases, whatever the loop count, while runs with fewer than 4,000 updates learned in 4 of 35. This is observational because rates and loops are mixed. It is consistent with looped models losing at small matched budgets because they get fewer updates.
 - **Representation dominates.** Written carries and reversed answers scored 100% at every compute level tested, including cascades never seen in training. The plain format ranged from 30% to 89% on seen cascades and was 55.5% on unseen cascades.
