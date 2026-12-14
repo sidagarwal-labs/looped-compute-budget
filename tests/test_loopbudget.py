@@ -942,6 +942,40 @@ class MultidimensionalScalingTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         torch.set_num_threads(1)
 
+    def test_screen_keeps_full_cell_budgets_but_uses_under_ten_percent_of_updates(self) -> None:
+        from scripts import run_experiment_12 as study, screen_scaling as screen
+        plan = study.study_plan()
+        configs = screen.screen_configs(plan)
+        self.assertEqual(len(configs), len(plan["cells"]))
+        minimum_updates = 0
+        for cell in plan["cells"]:
+            config = configs[cell["id"]]
+            seed = plan["selection_seeds"][0]
+            self.assertEqual(config, replace(TrainConfig(**cell["config"]), init_seed=seed, data_seed=seed))
+            repeats = len(cell["grid"]) * len(plan["selection_seeds"]) + len(plan["confirmation_seeds"])
+            minimum_updates += repeats * config.steps
+        self.assertLess(sum(c.steps for c in configs.values()), 0.10 * minimum_updates)
+
+    def test_screen_is_validation_only_restartable_and_excludes_the_registered_worker(self) -> None:
+        from scripts import run_experiment_12 as study, screen_scaling as screen
+        plan = study.study_plan(smoke=True)
+        plan["cells"] = [c for c in plan["cells"] if c["id"] in ("baseline", "digits-4")]
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            with study.study_lock(runs / "exp12-smoke.lock"):
+                with self.assertRaisesRegex(RuntimeError, "Study lock exists"):
+                    screen.train_screen(root, plan)
+                self.assertEqual(screen.preview(root, plan, training.environment(torch.device("cpu"))), [])
+            rows = screen.train_screen(root, plan)
+            self.assertEqual(len(rows), 2)
+            self.assertFalse(list(runs.rglob("eval-test*.json")))
+            self.assertFalse((runs / "exp12-smoke-select").exists())
+            self.assertFalse((runs / "exp12-smoke").exists())
+            with mock.patch.object(training, "train", side_effect=AssertionError("unexpected retraining")):
+                self.assertEqual(screen.train_screen(root, plan), rows)
+
     def test_scaling_plan_preserves_exposure_and_separates_the_matched_budget_sweep(self) -> None:
         from scripts import run_experiment_12 as study
         from loopbudget.model import CONTEXT
@@ -967,7 +1001,7 @@ class MultidimensionalScalingTests(unittest.TestCase):
         self.assertLess((max(flops) - min(flops)) / max(flops), 0.004)
 
     def test_staged_selection_confirmation_and_mixed_length_exports_reject_tampering(self) -> None:
-        from scripts import run_experiment_12 as study
+        from scripts import run_experiment_12 as study, screen_scaling as screen
         plan = study.study_plan(smoke=True)
         plan["cells"] = [c for c in plan["cells"] if c["id"] in ("baseline", "digits-4")]
         plan["stages"] = ["capacity", "length"]
@@ -987,6 +1021,10 @@ class MultidimensionalScalingTests(unittest.TestCase):
                 self.assertEqual(row["test_c4"] is None, row["digits"] == 3)
                 self.assertEqual(row["common_accuracy"], row["test_c2"])
             self.assertFalse(list((root / "runs" / "exp12-smoke-select").glob("*\\eval-test*.json")))
+            preview = screen.preview(root, plan, source)
+            self.assertEqual([r["cell"] for r in preview], ["baseline", "digits-4"])
+            for row in preview:
+                self.assertEqual((row["seed"], row["lr"]), (plan["selection_seeds"][0], 0.001))
             study.write_results(root, results, plan, source)
             self.assertIn("SMOKE ONLY", (results / "analysis.md").read_text(encoding="utf-8"))
             self.assertTrue((results / "scaling.png").is_file())

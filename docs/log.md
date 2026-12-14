@@ -604,3 +604,44 @@ what comes next.
 - The dashboard initially omitted the stage name because it accepted only
   numbered `Stage` labels. Its reader now accepts the new named stages too,
   with regression coverage; this changes monitoring only, not pinned training.
+
+## 2026-12-14: fast validation screen
+
+The registered Experiment 12 is unchanged. Its 17 configurations each cost
+six to eight rate-selection runs and five confirmation runs. From the
+[calibration](../results/experiment-12/timing.json), a single pass costs
+3.22 hours; 11-13 passes cost 35.4-41.9 hours before extra overhead. The
+high-budget compute stage alone accounts for 21.2-25.0 hours. The training loop
+(including data generation) accounts for 98.7% of the projected time. During
+capacity selection, width 128 averaged 3.9 training minutes over six runs and
+the first width-512 run took 29.6 minutes. Both use 48,000 updates. The RTX 2070
+was at 99% utilization when sampled. Additional parallel CUDA-graph workers
+did not improve throughput in the earlier benchmark.
+
+[screen_scaling.py](../scripts/screen_scaling.py) gives a cheaper first look.
+One full-budget run at rate 0.001 with the first selection seed for every cell
+uses 1,464,000 updates vs 16,104,000-19,032,000 allocated by the full design.
+The default command reads matching local records only; `--train` explicitly runs
+a separate screen. No test scoring, automated pruning or rate selection.
+The estimated savings are from fewer runs, not an optimization of training.
+
+Retrospective check using the first selection seed and rate 0.001 in each older
+cell. Screen times sum logged intervals from each matching run start to the
+next run start. Full times include the entire pipeline through scoring. These
+are replays of existing logs, not fresh standalone wall-clock benchmarks.
+
+| Study | Screen / full runs | Screen / full minutes | Mean absolute gap (points) |
+| --- | ---: | ---: | ---: |
+| 9 | 10 / 161 | 25.4 / 413.4 | 19.8 |
+| 10 | 2 / 34 | 10.0 / 165.3 | 21.3 |
+
+Gap = absolute difference between that run's validation accuracy and the
+tuned five-seed mean test accuracy on cascades 2-7, averaged over cells.
+It includes rate, seed and sample differences. For instance, the low-budget
+width-128 screen in Experiment 9 favored three loops over one; confirmation
+reversed the ranking. Use the screen for diagnostics, not research claims.
+
+Four targeted tests passed. A separate 13-cell CPU smoke run covered all
+reduced configurations, wrote no test scores, and preserved all 27 checkpoint,
+metric and validation CSV hashes on resume. The full-size screen was not
+launched alongside the registered study.

@@ -278,6 +278,33 @@ figures.
 
 ### Model and data scaling
 
+#### Fast feedback, not confirmation
+
+Preview [Experiment 12](docs/protocol-12.md) without starting any training:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\screen_scaling.py
+```
+
+This reads only completed local selection records for the first seed (601) and
+one common learning rate (0.001). It verifies the saved configuration, source,
+budget and checkpoint. Missing runs stay pending. `Hard %` averages validation
+cascades 2 through digits-1; `Common %` uses 2-7 for every length. Neither is a test score.
+
+For a **standalone screen** on an idle RTX 2070, add `--train` from a clean checkout.
+It keeps all 17 configurations and their full update budgets, but runs each once
+instead of 11-13 times. That is **91-92% fewer optimizer updates**, about **3.2 hours**
+using the [timing probes](results/experiment-12/timing.json), not faster individual
+updates. The screen shares the study lock in the same output checkout, stores its
+own checkpoints and `validation.csv` under `runs/exp12-screen/`, and resumes there.
+It does not modify the study, tune rates, choose winners or score the test split.
+
+Use this to catch training problems, **not** to rank models. In a [retrospective
+check](docs/log.md#2026-12-14-fast-validation-screen), single-run validation
+accuracies differed from the confirmed means by about 20 percentage points on average.
+
+#### Matched compute and data pools
+
 Experiment 9 matches **estimated FLOPs**, not raw block-steps, across model widths.
 Its [protocol](docs/protocol-9.md) fixes the grid, tuning, fresh seeds and decision
 rules before training. Run it from a pinned worktree so live development cannot
