@@ -518,3 +518,43 @@ what comes next.
   ones from scratch, as `sweep` does by design. To lower the risk of another
   driver reset, it now uses **one worker** instead of two; the worker count
   changes wall time only (benchmark: under 8% throughput difference).
+
+## 2026-12-14: Experiment 11 results (compute-optimal loop counts)
+
+- **Finished** 2026-12-14 06:36 (runner exit code 0) with one worker after the
+  resume: 120 grid runs plus 22 edge-extension runs, all scored. Interim
+  reports after each budget were read but changed nothing; the design, rates
+  and rules stayed as registered. The final report is
+  [results/experiment-11/analysis.md](../results/experiment-11/analysis.md).
+- **H16 supported.** L* (registered quadratic-in-log2 rule, selected rates)
+  was 1 (edge), 1 (edge), 1.50, 2.34 and 3.49 at 24k-384k block-steps:
+  exponent +0.483, seed exponents +0.700 and +0.459, ratio 3.49. Hard
+  accuracy agreed (+0.504, ratio 3.78).
+- **H17 not supported, narrowly.** The best update threshold (12,000 at every
+  rate) misclassified 13 of 120 grid runs against 27 for block-steps, but
+  89.2% accuracy is below the 90% bar.
+- **Independent check.** A separate script that reads only the CSVs and run
+  outputs (no `loopbudget` import) reproduced every selected rate, cell value,
+  optimum, exponent and H17 threshold at every budget.
+- **Post hoc robustness** (`scripts/exp11_robustness.py`,
+  [robustness.md](../results/experiment-11/robustness.md); exploratory).
+  - Fixed rates give +0.409 to +0.720. Interior budgets only give +0.610.
+    Leave-one-budget-out gives +0.426 to +0.605.
+  - The best measured loop count was 1, 1, 2, 2, 2 (+0.300), and a local
+    three-point parabola gives +0.390. The direction holds in every variant;
+    the size depends on interpolation between powers of two.
+  - At 384k, seed 501's best is 8 loops and seed 502's is 4.
+  - Updates at the fitted optimum grow as compute^0.517.
+- **One-loop dip at 384k explained.** At 96k and above, 19 of 22 one-loop runs
+  scored 29-56%, and 3 (all seed 501) broke through to 84-93%. The 192k cell
+  contains one breakthrough (92.7%), which makes 384k look like a decline.
+- **Update gate across all 142 runs:** 0/20 learned with 3,000 updates or
+  fewer, 4/20 at 6,000, 18/28 at 12,000, and 71/74 at 24,000 or more.
+- **Synthesis updated.** Experiment 11 test-scores every rate, so the
+  cross-experiment table includes only the frozen selected rate per cell
+  (new test). It now holds 370 runs and 81 configurations. Experiment 11
+  is excluded from the Experiment 9-style eight-digit panels, whose FLOP
+  targets coincide with its budgets, and 8 loops gets its own colour.
+  `loops.png` and `parameters.png` are unchanged.
+- **Next:** replicate before generalizing. Fresh seeds plus 3 and 6 loops at
+  96k-384k, a 768k budget with 16 loops, and a second width or task.

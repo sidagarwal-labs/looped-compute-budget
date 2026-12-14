@@ -1,0 +1,106 @@
+{
+  "l1-B192000": {
+    "lr": 0.006,
+    "tried": [
+      0.001,
+      0.003,
+      0.006,
+      0.012
+    ],
+    "extension": 0.012,
+    "boundary": false,
+    "validation_loss": {
+      "0.001": 0.1354731735006353,
+      "0.003": 0.1713806924586388,
+      "0.006": 0.07901875395157913,
+      "0.012": 0.21864962712686975
+    },
+    "selection_sha256": {
+      "runs/exp11/b2-l1-B192000-lr0.001-s501-n8-graph/eval-validation-loss.json": "4c64b0980e69d1c824ecf6d4fed8c9bd7080a981ccc1a97f89da001ab2e15b6a",
+      "runs/exp11/b2-l1-B192000-lr0.001-s502-n8-graph/eval-validation-loss.json": "2025e6d2c60f2976f520e405764d67f1b697e83ba84a59f62b4861b840c8e74a",
+      "runs/exp11/b2-l1-B192000-lr0.003-s501-n8-graph/eval-validation-loss.json": "da772931e238c33dad02bdcf3a14f99ca3802608cf40066effd3dde6dba7165b",
+      "runs/exp11/b2-l1-B192000-lr0.003-s502-n8-graph/eval-validation-loss.json": "d76ba48dfe3fb5e27512ea8e510a35449de23c26c8f96f65837666e12975e439",
+      "runs/exp11/b2-l1-B192000-lr0.006-s501-n8-graph/eval-validation-loss.json": "611696ff8e8c5b5554f285f92c47c79be29a2aae9675419872be16b960724c48",
+      "runs/exp11/b2-l1-B192000-lr0.006-s502-n8-graph/eval-validation-loss.json": "f39e07f35e66c0572fb3a0631e7b27748e00a11c5206b121922184be0bde454c",
+      "runs/exp11/b2-l1-B192000-lr0.012-s501-n8-graph/eval-validation-loss.json": "00ec62319e2a05dcf6fe3d3cc468cd500de8283ca4a1243147827b632b981ad8",
+      "runs/exp11/b2-l1-B192000-lr0.012-s502-n8-graph/eval-validation-loss.json": "138249b9edf07dea080bcfe2bec83e3a24f95cc3be7fbbf11dd8d8d59e8b805b"
+    }
+  },
+  "l2-B192000": {
+    "lr": 0.006,
+    "tried": [
+      0.001,
+      0.003,
+      0.006,
+      0.012
+    ],
+    "extension": 0.012,
+    "boundary": false,
+    "validation_loss": {
+      "0.001": 0.060443776057014474,
+      "0.003": 0.1962751935403867,
+      "0.006": 0.007070752412520051,
+      "0.012": 0.8819540668204428
+    },
+    "selection_sha256": {
+      "runs/exp11/b2-l2-B192000-lr0.001-s501-n8-graph/eval-validation-loss.json": "ffb3915f5802b8422f7fc7059e21ffe0912aab2669898f140fcf5d6aed170154",
+      "runs/exp11/b2-l2-B192000-lr0.001-s502-n8-graph/eval-validation-loss.json": "5dbb830d044a00f7c5fb528b00121335956c37b8704ea3c129806ea5eea6cb07",
+      "runs/exp11/b2-l2-B192000-lr0.003-s501-n8-graph/eval-validation-loss.json": "c6e013ffe52a26f69086ed25496947fc31e09a83c960cf1dc1472bae4ba7ddc2",
+      "runs/exp11/b2-l2-B192000-lr0.003-s502-n8-graph/eval-validation-loss.json": "1c87c4f9b909a885b65e4667b0018e9ec019e169956c09134398ab97745607df",
+      "runs/exp11/b2-l2-B192000-lr0.006-s501-n8-graph/eval-validation-loss.json": "a9443b9f1d53bca52c8d671ca9094e19814b756dd3153140a6bab6775396e019",
+      "runs/exp11/b2-l2-B192000-lr0.006-s502-n8-graph/eval-validation-loss.json": "cae351bf8a044f64f6996d6aa23b436146dcead6a08d3b049f05013aae1fc211",
+      "runs/exp11/b2-l2-B192000-lr0.012-s501-n8-graph/eval-validation-loss.json": "a029d615ae6de9a3812d125a070767f61eafb98f3b104d51a4f660bc325dd21f",
+      "runs/exp11/b2-l2-B192000-lr0.012-s502-n8-graph/eval-validation-loss.json": "f634086753c112cf4caa6939eaf55bedfe63fbe38e40a960ac0a84b3c905e4e5"
+    }
+  },
+  "l4-B192000": {
+    "lr": 0.003,
+    "tried": [
+      0.001,
+      0.003,
+      0.006
+    ],
+    "extension": null,
+    "boundary": false,
+    "validation_loss": {
+      "0.001": 0.1476213245679246,
+      "0.003": 0.061205251715320624,
+      "0.006": 0.1561550049893558
+    },
+    "selection_sha256": {
+      "runs/exp11/b2-l4-B192000-lr0.001-s501-n8-graph/eval-validation-loss.json": "4ed4e8f4904265ed5b34a167061dfc6ed21f7b678fca7403cfe5c4b5596c9781",
+      "runs/exp11/b2-l4-B192000-lr0.001-s502-n8-graph/eval-validation-loss.json": "3f9fc6d34c30d04dd581458a58d5fc5d1804d390cdb8edc63163122b4faa2ee8",
+      "runs/exp11/b2-l4-B192000-lr0.003-s501-n8-graph/eval-validation-loss.json": "aaf52fa7f5721a955ede236fbf7f73a2978f7dd78ba8b53348e761e05bda640d",
+      "runs/exp11/b2-l4-B192000-lr0.003-s502-n8-graph/eval-validation-loss.json": "1a30fa8b879bf0c2fa80069e1eb64daa9d1d40158a9cfdd11033d7113d0b350c",
+      "runs/exp11/b2-l4-B192000-lr0.006-s501-n8-graph/eval-validation-loss.json": "17093d6ecd77d7a7f6d2fa0bf83ac981c9c87753aecedacbd0b5206926b53f4f",
+      "runs/exp11/b2-l4-B192000-lr0.006-s502-n8-graph/eval-validation-loss.json": "07526de1319ca829863e808b26215362ebfed6177e33b05cac73ba25841d6240"
+    }
+  },
+  "l8-B192000": {
+    "lr": 0.001,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003,
+      0.006
+    ],
+    "extension": 0.0003,
+    "boundary": false,
+    "validation_loss": {
+      "0.0003": 0.3121287374868989,
+      "0.001": 0.19351949369208887,
+      "0.003": 0.30652103044791146,
+      "0.006": 0.3725769828259945
+    },
+    "selection_sha256": {
+      "runs/exp11/b2-l8-B192000-lr0.0003-s501-n8-graph/eval-validation-loss.json": "9b4ecec28b6971702a72e06e5d294374cc6d6b1fcb86dce3818f9899452bfbf9",
+      "runs/exp11/b2-l8-B192000-lr0.0003-s502-n8-graph/eval-validation-loss.json": "a8d05a227238f1b58b6c2e90366a0fc501ecea96276744223f18172f6a1ca844",
+      "runs/exp11/b2-l8-B192000-lr0.001-s501-n8-graph/eval-validation-loss.json": "7ab1429c9bdcc3652d5d1c877eeddddb1a5b181d7e41d94eec78b069f0cd32ae",
+      "runs/exp11/b2-l8-B192000-lr0.001-s502-n8-graph/eval-validation-loss.json": "44bf519a27cd4a291e264fe5f82f9a40f4251adf768229654e8652c1b2a14799",
+      "runs/exp11/b2-l8-B192000-lr0.003-s501-n8-graph/eval-validation-loss.json": "ba173c6052c3f347f828adc85aa29346aaa6c0ead14000f20a94e6a120ada7f3",
+      "runs/exp11/b2-l8-B192000-lr0.003-s502-n8-graph/eval-validation-loss.json": "b570419e77bbf829faa549fe85ff95f46d11d0e123ed9c5983a316b8af668e67",
+      "runs/exp11/b2-l8-B192000-lr0.006-s501-n8-graph/eval-validation-loss.json": "21f972c0b050930391c25a72d2451ecb8d476b9c0ed0b3f7476f8a6a3b9fa428",
+      "runs/exp11/b2-l8-B192000-lr0.006-s502-n8-graph/eval-validation-loss.json": "46ac3d6d19e79782dbfa8313e276905ea43caba2c4762dcabc6be0d2b10f3e7c"
+    }
+  }
+}

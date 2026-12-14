@@ -17,11 +17,14 @@ from matplotlib.lines import Line2D  # noqa: E402
 
 from loopbudget.scaling import all_learned  # noqa: E402
 
-LOOP_COLOR = {1: "#1f77b4", 2: "#ff7f0e", 3: "#2ca02c", 4: "#d62728", 6: "#9467bd"}
+LOOP_COLOR = {1: "#1f77b4", 2: "#ff7f0e", 3: "#2ca02c", 4: "#d62728", 6: "#9467bd", 8: "#8c564b"}
 LR_STYLE = {0.0003: ":", 0.001: "-", 0.003: "--", 0.006: "-."}
 SIZE_MARKER = {"small": "o", "large": "D"}
 EIGHT_DIGIT_FLOPS = (2.03397e14, 4.06795e14)  # Experiment 9's two matched-FLOP targets
 BUDGETS = (12000, 24000, 48000, 96000)
+# Experiment 11's 2-, 4- and 8-loop cells share Experiment 9's FLOP targets; panels laid out for
+# Experiment 9's 1-versus-3-loop design leave them out (results/experiment-11 plots them all).
+ISOFLOP_EXPERIMENT = 11
 
 
 def _large(row: dict) -> bool:
@@ -79,8 +82,9 @@ def _plain_four_digit(rows: list[dict]) -> list[dict]:
             and r["train_max_cascade"] == 20 and r["schedule"] == "cosine"]
 
 
-def _eight_digit(rows: list[dict]) -> list[dict]:
-    return [r for r in rows if r["digits"] == 8 and r["pool"] == 0]
+def _eight_digit(rows: list[dict], include_isoflop: bool = True) -> list[dict]:
+    return [r for r in rows if r["digits"] == 8 and r["pool"] == 0
+            and (include_isoflop or r["experiment"] != ISOFLOP_EXPERIMENT)]
 
 
 def _near(value: float, target: float) -> bool:
@@ -101,7 +105,7 @@ def plot_loops(rows: list[dict], path: Path) -> None:
                     "D" if blocks > 2 else "o", LR_STYLE[lr])
         _style_axes(ax, f"4-digit, {budget:,} block-steps (cosine)", "loops", "primary accuracy, %")
         ax.set_xticks(range(len(loops)), [str(k) for k in loops])
-    eight = _eight_digit(rows)
+    eight = _eight_digit(rows, include_isoflop=False)
     for ax, target in zip(axes.flat[4:], EIGHT_DIGIT_FLOPS):
         members = [r for r in eight if _near(r["flops"], target)]
         for (width, loops_, lr), cell in sorted(
@@ -215,7 +219,7 @@ def plot_parameters(rows: list[dict], path: Path) -> None:
                        Line2D([], [], color="#d95f02", marker="D", label="6 blocks x 1 loop")],
               fontsize=7.5, loc="lower right")
     ax = axes[2]
-    eight = _eight_digit(rows)
+    eight = _eight_digit(rows, include_isoflop=False)
     palette = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd"]
     handles = []
     for color, (label, loops, member) in zip(palette, _eight_designs()):

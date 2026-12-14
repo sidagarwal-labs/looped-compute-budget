@@ -1,6 +1,6 @@
 # Research review: what we built, tested, and learned
 
-**As of 2026-12-12. Experiments 0-10 and a cross-experiment synthesis are complete; new experiments are paused pending a pre-registered choice.**
+**As of 2026-12-14. Experiments 0-11 and a cross-experiment synthesis are complete. Experiment 11 gave the project's first supported scaling result.**
 
 ## The short version
 
@@ -8,14 +8,21 @@ We built a small Transformer research system from scratch and used it to ask:
 **with limited compute, is it better to reuse the same layers more times, or train
 with more updates?**
 
-Three main lessons:
+Four main lessons:
 
-1. **Loops can help, but need enough training budget.** The newest fresh-seed test gives
-   three loops 95.4% accuracy versus 82.1% for one loop on the harder addition cases.
-2. **How the answer is represented matters even more on this task.** Writing carry bits
+1. **The best amount of looping grows with the compute budget.** In a pre-registered
+   IsoFLOP study (Experiment 11), the loss-minimizing loop count went from 1 at small
+   budgets to about 2-3.5 at a 16x larger budget. The registered fit gives
+   L* ~ compute^0.48, and every robustness variant gives a positive exponent (+0.30 to +0.72).
+   At 192,000 block-steps, two loops scored 97.6% on hard eight-digit cases against
+   70.6% for one loop.
+2. **Loops can help, but need enough training budget.** Below a threshold of optimizer
+   updates nothing learns, so at small budgets extra loops waste updates. The fresh-seed
+   four-digit test gives three loops 95.4% versus 82.1% for one loop at 96,000 block-steps.
+3. **How the answer is represented matters even more on this task.** Writing carry bits
    or writing the sum backwards reached 100% in the main comparison, including carry
    patterns withheld from training.
-3. **Good controls changed our conclusions.** An early loop win at a smaller budget did
+4. **Good controls changed our conclusions.** An early loop win at a smaller budget did
    not survive better learning-rate tuning and fresh seeds. We kept that negative result.
 
 This is a working research portfolio with reproducible experiments, not yet a ChatGPT-like
@@ -26,7 +33,7 @@ assistant or evidence of a universal reasoning law.
 | Component | What it does |
 | --- | --- |
 | Small causal Transformer | Embeddings, positional encoding, attention, MLPs, residual connections and next-token training in PyTorch; trained from random initialization |
-| Ordinary and looped models | Apply two stored blocks once or reuse them 2, 3, 4 or 6 times; 400,141 parameters at every loop count |
+| Ordinary and looped models | Apply two stored blocks once or reuse them 2, 3, 4, 6 or 8 times; 400,141 parameters at every loop count |
 | Untied-depth control | Six separate blocks, about 1.19 million parameters, to distinguish reusing weights from adding capacity |
 | Synthetic addition data | Generate four-digit operand pairs on demand, with controlled difficulty and train/validation/test separation |
 | Output-format controls | Plain sums, reversed sums, and carry bits followed by the sum |
@@ -35,8 +42,8 @@ assistant or evidence of a universal reasoning law.
 | Dashboard | Live jobs, parallel workers, progress, metrics, GPU state and result reports |
 | Faster execution | Parallel eager sweeps and opt-in CUDA graphs, benchmarked and checked for correctness |
 
-The later research system has **456 recorded completed runs**, including tuning and
-calibration, plus **9 earlier pilot runs**. The dashboard records about **30.2 summed
+The later research system has **793 recorded completed runs**, including tuning and
+calibration, plus **9 earlier pilot runs**. The dashboard records about **47.8 summed
 training-job hours** for the later system. That is not elapsed project time or GPU-active
 hours: parallel jobs overlap, and validation is excluded.
 
@@ -87,7 +94,8 @@ receive fewer updates to account for their extra tokens; inference cost is not m
 | [8: fresh 96k confirmation](experiment-8.md) | Does the high-budget lead survive a wider rate grid and new seeds? | Yes: +13.3 points, positive in all five seeds |
 | [9: controlled scaling](protocol-9.md) | At eight digits, do width, loops, compute or data pools help? | No pre-registered advantage; the width-256 comparison was learning-limited ([results](../results/experiment-9/analysis.md)) |
 | [10: width at equal updates](protocol-10.md) | Does width 256 help when both widths get 48,000 updates? | No: width 128 scored 65.1% against 47.7%, a -17.4 point gap for width 256 ([results](../results/experiment-10/analysis.md)) |
-| [Synthesis](../results/scaling/analysis.md) | What do all runs show together? | No scaling law is supported; descriptive regularities only (below) |
+| [11: compute-optimal loops](protocol-11.md) | Does the best loop count grow with compute (IsoFLOP curves, 1-8 loops, 24k-384k block-steps)? | Yes: H16 supported, fitted L* ~ compute^0.48; the update-gate test H17 narrowly missed ([results](../results/experiment-11/analysis.md)) |
+| [Synthesis](../results/scaling/analysis.md) | What do all runs show together? | Descriptive regularities only when pooled (below); the controlled law comes from Experiment 11 |
 
 ### Latest result: our strongest controlled loop comparison
 
@@ -125,19 +133,22 @@ and learning-limited; a 262,144-pair pool beat a 32,768-pair pool by +0.5 points
 same 48,000 updates: width 128 scored 65.1% and width 256 47.7% on cascades 2-7
 (-17.4 points for width 256, [-40.6, +5.8], 4/5 seeds favoring width 128).
 
-The [cross-experiment synthesis](../results/scaling/analysis.md) puts 330 test-scored runs
-from Experiments 1-4 and 6-10 in one [table](../results/scaling/runs.csv) and plots them
+The [cross-experiment synthesis](../results/scaling/analysis.md) puts 370 test-scored runs
+from Experiments 1-4 and 6-11 in one [table](../results/scaling/runs.csv) and plots them
 by [loops](../results/scaling/loops.png), [compute and updates](../results/scaling/compute.png),
 [parameters](../results/scaling/parameters.png) and [answer format](../results/scaling/representation.png).
+Experiment 11 scored every grid rate on the test split. Only its frozen, validation-selected
+rate per cell is included, so the table keeps one final configuration per cell.
 It is descriptive only: configurations that differ in schedule, rate, task, format or
 numerics are never pooled, and no curve is fitted. A recomputation from the committed CSVs
 reproduced the published paired gaps for Experiments 1, 6, 7 and 8.
 
 What holds across the data:
 
-- **No scaling or accuracy law is supported.** At a fixed number of updates, accuracy runs
-  from about 5% to 85% depending on loops and rate. Two widths, at most five loop counts,
-  rate-edge cells, unlearned seeds and mixed protocols cannot identify an exponent.
+- **Pooling does not give a law; a controlled grid does.** At a fixed number of updates,
+  pooled accuracy runs from about 5% to 85% depending on loops and rate. Two widths, mixed
+  loop counts, rate-edge cells, unlearned seeds and mixed protocols cannot identify an
+  exponent. Experiment 11 (below) was designed for this, and found one.
 - **Loops at matched block-steps depend on the budget.** One loop is best or tied at
   12,000-24,000 block-steps, 2-3 loops match or slightly lead at 48,000, and 2-4 loops lead
   at 96,000; six loops are never best.
@@ -151,6 +162,56 @@ What holds across the data:
   and 96,000 block-steps (unpaired means).
 - **Width 256 lagged width 128 at eight digits** at every comparison, including equal
   updates. The cause is not isolated.
+
+### Experiment 11: the compute-optimal loop count
+
+Experiment 11 asked Chinchilla's question with loops in place of parameters.
+
+- **Design.** At five budgets from 24,000 to 384,000 block-steps (doubling), the same
+  0.40M-parameter eight-digit model was trained with 1, 2, 4 and 8 loops. Each cell ran
+  three learning rates with 2 seeds. A validation-selected rate per cell was frozen
+  before its test scores were read.
+- **Optimum rule.** The loss-minimizing loop count L* is the vertex of a quadratic in
+  log2(loops), or the grid edge if the vertex falls outside it. The protocol fixed this
+  rule, and the pass criteria, before training ([protocol](protocol-11.md)).
+
+| Block-steps | 24k | 48k | 96k | 192k | 384k |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| L* (registered fit, hard loss) | 1 (edge) | 1 (edge) | 1.50 | 2.34 | 3.49 |
+| Best measured loop count | 1 | 1 | 2 | 2 | 2 |
+| 1 loop, hard accuracy | 47.1% | 57.1% | 67.1% | 70.6% | 48.6% |
+| 2 loops, hard accuracy | 16.4% | 27.0% | 58.3% | **97.6%** | 97.3% |
+
+- **H16 supported.** The pooled exponent was +0.483 (L* ~ compute^0.48). It was positive
+  for each seed alone (+0.700 and +0.459), and L* rose 3.49x. Hard accuracy agreed (+0.504).
+  An independent script that does not import the project code reproduced every selected
+  rate, cell, optimum and exponent.
+- **The direction is robust; the size is not pinned down** ([robustness](../results/experiment-11/robustness.md),
+  post hoc). Each fixed rate gives +0.41 to +0.72. Dropping any one budget gives +0.43 to
+  +0.61. The best measured grid point alone gives +0.30, and a local three-point parabola
+  gives +0.39. At 384k the seeds disagree on the best loop count (8 against 4), and the
+  pooled best measured cell is 2.
+- **Updates gate learning; then loops help** (H17 narrowly not supported).
+  - Across all 142 runs, those with 3,000 updates or fewer never learned (0/20), and 71/74
+    with at least 24,000 did.
+  - The registered test asked whether an update threshold classifies learning better than
+    a compute threshold, with at least 90% accuracy. Updates made 13 errors against 27
+    for compute, but scored 89.2%.
+  - At equal updates beyond the gate, every looped cell had lower loss than 1 loop. At
+    24,000 updates, hard accuracy was 57.1%, 58.3%, 74.8% and 86.5% for 1, 2, 4 and 8 loops.
+- **One loop usually stalls.** At 96k and above, 19 of 22 one-loop runs (all rates) scored
+  29-56% hard accuracy. Three, all with seed 501, broke through to 84-93%. The 384k cell's dip
+  is therefore seed noise: the 192k cell includes one of the breakthroughs (92.7%). One loop
+  can solve the task but rarely does. At 192k and 384k, across all rates, 9 of 16 two-loop
+  runs reached 80% or more, against 2 of 16 one-loop runs.
+- **Chinchilla-like split.** Under the registered fit, updates at the optimum grow as
+  compute^0.52. This is close to an even split of compute between depth and updates,
+  an analogy to Chinchilla's N, D ~ C^0.5 rather than a test of it.
+- **Limits.** One task, one width and two seeds. The two smallest budgets sit at the grid
+  edge. The range is 16x, so the exponent is not an extrapolation. An exploratory separable
+  loss model fits poorly (RMS log error 1.18).
+- **Interruption.** A GPU driver crash stopped the run once. A determinism check gave a
+  bit-identical checkpoint, and training resumed with one worker.
 
 ## What we learned
 
@@ -196,9 +257,10 @@ It also prevents treating five noisy seeds or a lucky learning rate as a general
 
 ## Engineering and validation
 
-- **47 automated tests pass**, including data splits, causal attention, weight sharing,
+- **54 automated tests pass**, including data splits, causal attention, weight sharing,
   exact-match scoring, budget accounting, checkpoint/restart behavior, analysis rules,
-  parallel-worker behavior, dashboard parsing/serving and CUDA-graph parity.
+  IsoFLOP optimum and exponent rules, parallel-worker behavior, dashboard parsing/serving
+  and CUDA-graph parity.
 - CUDA graphs measured **3.08x full-run speed-up for one loop and 3.03x for three loops**,
   over three 1,200-update rounds per mode while another experiment shared the GPU.
   This includes setup, data generation, validation and saving, not just GPU steps.
@@ -217,16 +279,20 @@ It also prevents treating five noisy seeds or a lucky learning rate as a general
 > In small Transformers trained from scratch on fixed-width addition, recurrence can
 > improve difficult-case accuracy at a sufficiently large training budget after
 > learning-rate tuning and fresh-seed confirmation. At smaller budgets it can waste
-> scarce optimizer updates. Output representation has an even larger effect in the
-> tested arithmetic setting.
+> scarce optimizer updates. In a pre-registered IsoFLOP study, the compute-optimal
+> number of loops grew with the training budget (fitted exponent about 0.5 over a 16x
+> range). Output representation has an even larger effect in the tested arithmetic setting.
 
 That is a defensible, bounded research result and a strong portfolio story. We have
-**not established that it is novel in the literature or a universal scaling law**.
+**not established that it is novel in the literature or a universal scaling law**: the
+loop law is one task, one width and two seeds.
 
 Important limits:
 
 - Addition only (four and eight digits), two widths, five confirmation seeds, no
   large-language-model experiments.
+- The loop law's exponent depends on how the optimum is read off a grid of powers of two
+  (+0.30 to +0.72 across post hoc variants). Its two smallest budgets sit at the 1-loop edge.
 - The latest baseline's selected rate is still at the grid edge.
 - The new test sample has 18/800 primary problems in common with the old one; the test
   partition has been inspected before, although it remains excluded from training.
@@ -236,18 +302,17 @@ Important limits:
 
 ## Review checkpoint: proposed next steps, not started
 
-1. **Eight-digit loops at equal updates (recommended).** Give width-128, three-loop models
-   the 48,000 updates that Experiment 10's one-loop arm used (seeds 401-405), with the
-   three-loop rate chosen on validation seeds. This is the cleanest open test of whether
-   loops help once learning is not the bottleneck; the looped arm spends 3x the FLOPs.
-   Estimated cost: about 6 minutes per run, 1-2 hours in total.
-2. **Explain the width-256 lag** with a narrow optimization diagnostic (rate, warmup,
-   longer training), and extend the rate grid above 0.006 for the one-loop width-128 cells
-   that ended on the grid edge.
-3. **Test transfer:** repeat one well-defined comparison on another algorithmic task
-   before proposing a law or renting larger GPUs.
+Experiment 11 included the equal-update comparison previously recommended here. Next:
+
+1. **Replicate the loop law (recommended).** The cheapest strong test is the same IsoFLOP
+   grid with fresh seeds plus 3 and 6 loops at 96k-384k, so the optimum is measured rather
+   than interpolated. Then transfer it to width 256 or the four-digit task.
+2. **Extend the range.** Add 768k (and 16 loops) to check that L* keeps rising and to move
+   seed 501's 384k optimum off the 8-loop edge. Each 768k run should take roughly 15 minutes, twice a 384k run.
+3. **Explain why one loop stalls.** Most one-loop runs stall near 40-55% while a few break
+   through. Compare untied depth (4 x 1) with 2 x 2 at a high budget, and track when the
+   breakthroughs happen.
 4. **Then explore mechanisms:** input injection, training with variable loop counts,
    loop curricula or adaptive halting, one controlled change at a time.
 
-The recommendation is to review this evidence first, choose one next question, and
-pre-register it before starting more runs.
+As before, choose one question and pre-register it before starting more runs.

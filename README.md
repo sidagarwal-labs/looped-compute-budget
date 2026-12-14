@@ -16,6 +16,55 @@ Then measure how that trade-off changes with parameter count and available train
 3. Publish code, raw results and negative results.
 4. Rent GPUs to test a larger scale only if a stable effect appears locally.
 
+## Main result: the compute-optimal loop count grows with compute
+
+[Experiment 11](docs/protocol-11.md) is a Chinchilla-style IsoFLOP study, pre-registered before training. At each budget from 24,000 to 384,000 block-steps, the same 0.40M-parameter model (eight-digit addition, width 128, 2 stored blocks) was trained with 1, 2, 4 and 8 loops. Each cell used its own learning rate, selected on validation loss, and 2 seeds.
+
+**The loss-minimizing loop count grew with compute.** Under the registered rule (the vertex of a quadratic in log2 loops), it went from 1 loop at the two smallest budgets to 3.5 at the largest, **L\* ∝ compute^0.48**. The registered test passed:
+
+- The pooled exponent was positive (+0.483).
+- It was positive for each seed alone (+0.700 and +0.459).
+- L\* changed 3.49×.
+- Hard accuracy gave the same answer (+0.504).
+
+How large the exponent is depends on how the optimum is read off the grid of 1, 2, 4 and 8 loops ([robustness.md](results/experiment-11/robustness.md)):
+
+- **Best measured loop count, no fitting:** 1, 1, 2, 2, 2 across the five budgets (exponent +0.30).
+- **A local three-point parabola:** 1 → 2.71 (+0.39).
+- **Each seed alone:** both seeds' best measured loop count grew by the largest budget (seed 501: 1 → 8; seed 502: 1 → 4), but they disagreed there.
+
+The direction is robust. The exact exponent is not yet pinned down.
+
+![IsoFLOP curves: hard loss and accuracy against loop count at five budgets, and the optimal loop count against compute](results/experiment-11/isoflop.png)
+
+| Block-steps | 24,000 | 48,000 | 96,000 | 192,000 | 384,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fitted best loop count L\* (hard loss) | 1 (edge) | 1 (edge) | 1.50 | 2.34 | 3.49 |
+| Best measured loop count (hard loss) | 1 | 1 | 2 | 2 | 2 |
+| 1 loop, hard accuracy | 47.1% | 57.1% | 67.1% | 70.6% | 48.6% |
+| Best looped cell, hard accuracy | 16.4% (2) | 27.0% (2) | 58.3% (2) | **97.6% (2)** | 97.3% (2) |
+
+What it means, in plain terms:
+
+- **Small budgets: don't loop. Large budgets: loop.** At 24,000 and 48,000 block-steps, 1 loop was best. Each extra loop costs optimizer updates the model needs before it learns at all. From 96,000 the loss optimum moves past 1 loop; by measured accuracy, 2 loops beat 1 from 192,000. At 192,000 block-steps, 2 loops reached 97.6% on carry cascades 2–7, against 70.6% for 1 loop.
+- **Under the registered fit, compute splits roughly evenly between depth and updates.** Block-steps = 2 × loops × updates, so updates at the fitted optimum grow as compute^0.52 (12,000 to 55,000). This resembles Chinchilla's even split between parameters and tokens (both ∝ compute^0.5), with loops in the role of parameters. It is an analogy, not a test.
+- **Learning first needs enough updates; then loops help.**
+  - Across all 142 runs at every rate, runs with 3,000 updates or fewer never learned (0/20), and runs with at least 24,000 almost always did (71/74).
+  - At 24,000, 48,000 and 96,000 updates, every looped cell had lower loss than 1 loop. At 24,000 updates, hard accuracy was 57.1%, 58.3%, 74.8% and 86.5% for 1, 2, 4 and 8 loops ([lattice figure](results/experiment-11/lattice.png)).
+  - The registered test of this gate (H17) narrowly failed. An update threshold classified 89.2% of grid runs, against a 90% bar, though it made 13 errors against 27 for a compute threshold.
+- **One loop usually stalls.** At 96,000 block-steps and above, across all rates, 19 of 22 one-loop runs scored 29–56% hard accuracy. Three runs, all with seed 501, broke through to 84–93%. Two blocks applied once can solve the task, but rarely do. At 192,000 and 384,000 block-steps, across all rates, 9 of 16 two-loop runs reached 80% or more, against 2 of 16 one-loop runs.
+
+Limits:
+
+- One task, one width and 2 seeds.
+- The first two budgets sit at the grid edge (L\* = 1).
+- The seeds disagree on the best loop count at 384,000.
+- The exponent describes a 16× compute range and is not an extrapolation.
+- Post hoc variants all give a positive exponent, from +0.30 to +0.72, depending on the optimum rule, rate, seed and budget subset ([robustness.md](results/experiment-11/robustness.md)).
+- An exploratory separable loss model fits the cells poorly (RMS log error 1.18).
+
+[Full registered report](results/experiment-11/analysis.md).
+
 ## Hypotheses
 
 Experiment 1:
@@ -86,16 +135,17 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [8. Fresh 96k confirmation](docs/experiment-8.md) | Does the 96,000 loop lead survive a wider rate grid and fresh seeds? | Done: H12 supported (+13.3 points, interval [+4.2, +22.4], 5/5 seeds) |
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
 | [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
-| [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Pre-registered; running (120 grid runs, interim reports per budget in [results](results/experiment-11/)) |
-| [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no new training): no scaling law is supported |
+| [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Done: H16 supported (fitted L* ∝ compute^0.48, 1 → 3.5 loops over 16× compute; best measured 1 → 2); H17 narrowly not supported (89.2% against a 90% bar) ([results](results/experiment-11/analysis.md)) |
+| [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). The only supported law is Experiment 11's registered result |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
 Progress is recorded in the [research log](docs/log.md). Experiment 10 is a
-focused follow-up to the controlled scaling study, not a claim that a scaling law is established.
+focused follow-up to the controlled scaling study. Experiment 11 is the only experiment
+designed to fit a scaling law.
 
 ## Across all experiments
 
-Every finished test-scored run from Experiments 1–4 and 6–10 (330 runs, 63 distinct configurations) is in one tidy table, [runs.csv](results/scaling/runs.csv), with a per-configuration summary in [cells.csv](results/scaling/cells.csv) and the tables behind the figures in [analysis.md](results/scaling/analysis.md). Experiment 0 (a different codebase) and Experiment 5 (validation only) are excluded. Reproduce with `python scripts/analyze_scaling.py collect` (needs the local `runs/` directory) and `python scripts/analyze_scaling.py plot`.
+Every finished test-scored run from Experiments 1–4 and 6–11 (370 runs, 81 distinct configurations) is in one tidy table, [runs.csv](results/scaling/runs.csv), with a per-configuration summary in [cells.csv](results/scaling/cells.csv) and the tables behind the figures in [analysis.md](results/scaling/analysis.md). Experiment 0 (a different codebase) and Experiment 5 (validation only) are excluded. Experiment 11 test-scored every grid rate, and only its frozen selected rate per cell is included. Reproduce with `python scripts/analyze_scaling.py collect` (needs the local `runs/` directory) and `python scripts/analyze_scaling.py plot`.
 
 ![Accuracy against loop count at matched block-steps, one panel per budget](results/scaling/loops.png)
 
@@ -105,7 +155,7 @@ More views: [parameters and weight sharing](results/scaling/parameters.png) and 
 
 What the figures do and do not show:
 
-- **No scaling or accuracy law is supported.** Accuracy is not a single function of compute or of updates. At the same number of updates it ranges from about 5% to 85% depending on loops and learning rate. The data have two widths, at most five loop counts, grid-edge learning rates, unlearned seeds and different protocols, so no exponent can be identified and none is fitted. Configurations that differ in schedule, rate, task, format or numerics are never pooled; the same configuration and seed gave different results under Experiment 1's cosine schedule and Experiment 4's constant rate.
+- **Pooling experiments does not give a scaling law; the controlled study does.** Across experiments, accuracy is not a single function of compute or of updates. At the same number of updates it ranges from about 5% to 85% depending on loops and learning rate. These pooled data have two widths, at most five loop counts, grid-edge learning rates, unlearned seeds and different protocols, so no exponent is fitted to them. The one supported law, that the optimal loop count grows with compute (registered fit: compute^0.48), comes from Experiment 11's single controlled grid ([above](#main-result-the-compute-optimal-loop-count-grows-with-compute)). Configurations that differ in schedule, rate, task, format or numerics are never pooled; the same configuration and seed gave different results under Experiment 1's cosine schedule and Experiment 4's constant rate.
 - **The effect of loops at matched block-steps depends on the budget.** At 12,000–24,000 block-steps one loop is best or tied; at 48,000, 2–3 loops match or slightly beat it (84.1% for 3 loops against 81.8% for 1 loop, rate 0.001); at 96,000, 2–4 loops lead (97.6% for 2 loops at rate 0.003). Six loops are never the best configuration and are far behind at 12,000–48,000 block-steps (at most 36.1%). Rates and seeds differ across budgets, so this is a pattern across separate experiments, not one controlled curve.
 - **Learning looks gated by the number of optimizer updates.** On the four-digit task, runs with at least 8,000 updates learned in 80 of 80 cases, whatever the loop count, while runs with fewer than 4,000 updates learned in 4 of 35. This is observational because rates and loops are mixed. It is consistent with looped models losing at small matched budgets because they get fewer updates.
 - **Representation dominates.** Written carries and reversed answers scored 100% at every compute level tested, including cascades never seen in training. The plain format ranged from 30% to 89% on seen cascades and was 55.5% on unseen cascades.
@@ -114,6 +164,10 @@ What the figures do and do not show:
 
 ## Findings so far
 
+- **The compute-optimal loop count grows with compute** ([Experiment 11](results/experiment-11/analysis.md); pre-registered H16 supported).
+  - Under the registered fit, L\* is 1 at 24,000 and 48,000 block-steps, then 1.50, 2.34 and 3.49 at 96,000, 192,000 and 384,000 (L\* ∝ compute^0.48; eight digits, width 128, 2 seeds). The best measured loop count was 1, 1, 2, 2, 2 (+0.30).
+  - At 192,000 block-steps, 2 loops scored 97.6% on cascades 2–7, against 70.6% for 1 loop. At 96,000 block-steps and above, 19 of 22 one-loop runs stalled at 29–56%.
+  - Learning was gated by updates. Runs with 3,000 or fewer never learned, and every cell with at least 24,000 learned in both seeds. Beyond the gate, every looped cell beat 1 loop at equal updates. The registered update-gate test (H17) missed its 90% bar by 0.8 points.
 - **Changing the output format beat looping by a wide margin** ([Experiment 3](docs/experiment-3.md)).
   - At the same parameters and training compute, 2x1 models that write the carries as tokens, or write the sum least significant digit first, scored 100% on every cascade, including cascades never seen in training.
   - Written carries minus 2 blocks × 3 loops on cascades 2–4 at 48,000 block-steps: +17.0 points, 95% interval [+3.8, +30.2], 4/5 seeds (seen cascades); +52.8, [+46.1, +59.5], 5/5 (unseen).
@@ -256,9 +310,13 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 ## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- **Running: [Experiment 11](docs/protocol-11.md), compute-optimal loop counts.** It trains 1, 2, 4 and 8 loops at five budgets that double from 24,000 to 384,000 block-steps (eight digits, width 128, three learning rates, two seeds) and fits the loss-minimizing loop count at each budget, as Chinchilla-style IsoFLOP studies do for model size. The lattice also contains the previously recommended equal-update comparison: cells with the same number of updates but different loop counts (for example 48,000 updates at 1, 2 and 4 loops).
-- Then, depending on the result: a narrow width-256 optimization diagnostic, and pre-registered input-injection and adaptive-halting follow-ups.
-- Replicate any stable signal at another scale or task before renting more compute.
+- **Replicate the loop law before trusting it more widely.** Candidates:
+  - The same IsoFLOP grid at width 256, or on the four-digit task.
+  - More seeds at 96,000–384,000 block-steps, and 3 and 6 loops, so the optimum is measured rather than interpolated between powers of two.
+  - One or two larger budgets (768,000 and above), with 16 loops added so the optimum is not at the grid edge.
+- **Explain why one loop usually stalls.** Most one-loop runs stall near 40–55% while a few break through. Compare untied depth (4 × 1) against 2 × 2 at a high budget.
+- Pre-registered input-injection and adaptive-halting follow-ups: can the model choose its own loop count?
+- Rent GPUs only if the exponent replicates.
 
 ## License
 

@@ -882,6 +882,19 @@ class SynthesisTests(unittest.TestCase):
         self.assertEqual((first["learned"], second["learned"], second["schedule"]),
                          (True, False, "constant"))
 
+    def test_collect_keeps_only_frozen_selected_rates_for_experiment_11(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for loops in (1, 2, 3):
+                synthetic_run(root, "exp11", f"b2-l{loops}-B12000-lr0.003-s7", loops=loops,
+                              final_lr=0.1, validation=0.95)
+            frozen = root / "results" / "experiment-11"
+            frozen.mkdir(parents=True)
+            (frozen / "rates-B12000.json").write_text(json.dumps(
+                {"l1-B12000": {"lr": 0.003}, "l2-B12000": {"lr": 0.001}}), encoding="utf-8")
+            rows = synthesis.collect_runs(root)
+        self.assertEqual([(r["experiment"], r["loops"]) for r in rows], [(11, 1)])
+
     def test_primary_metric_excludes_the_single_answer_cascade(self) -> None:
         eight = {c: float(c) for c in range(9)}
         self.assertEqual(synthesis.primary_accuracy(8, eight), 4.5)

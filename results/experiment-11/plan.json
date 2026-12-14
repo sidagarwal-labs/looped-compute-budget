@@ -1,0 +1,248 @@
+{
+  "design": {
+    "version": 1,
+    "smoke": false,
+    "base": {
+      "digits": 8,
+      "width": 128,
+      "heads": 4,
+      "blocks": 2,
+      "loops": 1,
+      "budget": 24000,
+      "batch_size": 64,
+      "lr": 0.001,
+      "warmup": 0.05,
+      "final_lr": 0.1,
+      "weight_decay": 0.01,
+      "init_seed": 0,
+      "data_seed": 0,
+      "evaluations": 10,
+      "eval_per_bucket": 200,
+      "train_max_cascade": 20,
+      "answer_format": "plain",
+      "stop_accuracy": null,
+      "cuda_graph": true,
+      "train_pool_size": 0
+    },
+    "loops": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "budgets": [
+      24000,
+      48000,
+      96000,
+      192000,
+      384000
+    ],
+    "grid": [
+      0.001,
+      0.003,
+      0.006
+    ],
+    "edge": {
+      "0.001": 0.0003,
+      "0.006": 0.012
+    },
+    "seeds": [
+      501,
+      502
+    ],
+    "validation_seed": 20261208,
+    "test_seed": 20261213,
+    "test_per_bucket": 400,
+    "selection_cascades": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "learning_c0_pct": 90,
+    "chance_loss": 2.5649493574615367,
+    "cells": [
+      {
+        "id": "l1-B24000",
+        "loops": 1,
+        "budget": 24000,
+        "updates": 12000,
+        "example_draws": 768000,
+        "estimated_training_flops": 50849316864000.0
+      },
+      {
+        "id": "l2-B24000",
+        "loops": 2,
+        "budget": 24000,
+        "updates": 6000,
+        "example_draws": 384000,
+        "estimated_training_flops": 50745802752000.0
+      },
+      {
+        "id": "l4-B24000",
+        "loops": 4,
+        "budget": 24000,
+        "updates": 3000,
+        "example_draws": 192000,
+        "estimated_training_flops": 50694045696000.0
+      },
+      {
+        "id": "l8-B24000",
+        "loops": 8,
+        "budget": 24000,
+        "updates": 1500,
+        "example_draws": 96000,
+        "estimated_training_flops": 50668167168000.0
+      },
+      {
+        "id": "l1-B48000",
+        "loops": 1,
+        "budget": 48000,
+        "updates": 24000,
+        "example_draws": 1536000,
+        "estimated_training_flops": 101698633728000.0
+      },
+      {
+        "id": "l2-B48000",
+        "loops": 2,
+        "budget": 48000,
+        "updates": 12000,
+        "example_draws": 768000,
+        "estimated_training_flops": 101491605504000.0
+      },
+      {
+        "id": "l4-B48000",
+        "loops": 4,
+        "budget": 48000,
+        "updates": 6000,
+        "example_draws": 384000,
+        "estimated_training_flops": 101388091392000.0
+      },
+      {
+        "id": "l8-B48000",
+        "loops": 8,
+        "budget": 48000,
+        "updates": 3000,
+        "example_draws": 192000,
+        "estimated_training_flops": 101336334336000.0
+      },
+      {
+        "id": "l1-B96000",
+        "loops": 1,
+        "budget": 96000,
+        "updates": 48000,
+        "example_draws": 3072000,
+        "estimated_training_flops": 203397267456000.0
+      },
+      {
+        "id": "l2-B96000",
+        "loops": 2,
+        "budget": 96000,
+        "updates": 24000,
+        "example_draws": 1536000,
+        "estimated_training_flops": 202983211008000.0
+      },
+      {
+        "id": "l4-B96000",
+        "loops": 4,
+        "budget": 96000,
+        "updates": 12000,
+        "example_draws": 768000,
+        "estimated_training_flops": 202776182784000.0
+      },
+      {
+        "id": "l8-B96000",
+        "loops": 8,
+        "budget": 96000,
+        "updates": 6000,
+        "example_draws": 384000,
+        "estimated_training_flops": 202672668672000.0
+      },
+      {
+        "id": "l1-B192000",
+        "loops": 1,
+        "budget": 192000,
+        "updates": 96000,
+        "example_draws": 6144000,
+        "estimated_training_flops": 406794534912000.0
+      },
+      {
+        "id": "l2-B192000",
+        "loops": 2,
+        "budget": 192000,
+        "updates": 48000,
+        "example_draws": 3072000,
+        "estimated_training_flops": 405966422016000.0
+      },
+      {
+        "id": "l4-B192000",
+        "loops": 4,
+        "budget": 192000,
+        "updates": 24000,
+        "example_draws": 1536000,
+        "estimated_training_flops": 405552365568000.0
+      },
+      {
+        "id": "l8-B192000",
+        "loops": 8,
+        "budget": 192000,
+        "updates": 12000,
+        "example_draws": 768000,
+        "estimated_training_flops": 405345337344000.0
+      },
+      {
+        "id": "l1-B384000",
+        "loops": 1,
+        "budget": 384000,
+        "updates": 192000,
+        "example_draws": 12288000,
+        "estimated_training_flops": 813589069824000.0
+      },
+      {
+        "id": "l2-B384000",
+        "loops": 2,
+        "budget": 384000,
+        "updates": 96000,
+        "example_draws": 6144000,
+        "estimated_training_flops": 811932844032000.0
+      },
+      {
+        "id": "l4-B384000",
+        "loops": 4,
+        "budget": 384000,
+        "updates": 48000,
+        "example_draws": 3072000,
+        "estimated_training_flops": 811104731136000.0
+      },
+      {
+        "id": "l8-B384000",
+        "loops": 8,
+        "budget": 384000,
+        "updates": 24000,
+        "example_draws": 1536000,
+        "estimated_training_flops": 810690674688000.0
+      }
+    ]
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "29c3791dcc734bcd709fff7da1eb56e56508e455",
+    "git_dirty": false
+  }
+}

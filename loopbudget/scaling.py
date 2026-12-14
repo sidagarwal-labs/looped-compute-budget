@@ -15,7 +15,9 @@ from loopbudget.analysis import T_975
 
 # Final test-split runs only; rate-selection and onset runs are validation-only.
 SOURCES = [(1, "exp1"), (2, "exp2"), (4, "exp4"), (6, "exp6"), (7, "exp7"), (8, "exp8"),
-           (9, "exp9"), (9, "exp9-pools"), (10, "exp10")]
+           (9, "exp9"), (9, "exp9-pools"), (10, "exp10"), (11, "exp11")]
+# Experiment 11 test-scores every rate it tried; only each cell's frozen selected rate is final.
+SELECTED_RATES = {"exp11": "experiment-11"}
 EXPERIMENT_3 = ["test-carries.csv", "test-carries-c1.csv", "test-reversed.csv",
                 "test-reversed-c1.csv"]
 PRIMARY = {4: (2, 3), 8: (2, 3, 4, 5, 6, 7)}
@@ -59,18 +61,32 @@ def _row(experiment: int, run: str, config: dict, parameters: int, steps: int, f
     return row
 
 
+def selected_rates(root: Path, results: str) -> dict[str, float]:
+    """Frozen rate per cell ("l{loops}-B{block_steps}") from every rates-B*.json of a study."""
+    rates = {}
+    for path in sorted((root / "results" / results).glob("rates-B*.json")):
+        rates.update({cell: record["lr"]
+                      for cell, record in json.loads(path.read_text(encoding="utf-8")).items()})
+    return rates
+
+
 def collect_runs(root: Path) -> list[dict]:
     """One row per finished run, scored at its trained loop count on the test split."""
     rows = []
     for experiment, directory in SOURCES:
         if not (root / "runs" / directory).is_dir():
             continue
+        frozen = selected_rates(root, SELECTED_RATES[directory]) if directory in SELECTED_RATES else None
         for run in sorted((root / "runs" / directory).iterdir()):
             report = run / "eval-test.json"
             if not report.exists():
                 continue
             metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
             config = metrics["config"]
+            if frozen is not None:
+                cell = f"l{config['loops']}-B{metrics['steps'] * config['blocks'] * config['loops']}"
+                if frozen.get(cell) != config["lr"]:
+                    continue
             evaluation = json.loads(report.read_text(encoding="utf-8"))
             buckets = {int(c): 100 * s["accuracy"]
                        for c, s in evaluation["results"][str(config["loops"])]["buckets"].items()}
