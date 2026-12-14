@@ -566,3 +566,34 @@ what comes next.
   optimal loops under its registered rule; it does not select a power law
   over stepwise or other increasing relationships. The exponent is a
   candidate fit, not a separately replicated law.
+
+## 2026-12-14: Experiment 12 broader scaling registered
+
+- The user requested increasing size across the research axes. Registered
+  [Experiment 12](protocol-12.md): 17 cells in four fixed stages, not an
+  uncontrolled Cartesian product.
+- Capacity: widths 128/256/512 (up to 6,319,117 parameters), and 2/4/8 stored
+  blocks at width 128. Task length: 8/12/16 digits. Data: nested fixed pools
+  of 262,144 and 1,048,576 unique pairs, plus an online reference.
+- Compute: a two-loop bridge at 384,000 block-steps, then 1/2/3/4/6/8/16
+  loops at 768,000. The largest one-loop run has 384,000 updates and
+  24,576,000 draws. Width, stored depth, length and pools instead match
+  48,000 updates / 3,072,000 draws; those are not FLOP-matched comparisons.
+- Two selection seeds (601/602), five fresh confirmation seeds (701-705),
+  test sampling seed 20261214. Stage-specific rates are frozen before fresh
+  confirmation training. Five pre-specified descriptive contrasts have
+  paired intervals; no pass/fail law search or new exponent is fitted.
+- Timing-only probes used seed 9002 and 600 updates per configuration.
+  Accuracy was not inspected for design/selection; temporary checkpoints
+  were removed. All configurations and full test scoring fit in memory.
+  Peak PyTorch allocation was 472.2 MiB, excluding driver/system overhead.
+  Projections total 35.4-41.9 hours; allow 40-50 hours with additional
+  validation and process overhead, longer if the GPU is shared.
+- **Validation:** all 56 package tests pass. Disposable CPU and CUDA
+  pipelines each completed all 13 reduced-size cells / four stages, then
+  resumed without changing any of their 130 training artifacts. Mixed
+  task-length exports, frozen selection evidence and changed-record
+  rejection are covered. Smoke results are not research.
+- **Next:** publish registration, pin a clean worktree and launch one worker.
+  The finite pipeline stops after all 187-221 runs, or on an infrastructure
+  error; it never automatically launches another study.

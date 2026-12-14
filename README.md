@@ -139,6 +139,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
 | [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
 | [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Done: H16 supported (fitted L* ∝ compute^0.48, 1 → 3.5 loops over 16× compute; best measured 1 → 2); H17 narrowly not supported (89.2% against a 90% bar) ([results](results/experiment-11/analysis.md)) |
+| [12. Broader scaling](docs/protocol-12.md) | Increase width, stored depth, task length, data diversity and recurrent compute with separate controls | Pre-registered: 17 cells, 187-221 runs, five fresh confirmation seeds per cell; no results yet |
 | [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). Experiment 11 separately supports increasing optimal loops, with a candidate power-law fit |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
@@ -313,7 +314,19 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 ## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- **Replicate the loop law before trusting it more widely.** Candidates:
+- **Experiment 12 expands the scaling axes in four fixed stages** ([protocol](docs/protocol-12.md)):
+  - Width 128/256/512, up to **6.32M parameters**, and 2/4/8 stored blocks.
+  - Eight-, twelve- and sixteen-digit tasks, trained separately.
+  - **262,144 versus 1,048,576 unique training pairs**, plus online sampling.
+  - Training exposure up to **384,000 updates / 24.576M draws**; **1/2/3/4/6/8/16 loops**
+    at **768,000 block-steps**, twice Experiment 11's ceiling.
+  - Capacity/data/length comparisons match updates; the loop sweep matches block-steps.
+    This is not an exhaustive combination of all settings.
+  - Two validation-selection seeds and five separate confirmation seeds per cell;
+    **187-221 runs**, one GPU worker, roughly **40-50 hours** including overhead on an
+    otherwise available RTX 2070. No cloud compute. Interim tables and six-panel graphs
+    are written after each stage and the existing dashboard discovers the runs.
+- **Replicate the candidate loop relationship before trusting it more widely.** Later candidates:
   - The same IsoFLOP grid at width 256, or on the four-digit task.
   - More seeds at 96,000–384,000 block-steps, and 3 and 6 loops, so the optimum is measured rather than interpolated between powers of two.
   - One or two larger budgets (768,000 and above), with 16 loops added so the optimum is not at the grid edge.

@@ -1,0 +1,670 @@
+{
+  "version": 1,
+  "smoke": false,
+  "stages": [
+    "capacity",
+    "length",
+    "data",
+    "compute"
+  ],
+  "selection_seeds": [
+    601,
+    602
+  ],
+  "confirmation_seeds": [
+    701,
+    702,
+    703,
+    704,
+    705
+  ],
+  "validation_seed": 20261208,
+  "test_seed": 20261214,
+  "test_per_bucket": 400,
+  "learning_c0_pct": 90,
+  "chance_loss": 2.5649493574615367,
+  "common_cascades": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "comparisons": [
+    [
+      "width-512",
+      "baseline"
+    ],
+    [
+      "blocks-8",
+      "baseline"
+    ],
+    [
+      "pool-1048576",
+      "pool-262144"
+    ],
+    [
+      "high-loops-2",
+      "baseline"
+    ],
+    [
+      "high-loops-4",
+      "high-loops-2"
+    ]
+  ],
+  "cells": [
+    {
+      "id": "baseline",
+      "stage": "capacity",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 192000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "width-256",
+      "stage": "capacity",
+      "config": {
+        "digits": 8,
+        "width": 256,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 192000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.0003,
+        0.001,
+        0.003
+      ],
+      "edge": {
+        "0.0003": 0.00015,
+        "0.003": 0.006
+      },
+      "parameters": 1586701
+    },
+    {
+      "id": "width-512",
+      "stage": "capacity",
+      "config": {
+        "digits": 8,
+        "width": 512,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 192000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.0003,
+        0.001,
+        0.003
+      ],
+      "edge": {
+        "0.0003": 0.00015,
+        "0.003": 0.006
+      },
+      "parameters": 6319117
+    },
+    {
+      "id": "blocks-4",
+      "stage": "capacity",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 4,
+        "loops": 2,
+        "budget": 384000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.0003,
+        0.001,
+        0.003
+      ],
+      "edge": {
+        "0.0003": 0.00015,
+        "0.003": 0.006
+      },
+      "parameters": 796685
+    },
+    {
+      "id": "blocks-8",
+      "stage": "capacity",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 8,
+        "loops": 2,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.0003,
+        0.001,
+        0.003
+      ],
+      "edge": {
+        "0.0003": 0.00015,
+        "0.003": 0.006
+      },
+      "parameters": 1589773
+    },
+    {
+      "id": "digits-12",
+      "stage": "length",
+      "config": {
+        "digits": 12,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 192000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "digits-16",
+      "stage": "length",
+      "config": {
+        "digits": 16,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 192000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "pool-262144",
+      "stage": "data",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 192000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 262144
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "pool-1048576",
+      "stage": "data",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 192000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 1048576
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "budget-bridge",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 384000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "high-loops-1",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 1,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "high-loops-2",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 2,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "high-loops-3",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 3,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "high-loops-4",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 4,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "high-loops-6",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 6,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "high-loops-8",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 8,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    },
+    {
+      "id": "high-loops-16",
+      "stage": "compute",
+      "config": {
+        "digits": 8,
+        "width": 128,
+        "heads": 4,
+        "blocks": 2,
+        "loops": 16,
+        "budget": 768000,
+        "batch_size": 64,
+        "lr": 0.001,
+        "warmup": 0.05,
+        "final_lr": 0.1,
+        "weight_decay": 0.01,
+        "init_seed": 0,
+        "data_seed": 0,
+        "evaluations": 10,
+        "eval_per_bucket": 200,
+        "train_max_cascade": 20,
+        "answer_format": "plain",
+        "stop_accuracy": null,
+        "cuda_graph": true,
+        "train_pool_size": 0
+      },
+      "grid": [
+        0.001,
+        0.003,
+        0.006
+      ],
+      "edge": {
+        "0.001": 0.0005,
+        "0.006": 0.012
+      },
+      "parameters": 400141
+    }
+  ]
+}

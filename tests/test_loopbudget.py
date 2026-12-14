@@ -932,6 +932,66 @@ class SynthesisTests(unittest.TestCase):
         self.assertEqual((first["primary"], first["test_c4"], first["test_c5"]), (row["primary"], 40.0, None))
 
 
+class MultidimensionalScalingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        torch.set_num_threads(1)
+
+    def test_scaling_plan_preserves_exposure_and_separates_the_matched_budget_sweep(self) -> None:
+        from scripts import run_experiment_12 as study
+        from loopbudget.model import CONTEXT
+        plan = study.study_plan()
+        cells = {c["id"]: TrainConfig(**c["config"]) for c in plan["cells"]}
+        baseline = cells["baseline"]
+        self.assertFalse(set(plan["selection_seeds"]) & set(plan["confirmation_seeds"]))
+        for name, config in cells.items():
+            self.assertLessEqual(config.length, CONTEXT)
+            if not name.startswith("high-loops-") and name != "budget-bridge":
+                self.assertEqual(config.steps, baseline.steps)
+                self.assertEqual(config.batch_size, baseline.batch_size)
+            if name.startswith("high-loops-"):
+                self.assertEqual(config.budget, 4 * baseline.budget)
+                self.assertEqual((config.width, config.blocks, config.digits),
+                                 (baseline.width, baseline.blocks, baseline.digits))
+        for name, field in (("width-512", "width"), ("digits-16", "digits"),
+                            ("pool-1048576", "train_pool_size")):
+            self.assertEqual(replace(cells[name], **{field: getattr(baseline, field)}), baseline)
+        depth = cells["blocks-8"]
+        self.assertEqual(replace(depth, blocks=baseline.blocks, budget=baseline.budget), baseline)
+        flops = [training_flops(c) for name, c in cells.items() if name.startswith("high-loops-")]
+        self.assertLess((max(flops) - min(flops)) / max(flops), 0.004)
+
+    def test_staged_selection_confirmation_and_mixed_length_exports_reject_tampering(self) -> None:
+        from scripts import run_experiment_12 as study
+        plan = study.study_plan(smoke=True)
+        plan["cells"] = [c for c in plan["cells"] if c["id"] in ("baseline", "digits-4")]
+        plan["stages"] = ["capacity", "length"]
+        device = torch.device("cpu")
+        source = training.environment(device)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            results = root / "results"
+            results.mkdir()
+            for stage in plan["stages"]:
+                choices = study.select_stage(root, results, plan, stage, source, device, lambda _: None)
+                evidence = study.confirm_stage(root, plan, stage, choices, source, device, lambda _: None)
+                study.freeze(results / f"complete-{stage}.json", evidence)
+            rows = study.collect(root, results, plan, source)
+            self.assertEqual(len(rows), 4)
+            for row in rows:
+                self.assertEqual(row["test_c4"] is None, row["digits"] == 3)
+                self.assertEqual(row["common_accuracy"], row["test_c2"])
+            self.assertFalse(list((root / "runs" / "exp12-smoke-select").glob("*\\eval-test*.json")))
+            study.write_results(root, results, plan, source)
+            self.assertIn("SMOKE ONLY", (results / "analysis.md").read_text(encoding="utf-8"))
+            self.assertTrue((results / "scaling.png").is_file())
+            choices = study.select_stage(root, results, plan, "capacity", source, device, lambda _: None)
+            changed_path = next(iter(choices["baseline"]["selection_sha256"]))
+            (root / changed_path).write_text("{}\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Changed rate-selection evidence"):
+                study.collect(root, results, plan, source)
+
+
 class IsoflopTests(unittest.TestCase):
     LATTICE = [(loops, budget) for budget in (24_000, 48_000, 96_000, 192_000, 384_000)
                for loops in (1, 2, 4, 8)]

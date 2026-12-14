@@ -2,6 +2,12 @@
 
 **As of 2026-12-14. Experiments 0-11 and a cross-experiment synthesis are complete. Experiment 11 gave the project's first supported scaling result.**
 
+**Next study registered:** [Experiment 12](protocol-12.md) broadens width to 512
+(6.32M parameters), stored blocks to 8, tasks to 16 digits, finite pools to
+1,048,576 pairs, and the recurrent-compute grid to 768,000 block-steps / 16 loops.
+It uses 17 controlled cells and five fresh confirmation seeds per cell. These are
+planned experiments, not additional findings; the stages do not combine every maximum.
+
 ## The short version
 
 We built a small Transformer research system from scratch and used it to ask:
@@ -260,7 +266,7 @@ It also prevents treating five noisy seeds or a lucky learning rate as a general
 
 ## Engineering and validation
 
-- **54 automated tests pass**, including data splits, causal attention, weight sharing,
+- **56 automated tests pass**, including data splits, causal attention, weight sharing,
   exact-match scoring, budget accounting, checkpoint/restart behavior, analysis rules,
   IsoFLOP optimum and exponent rules, parallel-worker behavior, dashboard parsing/serving
   and CUDA-graph parity.
@@ -303,9 +309,14 @@ Important limits:
   interval [-7.2, +25.7], only 3/5 positive seeds.
 - No learned halting, variable-depth training, language-model RL or chat fine-tuning yet.
 
-## Review checkpoint: proposed next steps, not started
+## Next study and later replication
 
-Experiment 11 included the equal-update comparison previously recommended here. Next:
+Experiment 11 included the equal-update comparison previously recommended here.
+Experiment 12 now registers four fixed scaling stages (capacity, length, data and
+compute), separate validation-selection and confirmation seeds, and descriptive
+comparisons without claiming another fitted law. CPU and CUDA smoke tests cover
+all stages and verify that resuming leaves training artifacts unchanged.
+After that bounded study, possible follow-ups remain:
 
 1. **Replicate the candidate relationship (recommended).** The cheapest strong test is the same IsoFLOP
    grid with fresh seeds plus 3 and 6 loops at 96k-384k, so the optimum is measured rather
