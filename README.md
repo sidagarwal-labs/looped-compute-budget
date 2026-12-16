@@ -140,6 +140,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
 | [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Done: H16 supported (fitted L* ∝ compute^0.48, 1 → 3.5 loops over 16× compute; best measured 1 → 2); H17 narrowly not supported (89.2% against a 90% bar) ([results](results/experiment-11/analysis.md)) |
 | [12. Broader scaling](docs/protocol-12.md) | Increase width, stored depth, task length, data diversity and recurrent compute with separate controls | Running from pinned registration `9c86663`: 17 cells, 187-221 runs, five fresh confirmation seeds per cell; no final results yet |
+| [13. Batch efficiency](docs/protocol-13.md) | Can we finish the same training draws faster without losing hard-case accuracy? | Registered for local factory handoff after Experiment 12. Validation-guided batch sizes 64-1024; no result yet |
 | [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). Experiment 11 separately supports increasing optimal loops, with a candidate power-law fit |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
@@ -337,6 +338,23 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 | [docs/](docs/) | Protocol, reports and [related work](docs/related-work.md) |
 | [results/](results/) | Committed result tables, including the [cross-experiment synthesis](results/scaling/analysis.md) |
 | [tests/](tests/) | Unit tests |
+
+## Local research factory
+
+[Work order 177](https://github.com/sidagarwal-labs/portfolio/issues/177) on the
+[factory floor](https://agarwal-labs.com/factory) tracks a recurring question:
+**which experiment gives the most reliable information per local GPU-hour?**
+The public room shows eligibility, not GPU activity. Only the
+[local dashboard](http://127.0.0.1:8050/) shows live runs.
+
+Each cycle starts with the previous evidence and a question, freezes a bounded
+comparison, screens on validation, checks promising changes on fresh seeds,
+and records the lesson and next question in the [research log](docs/log.md).
+An inconclusive result is not a reason to keep searching the test set.
+The first [efficiency study](docs/protocol-13.md) waits for verified completion
+of Experiment 12. It doubles the batch only while useful progress remains,
+checks resource headroom and never adds a competing training worker.
+Close the work order or create `runs/research.pause` to hold new admissions.
 
 ## Next
 

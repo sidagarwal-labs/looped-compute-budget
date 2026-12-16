@@ -1,7 +1,7 @@
 from collections import Counter
 from contextlib import redirect_stdout
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import gc
 import io
 import json
@@ -19,6 +19,7 @@ import urllib.request
 import torch
 
 from loopbudget import dashboard
+from loopbudget import factory
 from loopbudget import isoflop
 from loopbudget.analysis import (arm_scores, best_loops, compare_arms, evaluate_hypotheses,
                                  final_scores, loop_slope, onset_steps, select_learning_rates,
@@ -138,6 +139,18 @@ class DataTests(unittest.TestCase):
         rng = random.Random(1)
         self.assertTrue(all(split_of(p.a, p.b, 4) == "train"
                             for p in (sample_train(rng, 4) for _ in range(2000))))
+
+    def test_repeated_evaluations_reuse_problems_without_leaking_bucket_mutations(self) -> None:
+        first = evaluation_set("test", 8, 10, 333)
+        original = list(first[3])
+        first[3].clear()
+        del first[0]
+        with mock.patch("loopbudget.data.sample_with_cascade", side_effect=AssertionError("resampled")):
+            again = evaluation_set("test", 8, 10, 333)
+        self.assertEqual(again[3], original)
+        self.assertEqual(len(again[0]), 10)
+        self.assertNotEqual(evaluation_set("validation", 8, 10, 333)[3], original)
+        self.assertEqual(evaluation_set("test", 8, 5, 333)[0], again[0][:5])
 
     def test_cascade_holdout_is_opt_in_and_leaves_default_runs_unchanged(self) -> None:
         default = TrainConfig()
@@ -685,6 +698,15 @@ LOG = """2026-12-08 10:00:00 Stage 1: rate grid
 
 
 class DashboardTests(unittest.TestCase):
+    def test_waiting_or_held_factory_is_not_displayed_as_training(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "exp13-pipeline.log"
+            now = datetime(2026, 12, 15, 10, 1)
+            for message, expected in (("Waiting: previous study", "waiting"), ("Stopped: GPU limit", "ended")):
+                log.write_text("2026-12-15 10:00:58 " + message + "\n", encoding="utf-8")
+                state = dashboard.pipeline_summary(log, now)
+                self.assertEqual((state["status"], state["active"]), (expected, []))
+
     def _repository(self, root: Path) -> None:
         (root / "runs").mkdir()
         (root / "runs" / "exp9-pipeline.log").write_text(LOG, encoding="utf-8")
@@ -935,6 +957,110 @@ class SynthesisTests(unittest.TestCase):
             first, second = synthesis.read_runs(root / "runs.csv")
         self.assertEqual((first["learned"], second["learned"]), (True, None))
         self.assertEqual((first["primary"], first["test_c4"], first["test_c5"]), (row["primary"], 40.0, None))
+
+
+class ResearchFactoryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        torch.set_num_threads(1)
+
+    def test_admission_needs_fresh_exact_order_and_machine_headroom(self) -> None:
+        now = datetime(2026, 12, 16, tzinfo=timezone.utc)
+        snapshot = {"version": 1, "repository": "sidagarwal-labs/portfolio", "policy": {"recurring": True},
+                    "generatedAt": now.isoformat(), "localResearch": dict(factory.ORDER)}
+        self.assertIsNone(factory.order_hold(snapshot, now))
+        for change in ({"policy": {"recurring": False}}, {"localResearch": None},
+                       {"localResearch": {**factory.ORDER, "ticket": 170}},
+                       {"localResearch": {**factory.ORDER, "enabled": False}},
+                       {"generatedAt": (now - timedelta(minutes=31)).isoformat()},
+                       {"generatedAt": (now + timedelta(minutes=2)).isoformat()}):
+            self.assertIsNotNone(factory.order_hold({**snapshot, **change}, now))
+        gpu = {"name": "NVIDIA GeForce RTX 2070", "memory_total": 8192, "memory_used": 900,
+               "utilization": 5, "temperature": 58}
+        self.assertIsNone(factory.device_hold(gpu, factory.DISK_RESERVE))
+        self.assertIsNotNone(factory.device_hold(gpu, 1))
+        for change in ({"temperature": 78}, {"memory_used": 6000}, {"utilization": 95}, {"temperature": None}):
+            self.assertIsNotNone(factory.device_hold({**gpu, **change}, factory.DISK_RESERVE))
+        self.assertIsNone(factory.device_hold({**gpu, "utilization": 99}, factory.DISK_RESERVE, training=True))
+        self.assertIsNotNone(factory.device_hold({**gpu, "temperature": 86}, factory.DISK_RESERVE, training=True))
+
+    def test_previous_study_lock_and_incomplete_evidence_prevent_handoff(self) -> None:
+        from scripts import run_experiment_13 as study
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            log = runs / "exp12-pipeline.log"
+            log.write_text("Stage data: report written\n", encoding="utf-8")
+            self.assertIsNotNone(study.predecessor_hold(root))
+            log.write_text("Done: results/experiment-12/analysis.md\n", encoding="utf-8")
+            with study.study_lock(runs / "exp12.lock"):
+                self.assertIn("exp12.lock", study.predecessor_hold(root))
+            self.assertIsNone(study.predecessor_hold(root))
+            with self.assertRaises(FileNotFoundError):
+                study.verify_previous(root)
+            (runs / "research.pause").touch()
+            self.assertIn("pause", factory.local_hold(root))
+
+    def test_factory_waits_without_reserving_the_gpu_then_hands_off_once(self) -> None:
+        from scripts import run_experiment_13 as study
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            (runs / "exp12-pipeline.log").write_text("Done: results/experiment-12/analysis.md\n", encoding="utf-8")
+            previous_lock = runs / "exp12.lock"
+            previous_lock.write_text("pid=123\n", encoding="utf-8")
+            messages = []
+
+            def release(_seconds):
+                self.assertFalse((runs / "exp13.lock").exists())
+                previous_lock.unlink()
+
+            with (mock.patch.object(study.subprocess, "check_output", return_value="HEAD"),
+                  mock.patch.object(study, "environment", return_value={"git_commit": "abc", "git_dirty": False}),
+                  mock.patch.object(study, "verify_source"), mock.patch.object(study, "verify_previous"),
+                  mock.patch.object(factory, "published_hold", return_value=None),
+                  mock.patch.object(factory, "local_hold", return_value=None),
+                  mock.patch.object(factory.time, "sleep", side_effect=release),
+                  mock.patch.object(study, "resolve_device", return_value=torch.device("cpu")),
+                  mock.patch.object(study, "run_study") as start):
+                study.watch(root, messages.append)
+            self.assertIn("exp12.lock", messages[0])
+            start.assert_called_once()
+            self.assertFalse(list(runs.glob("*.lock")))
+
+    def test_batch_exploration_keeps_compute_fixed_and_stops_on_lost_learning_or_plateau(self) -> None:
+        from scripts import run_experiment_13 as study
+        configs = [TrainConfig(**raw) for raw in study.study_plan()["configs"]]
+        self.assertEqual(len({training_flops(c) for c in configs}), 1)
+        self.assertEqual(len({c.steps * c.batch_size for c in configs}), 1)
+        self.assertGreater(configs[0].steps, configs[-1].steps)
+
+        def row(batch, seconds, hard):
+            return {"batch": batch, "wall_seconds": seconds, "validation_hard": hard, "validation_c0": 98}
+
+        rows = [row(64, 200, 80), row(128, 160, 78)]
+        self.assertEqual(study.pilot_decision(rows, 64, 0)["incumbent"], 128)
+        rows.append(row(256, 100, 60))
+        decision = study.pilot_decision(rows, 128, 0)
+        self.assertEqual((decision["incumbent"], decision["consecutive_misses"]), (128, 1))
+        rows.append(row(512, 158, 90))
+        self.assertEqual(study.pilot_decision(rows, 128, 1)["stop"], "two misses")
+        rows[-1]["validation_c0"] = 40
+        self.assertEqual(study.pilot_decision(rows, 128, 0)["stop"], "learning limit")
+
+    def test_efficiency_confirmation_requires_paired_speed_and_accuracy(self) -> None:
+        from scripts import run_experiment_13 as study
+        seeds = [901, 902, 903, 904, 905]
+        rows = [{"batch": b, "seed": seed, "validation_c0": 99, "test_hard": 85,
+                 "wall_seconds": 100 if b == 64 else 80} for seed in seeds for b in (64, 128)]
+        self.assertTrue(study.compare(rows, seeds)["supported"])
+        rows[-1]["test_hard"] = 65
+        self.assertFalse(study.compare(rows, seeds)["supported"])
+        rows[-1]["seed"] = seeds[0]
+        with self.assertRaisesRegex(ValueError, "do not pair"):
+            study.compare(rows, seeds)
 
 
 class MultidimensionalScalingTests(unittest.TestCase):

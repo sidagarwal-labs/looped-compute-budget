@@ -645,3 +645,39 @@ Four targeted tests passed. A separate 13-cell CPU smoke run covered all
 reduced configurations, wrote no test scores, and preserved all 27 checkpoint,
 metric and validation CSV hashes on resume. The full-size screen was not
 launched alongside the registered study.
+
+## 2026-12-15: enrollment and local efficiency cycle
+
+- [Software factory order 177](https://github.com/sidagarwal-labs/portfolio/issues/177)
+  is scoped to this repository. The factory's reviewed dashboard adapter
+  publishes an enrollment signal, not local job telemetry or remote commands.
+  No new hosted inference workflow or self-hosted Actions runner was added.
+- Experiment 12 is still running from `9c86663`. Recomputed the 45 available
+  test rows from its evidence without changing its code or outputs. These
+  are **interim** results. Capacity-stage mean training time was 244 seconds
+  for the baseline versus 1,632 for width 512 at equal updates, without a
+  hard-accuracy improvement for the wider model. High activity by itself
+  is not a useful throughput measure.
+- **Efficiency improvement for future runs:** the weighted evaluation
+  sampler now builds cumulative weights once per length and reuses up to
+  four immutable problem sets. Callers still receive independent lists.
+  Training sampling, score computation and held-out splits are unchanged.
+  Three alternating CPU comparisons against pinned Experiment 12 used test
+  seed 20261214 and 400 problems per cascade. Median cold preparation:
+
+  | Digits | Before | After |
+  | ---: | ---: | ---: |
+  | 8 | 2.73 s | 2.83 s |
+  | 12 | 6.35 s | 5.48 s |
+  | 16 | 24.69 s | 10.64 s |
+
+  No cold improvement at eight digits. Reusing each set took less than
+  2 ms (median); full ordered sample hashes matched at all three lengths.
+  Also checked identical cascade probabilities, problems and RNG state at
+  4, 8, 12 and 16 digits. **This is preprocessing, not a training speedup.**
+- Registered [Experiment 13](protocol-13.md) to measure batch efficiency
+  at 3,072,000 draws and equal estimated training FLOPs. Each pair of
+  validation pilots decides whether to promote, increase again or stop.
+  Only a promoted alternative earns fresh-seed confirmation. Faster but
+  unreliable models do not qualify. A CPU rehearsal verified the eight-run
+  smoke path, no pilot test scoring and identical replay of all 40 files.

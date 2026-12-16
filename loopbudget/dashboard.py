@@ -155,10 +155,12 @@ def _status(parsed: dict, quiet_minutes: float) -> str:
     """done (wrote Done), running (logged recently), waiting, ended, or stalled (mid-run)."""
     if parsed["done"]:
         return "done"
+    if parsed["event"] and parsed["event"].startswith("Stopped:"):
+        return "ended"
+    if not parsed["unfinished"] and parsed["event"] and parsed["event"].startswith("Waiting"):
+        return "waiting"
     if quiet_minutes < QUIET_MINUTES:
         return "running"
-    if parsed["event"] and parsed["event"].startswith("Waiting"):
-        return "waiting"
     return "stalled" if parsed["unfinished"] else "ended"
 
 

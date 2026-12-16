@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
-from itertools import product
+from itertools import accumulate, product
 import random
 
 import torch
@@ -140,29 +140,29 @@ def training_pool(digits: int, size: int, seed: int,
 
 
 @lru_cache(maxsize=None)
-def _patterns(digits: int) -> dict[int, tuple[tuple[tuple[bool, ...], ...], tuple[float, ...]]]:
-    """Group sum-9 column patterns by cascade, weighted by their natural probability."""
+def _patterns(digits: int) -> dict[int, tuple[tuple[tuple[bool, ...], ...], tuple[float, ...], float]]:
+    """Group sum-9 patterns with their sampling CDF and total probability per cascade."""
     grouped: dict[int, tuple[list, list]] = {k: ([], []) for k in range(digits + 1)}
     for pattern in product((False, True), repeat=digits):
         nines = sum(pattern)
         patterns, weights = grouped[longest_run(pattern)]
         patterns.append(pattern)
         weights.append(0.1**nines * 0.9 ** (digits - nines))
-    return {k: (tuple(p), tuple(w)) for k, (p, w) in grouped.items()}
+    return {k: (tuple(p), tuple(accumulate(w)), sum(w)) for k, (p, w) in grouped.items()}
 
 
 def cascade_probabilities(digits: int) -> list[float]:
     """Probability of each cascade length when both operands are uniform."""
-    return [sum(weights) for _, weights in _patterns(digits).values()]
+    return [probability for _, _, probability in _patterns(digits).values()]
 
 
 def sample_with_cascade(rng: random.Random, digits: int, cascade: int) -> Problem:
     """Uniform over all operand pairs whose cascade equals `cascade`."""
     if not 0 <= cascade <= digits:
         raise ValueError(f"cascade must be between 0 and {digits}")
-    patterns, weights = _patterns(digits)[cascade]
+    patterns, cumulative, _ = _patterns(digits)[cascade]
     a = b = 0
-    for column, nine in enumerate(rng.choices(patterns, weights)[0]):
+    for column, nine in enumerate(rng.choices(patterns, cum_weights=cumulative)[0]):
         while True:
             x, y = rng.randrange(10), rng.randrange(10)
             if (x + y == 9) == nine:
@@ -175,12 +175,19 @@ def sample_with_cascade(rng: random.Random, digits: int, cascade: int) -> Proble
 def evaluation_set(split: str, digits: int, per_bucket: int,
                    seed: int = EVAL_SEED) -> dict[int, list[Problem]]:
     """The same unique problems for every run: `per_bucket` per cascade length 0..digits."""
+    return {k: list(problems) for k, problems in enumerate(_evaluation_buckets(split, digits, per_bucket, seed))}
+
+
+@lru_cache(maxsize=4)
+def _evaluation_buckets(split: str, digits: int, per_bucket: int,
+                        seed: int) -> tuple[tuple[Problem, ...], ...]:
+    """Reuse immutable problems across runs, never scores or callers' mutable lists."""
     if split not in EVAL_SPLITS:
         raise ValueError(f"split must be one of {EVAL_SPLITS}")
     if per_bucket < 1:
         raise ValueError("per_bucket must be positive")
     rng = random.Random(f"{seed}:{split}:{digits}")
-    buckets: dict[int, list[Problem]] = {}
+    buckets = []
     for cascade in range(digits + 1):
         chosen: list[Problem] = []
         seen: set[tuple[int, int]] = set()
@@ -196,8 +203,8 @@ def evaluation_set(split: str, digits: int, per_bucket: int,
         else:
             raise ValueError(f"Found only {len(chosen)} unique {split} problems with "
                              f"cascade {cascade}; lower per_bucket or raise digits")
-        buckets[cascade] = chosen
-    return buckets
+        buckets.append(tuple(chosen))
+    return tuple(buckets)
 
 
 def encode(text: str) -> list[int]:
