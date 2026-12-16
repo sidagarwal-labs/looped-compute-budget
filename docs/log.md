@@ -696,3 +696,21 @@ launched alongside the registered study.
   Stop new work at a resource limit, after two unproductive studies, or
   without a useful next question. No automatic renewal. A pause on order
   177 holds new research; disabling the desktop automation stops the reviews.
+
+## 2026-12-15: multi-week outcome-driven architecture campaign
+
+- Registered the [adaptive policy](scaling-campaign.md) before the final
+  Experiment 12 loop results or Experiment 13 training. Their original
+  worktrees remain pinned at `9c86663` and `c953291`.
+- The question is which allocation between updates, shared passes,
+  independent layers and width transfers to new budgets and task lengths.
+  A qualified batch gain first requires a longer-task transfer check.
+- The local runner replays evidence, freezes the next question before
+  training, and checks its measurements again before writing the outcome,
+  lesson and successor. Each slot has a unique plan, trial groups, seeds
+  and test sample. Prior leaders are not pooled into fresh confirmation.
+- CPU rehearsals covered different starting outcomes, a lost efficiency
+  advantage, a change of budget after failed learning, and a stop after
+  two non-decisions. Checked all 494 potential design combinations for
+  exposure and compute accounting; maximum estimated within-comparison
+  FLOP difference was 2.42%. These checks are not research findings.

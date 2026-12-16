@@ -1,0 +1,419 @@
+"""Factory order 177: evidence-driven, time-limited architecture comparisons.
+
+Read-only by default. --watch is the single CPU supervisor; a short-lived child
+owns each GPU comparison. --audit replays verified records without training.
+"""
+
+import argparse
+import csv
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+import torch
+
+CODE_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(CODE_ROOT))
+sys.path.insert(0, str(CODE_ROOT / "scripts"))
+
+from loopbudget import campaign, factory  # noqa: E402
+from loopbudget.train import TrainConfig, environment, resolve_device, run_name, timestamped_log  # noqa: E402
+from run_experiment_6 import interval  # noqa: E402
+from run_experiment_10 import compare, freeze, read_record, study_lock, verify_source  # noqa: E402
+from run_experiment_11 import sha256  # noqa: E402
+from run_experiment_12 import run_config  # noqa: E402
+import run_experiment_13 as efficiency  # noqa: E402
+
+
+EFFICIENCY_PIN = "c953291bdf796a090c70e53704419b7ae5d171d2"
+
+
+def read(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def recorded(root: Path, group: str, plan: dict, config: TrainConfig, source: dict, pilot: bool) -> dict:
+    group += "-smoke" if plan["smoke"] else ""
+    run = root / "runs" / (group + ("-pilot" if pilot else "")) / run_name(config)
+    record = read_record(run, config, source)
+    if record["failed"] or (pilot and any(run.glob("eval-test*.json"))):
+        raise ValueError(f"Divergence or test-scored pilot: {run.name}")
+    return efficiency.measured_row(run, plan, config, record, pilot=pilot)
+
+
+def verify_handoff(root: Path) -> dict:
+    prior = efficiency.verify_previous(root)
+    results = root / "results" / "experiment-13"
+    frozen = read(results / "plan.json")
+    source, plan = frozen["source"], frozen["design"]
+    if (source["git_commit"] != EFFICIENCY_PIN or source["git_dirty"] is not False
+            or plan != efficiency.study_plan() or frozen["previous"] != prior):
+        raise ValueError("Unregistered or mismatched Experiment 13 handoff")
+    complete = read(results / "complete.json")
+    if complete["sha256"] != efficiency.evidence_hashes(results, complete["result"] is not None):
+        raise ValueError("Experiment 13 report digests do not match")
+
+    configs = {c["batch_size"]: c for c in plan["configs"]}
+    baseline = incumbent = min(configs)
+    pilots, decisions, misses = [], [], 0
+
+    def row(batch: int, seed: int, pilot: bool) -> dict:
+        config = run_config({"config": configs[batch]}, configs[batch]["lr"], seed)
+        return recorded(root, "exp13", plan, config, source, pilot)
+
+    def check_csv(name: str, rows: list[dict]) -> None:
+        with (results / name).open(encoding="utf-8", newline="") as f:
+            expected = [{k: "" if v is None else str(v) for k, v in r.items()} for r in rows]
+            if list(csv.DictReader(f)) != expected:
+                raise ValueError(f"Experiment 13 {name} does not reproduce")
+
+    for batch in configs:
+        pair = [row(batch, s, True) for s in plan["pilot_seeds"]]
+        pilots.extend(pair)
+        decision = efficiency.pilot_decision(pilots, incumbent, misses)
+        if read(results / f"pilot-{batch}.json") != {"rows": pair, "decision": decision}:
+            raise ValueError("Experiment 13 pilot decision does not reproduce")
+        decisions.append(decision)
+        incumbent, misses = decision["incumbent"], decision["consecutive_misses"]
+        if decision["stop"]:
+            break
+    check_csv("pilots.csv", pilots)
+    reason = decisions[-1]["stop"] or "registered batch ceiling"
+    if read(results / "selection.json") != {"batch": incumbent, "stop": reason, "decisions": decisions}:
+        raise ValueError("Experiment 13 batch selection does not reproduce")
+    result = None
+    if incumbent != baseline:
+        confirmations = [row(b, s, False) for i, s in enumerate(plan["confirmation_seeds"])
+                         for b in ((baseline, incumbent) if i % 2 == 0 else (incumbent, baseline))]
+        check_csv("test.csv", confirmations)
+        result = efficiency.compare(confirmations, plan["confirmation_seeds"])
+    if complete["result"] != result:
+        raise ValueError("Experiment 13 paired decision does not reproduce")
+    if result is None and (results / "test.csv").exists():
+        raise ValueError("Unselected batch has test evidence")
+
+    with (root / "results" / "experiment-12" / "test.csv").open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    arms = [[r for r in rows if r["cell"] == f"high-loops-{n}"] for n in (2, 4)]
+    reference, candidate = [{int(r["seed"]): float(r["hard_accuracy"]) for r in arm} for arm in arms]
+    contrast = compare(candidate, reference)
+    verdict = direction(contrast)
+    if any(sum(float(r["validation_c0"]) >= 90 for r in arm) < 4 for arm in arms):
+        verdict = "learning-limited"
+    return {"experiment_12": prior, "experiment_13_sha256": sha256(results / "complete.json"),
+            "loop_verdict": verdict, "four_minus_two_points": contrast["mean"],
+            "batch": incumbent if result and result["supported"] else baseline}
+
+
+def direction(contrast: dict) -> str:
+    return {"supported": "candidate", "baseline better": "reference",
+            "not supported": "inconclusive"}[contrast["verdict"]]
+
+
+def outcome(question: dict, rows: list[dict], seeds: list[int]) -> dict:
+    arms = [{r["seed"]: r for r in rows if r["arm"] == arm} for arm in ("reference", "candidate")]
+    if len(rows) != 2 * len(seeds) or any(sorted(arm) != seeds for arm in arms):
+        raise ValueError("Missing or duplicate confirmation seeds")
+    base, alternative = arms
+    contrast = compare({s: alternative[s]["test_hard"] for s in seeds},
+                       {s: base[s]["test_hard"] for s in seeds})
+    verdict = direction(contrast)
+    if question["axis"] == "transfer":
+        verdict = "candidate" if efficiency.compare(rows, seeds)["supported"] else "inconclusive"
+    learned = [sum(r["validation_c0"] >= 90 for r in arm.values()) for arm in arms]
+    if min(learned) < 4:
+        verdict = "learning-limited"
+    elif all(r["test_hard"] >= 99 for r in rows):
+        verdict = "ceiling"
+    return {"verdict": verdict, "gap": contrast["mean"], "interval": list(interval(contrast["gaps"])),
+            "positive_pairs": contrast["positive"], "learned": learned,
+            "median_speedup": statistics.median(base[s]["wall_seconds"] / alternative[s]["wall_seconds"]
+                                                for s in seeds),
+            "means": [{key: statistics.mean(r[key] for r in arm.values())
+                       for key in ("test_hard", "test_loss", "wall_seconds")} for arm in arms]}
+
+
+def compare_round(root: Path, folder: Path, registration: dict, device: torch.device | None,
+                  deadline: float, log: efficiency.Log) -> dict:
+    """With no device, verify each original record instead of running anything."""
+    plan, source = registration["design"], registration["source"]
+    number = registration["round"]
+
+    def trial(arm: str, rate: float, seed: int, pilot: bool) -> dict:
+        config = run_config(plan["arms"][arm], rate, seed)
+        group = f"campaign-{number:02}-{arm}"
+        if device is None:
+            result = recorded(root, group, plan, config, source, pilot)
+        else:
+            result = efficiency.measure(root, plan, config, source, device, deadline, log,
+                                        pilot=pilot, group=group)
+        return {"arm": arm, "lr": rate, **result}
+
+    pilots = [trial(arm, rate, seed, True) for seed in plan["pilot_seeds"]
+              for arm, settings in plan["arms"].items() for rate in settings["rates"]]
+    selection = campaign.select(plan, pilots)
+    path = folder / "selection.json"
+    evidence = {"pilots": pilots, "selection": selection}
+    if device is None:
+        if read(path) != evidence:
+            raise ValueError("Changed pilot evidence or rate selection")
+    else:
+        freeze(path, evidence)
+    tests = []
+    if selection["skip"]:
+        finding = {"verdict": selection["skip"]}
+    else:
+        for i, seed in enumerate(plan["confirmation_seeds"]):
+            for arm in (("reference", "candidate") if i % 2 == 0 else ("candidate", "reference")):
+                tests.append(trial(arm, selection["rates"][arm], seed, False))
+        finding = outcome(registration["question"], tests, plan["confirmation_seeds"])
+    return {"plan_sha256": sha256(folder / "plan.json"), "selection_sha256": sha256(path),
+            "tests": tests, "outcome": finding}
+
+
+def register(origin: dict, history: list[dict], source: dict, slot: datetime, parent: str | None,
+             *, smoke: bool = False) -> dict:
+    question, reason = campaign.next_question(origin, history)
+    if question is None:
+        raise ValueError(reason)
+    number = len(history) + 1
+    # Freeze a prediction before looking at the new validation runs.
+    prior = [r["outcome"]["verdict"] for r in history
+             if r["question"]["axis"] == question["axis"] and r["outcome"]["verdict"] in campaign.DECISIVE]
+    prediction = prior[-1] if prior else origin["loop_verdict"] if question["axis"] == "loops" else None
+    return {"round": number, "slot": slot.isoformat(), "parent_sha256": parent,
+            "origin": origin, "source": source, "question": question, "why": reason,
+            "prediction": prediction if prediction in campaign.DECISIVE else None,
+            "design": campaign.design(question, number, smoke=smoke)}
+
+
+def summary(plan: dict, result: dict) -> dict:
+    def label(arm: dict) -> str:
+        c = arm["config"]
+        return (f"{arm['parameters']:,} parameters, width {c['width']}, {c['blocks']} blocks x "
+                f"{c['loops']} loops, {arm['steps']:,} updates at batch {c['batch_size']}")
+
+    return {"round": plan["round"], "slot": plan["slot"], "question": plan["question"],
+            "why": plan["why"], "prediction": plan["prediction"], "outcome": result["outcome"],
+            "arms": {k: label(v) for k, v in plan["design"]["arms"].items()}}
+
+
+def replay(root: Path, origin: dict, *, smoke: bool = False) -> tuple[list[dict], str | None]:
+    history, parent = [], None
+    source = None
+    for folder in sorted((root / "results" / "campaign").glob("round-*")):
+        if folder.name != f"round-{len(history) + 1:02}" or not (folder / "complete.json").is_file():
+            raise ValueError(f"Missing or partial round at {folder.name}; inspect, never auto-retry")
+        plan = read(folder / "plan.json")
+        if source is None:
+            source = plan["source"]
+        if not smoke and (not source["git_commit"] or source["git_dirty"] is not False or source["device"] != "cuda"):
+            raise ValueError("Unregistered campaign source")
+        slot = datetime.fromisoformat(plan["slot"])
+        if (campaign.slot(slot) != slot or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
+                or plan != register(origin, history, source, slot, parent, smoke=smoke)):
+            raise ValueError("Campaign order, predecessor or question changed")
+        result = compare_round(root, folder, plan, None, 0, print)
+        history.append(summary(plan, result))
+        question, lesson = campaign.next_question(origin, history)
+        if read(folder / "complete.json") != {**result, "next": question, "lesson": lesson}:
+            raise ValueError("Campaign evidence or conclusions do not reproduce")
+        parent = sha256(folder / "complete.json")
+    return history, parent
+
+
+def report(folder: Path, origin: dict, history: list[dict]) -> None:
+    lines = ["# Local scaling campaign", "",
+             "Each comparison was chosen from prior evidence. Results are conditional on the registered "
+             "training recipes; no scaling law is assumed. Gaps are candidate minus reference.", ""]
+    if "four_minus_two_points" in origin:
+        lines += [f"Starting evidence: Experiment 12 four minus two loops at 768k: "
+                  f"{origin['four_minus_two_points']:+.2f} points ({origin['loop_verdict']}). "
+                  f"Experiment 13 retained batch {origin['batch']} for the transfer decision.", ""]
+    for r in history:
+        q, finding = r["question"], r["outcome"]
+        lines += [f"## Round {r['round']}: {q['axis']} at {q['digits']} digits, {q['budget']:,} reference block-steps",
+                  "", r["why"], "", f"- Reference: {r['arms']['reference']}.",
+                  f"- Candidate: {r['arms']['candidate']}.",
+                  f"- Prior direction: {r['prediction'] or 'no directional prediction'}.",
+                  "", f"Decision: **{finding['verdict']}**."]
+        if "gap" in finding:
+            low, high = finding["interval"]
+            left, right = finding["means"]
+            lines.append(f"Hard test accuracy: {left['test_hard']:.2f}% vs {right['test_hard']:.2f}%. "
+                         f"Gap {finding['gap']:+.2f} points, paired 95% interval "
+                         f"[{low:+.2f}, {high:+.2f}], {finding['positive_pairs']}/5 positive. "
+                         f"Learned: {finding['learned'][0]}/5 vs {finding['learned'][1]}/5. "
+                         f"Hard loss {left['test_loss']:.4f} vs {right['test_loss']:.4f}; "
+                         f"mean wall seconds {left['wall_seconds']:.1f} vs {right['wall_seconds']:.1f}. "
+                         f"Median speed ratio {finding['median_speedup']:.2f}x.")
+        else:
+            lines.append("Validation screen only; no held-out claim.")
+        label = f"round-{r['round']:02}"
+        lines += [f"[Plan]({label}/plan.json) / [Selection]({label}/selection.json) / "
+                  f"[Evidence]({label}/complete.json)", ""]
+    question, reason = campaign.next_question(origin, history)
+    lines += ["## Next decision", "", reason, ""]
+    if question:
+        lines += [f"Next comparison: {question['axis']}, {question['digits']} digits, "
+                  f"{question['budget']:,} reference block-steps.", ""]
+    path = folder / "analysis.md"
+    path.with_suffix(".tmp").write_text("\n".join(lines), encoding="utf-8")
+    path.with_suffix(".tmp").replace(path)
+
+
+def execute(root: Path, registration: dict, history: list[dict], device: torch.device,
+            deadline: float, log: efficiency.Log) -> None:
+    folder = root / "results" / "campaign" / f"round-{registration['round']:02}"
+    if any((root / "runs").glob(f"campaign-{registration['round']:02}-*")):
+        raise ValueError("Prior trial directories exist for the proposed round; inspect before continuing")
+    folder.mkdir(parents=True, exist_ok=False)
+    freeze(folder / "plan.json", registration)
+    log(f"Stage research: round {registration['round']} - {registration['why']}")
+    result = compare_round(root, folder, registration, device, deadline, log)
+    verify_source(registration["source"], device)
+    if result != compare_round(root, folder, registration, None, 0, log):
+        raise ValueError("Fresh measurements failed independent file replay")
+    history.append(summary(registration, result))
+    question, lesson = campaign.next_question(registration["origin"], history)
+    freeze(folder / "complete.json", {**result, "next": question, "lesson": lesson})
+    report(folder.parent, registration["origin"], history)
+    log(f"Round {registration['round']}: {result['outcome']['verdict']}. {lesson}")
+
+
+def disposition(root: Path, now: datetime) -> tuple[str, str]:
+    """Cheap scheduling check. The child verifies all evidence before admitting any GPU work."""
+    if now + campaign.WINDOW > campaign.END:
+        return "done", "Campaign window closed"
+    runs = root / "runs"
+    if (runs / "research.pause").exists():
+        return "wait", "local pause requested"
+    if (runs / "research-factory.lock").exists() or any(runs.glob("exp*.lock")):
+        return "wait", "existing study or controller owns the GPU queue"
+    if not (root / "results" / "experiment-13" / "complete.json").is_file():
+        log = runs / "exp13-pipeline.log"
+        if log.exists() and "Stopped:" in log.read_text(encoding="utf-8"):
+            raise ValueError("Experiment 13 stopped; inspect the handoff before continuing")
+        return "wait", "Experiment 13 evidence not yet complete"
+    slot = campaign.slot(now)
+    if slot is None:
+        return "wait", "first campaign slot"
+    rounds = sorted((root / "results" / "campaign").glob("round-*"))
+    if rounds:
+        latest = rounds[-1]
+        if not (latest / "complete.json").is_file():
+            raise ValueError(f"Incomplete {latest.name}; inspect before continuing")
+        complete = read(latest / "complete.json")
+        if complete["next"] is None:
+            return "done", complete["lesson"]
+        if datetime.fromisoformat(read(latest / "plan.json")["slot"]) >= slot:
+            return "wait", "this slot already ran"
+    hold = factory.published_hold() or factory.local_hold(root)
+    return ("wait", hold) if hold else ("ready", slot.isoformat())
+
+
+def advance(root: Path, log: efficiency.Log) -> None:
+    runs = root / "runs"
+    status, reason = disposition(root, datetime.now(timezone.utc))
+    if status != "ready":
+        log(f"Waiting: {reason}")
+        return
+    with study_lock(runs / "research-factory.lock"), study_lock(runs / "exp12.lock"):
+        origin = verify_handoff(root)
+        history, parent = replay(root, origin)
+        slot = campaign.slot(datetime.now(timezone.utc))
+        if not slot or (history and datetime.fromisoformat(history[-1]["slot"]) >= slot):
+            return
+        hold = factory.local_hold(root) or factory.published_hold()
+        if hold:
+            log(f"Waiting: {hold}")
+            return
+        device = resolve_device("cuda")
+        source = environment(device)
+        if source["git_dirty"] is not False or not source["git_commit"]:
+            raise ValueError("The pinned campaign source changed")
+        if history and read(root / "results" / "campaign" / "round-01" / "plan.json")["source"] != source:
+            raise ValueError("Resume only with the same campaign source and runtime")
+        registration = register(origin, history, source, slot, parent)
+        remaining = min(campaign.WINDOW, campaign.END - datetime.now(timezone.utc))
+        execute(root, registration, history, device, time.monotonic() + remaining.total_seconds(), log)
+
+
+def watch(root: Path, pin: dict, log: efficiency.Log) -> None:
+    last = None
+    while True:
+        status, reason = disposition(root, datetime.now(timezone.utc))
+        if status == "done":
+            log(f"Done: {reason}")
+            return
+        if status == "ready":
+            verify_source(pin, torch.device("cpu"))
+            # Release the CUDA context and all its memory when this comparison finishes.
+            subprocess.run([sys.executable, "-u", str(Path(__file__).resolve()), "--root", str(root),
+                            "--advance"], cwd=CODE_ROOT, check=True)
+            last = None
+        elif reason != last:
+            log(f"Waiting: {reason}")
+            last = reason
+        time.sleep(factory.POLL_SECONDS)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=CODE_ROOT)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--watch", action="store_true")
+    action.add_argument("--advance", action="store_true", help=argparse.SUPPRESS)
+    action.add_argument("--audit", action="store_true")
+    action.add_argument("--smoke", action="store_true")
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    root = args.root.resolve()
+    if args.smoke:
+        with tempfile.TemporaryDirectory(prefix="campaign-smoke-") as tmp:
+            origin = {"batch": 64, "loop_verdict": "inconclusive"}
+            device = torch.device("cpu")
+            for i in range(2):
+                history, parent = replay(Path(tmp), origin, smoke=True)
+                plan = register(origin, history, environment(device), campaign.START + i * campaign.SLOT,
+                                parent, smoke=True)
+                execute(Path(tmp), plan, history, device, time.monotonic() + 600, print)
+            history, _ = replay(Path(tmp), origin, smoke=True)
+            print("SMOKE ONLY:", campaign.next_question(origin, history))
+        return
+    if args.audit:
+        origin = verify_handoff(root)
+        history, parent = replay(root, origin)
+        print(json.dumps({"origin": origin, "verified_rounds": len(history), "last_sha256": parent,
+                          "next": campaign.next_question(origin, history)}, indent=2))
+        return
+    if not (args.watch or args.advance):
+        status, reason = disposition(root, datetime.now(timezone.utc))
+        print(json.dumps({"status": status, "reason": reason,
+                          "supervisor_lock": (root / "runs" / "campaign-controller.lock").exists(),
+                          "end": campaign.END.isoformat()}))
+        return
+    pin = environment(torch.device("cpu"))
+    branch = subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                                     cwd=CODE_ROOT, text=True).strip()
+    if not pin["git_commit"] or pin["git_dirty"] is not False or CODE_ROOT == root or branch != "HEAD":
+        raise ValueError("Use a clean detached registration worktree with --root for shared outputs")
+    log = timestamped_log(root / "runs" / "campaign-pipeline.log")
+    if args.advance:
+        advance(root, log)
+        return
+    with study_lock(root / "runs" / "campaign-controller.lock"):
+        try:
+            watch(root, pin, log)
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+            log(f"Stopped: {error}")
+            raise
+
+
+if __name__ == "__main__":
+    main()

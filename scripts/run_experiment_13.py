@@ -105,8 +105,9 @@ def pilot_decision(rows: list[dict], incumbent: int, misses: int) -> dict:
 
 
 def measure(root: Path, plan: dict, config: TrainConfig, source: dict, device: torch.device,
-            deadline: float, log: Log, *, pilot: bool) -> dict:
-    group = "exp13-smoke" if plan["smoke"] else "exp13"
+            deadline: float, log: Log, *, pilot: bool, group: str = "exp13") -> dict:
+    if plan["smoke"]:
+        group += "-smoke"
     folder = root / "runs" / (group + ("-pilot" if pilot else ""))
     run = folder / run_name(config)
     timing = run / "wall.json"
@@ -116,7 +117,7 @@ def measure(root: Path, plan: dict, config: TrainConfig, source: dict, device: t
         log(line)
         if not plan["smoke"] and line.startswith("  step="):
             if time.monotonic() >= deadline:
-                raise TimeoutError("Experiment 13 time limit reached")
+                raise TimeoutError(f"{group} time limit reached")
             hold = factory.local_hold(root, training=True)
             if hold:
                 raise RuntimeError(f"Stopped at validation checkpoint: {hold}")
@@ -137,6 +138,13 @@ def measure(root: Path, plan: dict, config: TrainConfig, source: dict, device: t
     record = read_record(run, config, source)
     if record["failed"]:
         raise RuntimeError(f"Divergence at {run.name}; retained failure, no replacement")
+    return measured_row(run, plan, config, record, pilot=pilot, score_on=device)
+
+
+def measured_row(run: Path, plan: dict, config: TrainConfig, record: dict, *, pilot: bool,
+                 score_on: torch.device | None = None) -> dict:
+    """Rebuild a row from disk. Only the training path may supply a device for missing scores."""
+    timing = run / "wall.json"
     wall = json.loads(timing.read_text(encoding="utf-8"))["seconds"]
     if not math.isfinite(wall) or wall < record["train_seconds"] or wall <= 0:
         raise ValueError(f"Invalid run timing for {run.name}")
@@ -151,10 +159,10 @@ def measure(root: Path, plan: dict, config: TrainConfig, source: dict, device: t
            "record_sha256": sha256(record["record_path"])}
     if not pilot:
         count, seed = plan["test_per_bucket"], plan["test_seed"]
-        if not (run / "eval-test.json").exists():
-            evaluate_run(run, "test", device, count, eval_seed=seed)
-        if not (run / "eval-test-loss.json").exists():
-            evaluate_losses(run, "test", device, count, seed)
+        if score_on is not None and not (run / "eval-test.json").exists():
+            evaluate_run(run, "test", score_on, count, eval_seed=seed)
+        if score_on is not None and not (run / "eval-test-loss.json").exists():
+            evaluate_losses(run, "test", score_on, count, seed)
         accuracy = test_score(run, config, plan)
         losses = loss_score(run, config, "test", count, seed)
         row.update(test_hard=statistics.mean(accuracy[k] for k in hard),

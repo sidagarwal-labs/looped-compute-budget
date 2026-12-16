@@ -1,0 +1,132 @@
+# Adaptive campaign: width, stored layers and recurrent depth
+
+Factory [work order 177](https://github.com/sidagarwal-labs/portfolio/issues/177).
+Registered **before** the end of Experiment 12 and before any Experiment 13
+training. The capacity, length and data results and some loop validation
+scores from Experiment 12 were already visible. This is a forward research
+policy, not a new decision rule for the original experiments.
+
+**Research question:** At a given amount of training compute, should we buy
+more optimizer updates, reuse the same parameters more often, store more
+distinct layers, or make the layers wider? Check whether the direction of
+an observed effect predicts the next comparison before proposing a law.
+
+## How one result sets up the next experiment
+
+The [decision rules](../loopbudget/campaign.py) and [local runner](../scripts/run_campaign.py)
+are pinned together. The possible comparisons and branching rules are
+published in advance. Each realized question, reason, direction predicted
+from the last decisive comparison on that axis (if any), exact configurations,
+seeds, runtime and predecessor digest are frozen before its first pilot.
+
+1. **Recover the starting evidence.** Rebuild all 85 confirmation rows from
+   [Experiment 12](protocol-12.md), then reproduce [Experiment 13](protocol-13.md)
+   from its frozen plan, checkpoint metrics, actual timings, pilot decisions,
+   scores and file hashes. No interim report or missing result can advance.
+2. **Transfer efficiency before adopting it.** If a larger batch passed H18,
+   compare it with 64 on 12 digits at the same draws and FLOPs, rate 0.003.
+   Require the same speed and accuracy safeguards, with fresh seeds. Otherwise
+   stay at 64. Fix the resulting batch across the architecture comparisons.
+3. **Loops or updates?** Compare two stored blocks applied twice or four
+   times. More passes cost half the updates but no extra parameters. Start
+   on eight digits: if four loops beat two at 768k in Experiment 12, probe
+   240k; if two beat four, probe 336k; otherwise probe 288k. These are
+   intermediate budgets, not a repeat of the selected 768k runs.
+4. **Share or store?** Keep the winning number of block applications
+   (four or eight). Compare the shared model to that many independent
+   blocks applied once. An inconclusive loop result retains two loops as
+   a control, **not** a proven winner. Both arms get the same updates.
+5. **Depth or width?** Compare the winning depth arrangement against
+   two wider blocks applied once, at the same updates. Retain shared
+   weights if untying did not clearly win. At four applications the wide
+   model is width 180 (787,333 parameters); at eight it is width 256
+   (1,586,701). The untied models have 796,685 and 1,589,773 parameters;
+   the shared model has 400,141. Parameter counts are close only in the
+   untied comparison. The widest FLOP mismatch is under 2.5%.
+6. **Learn and explore again.** If four loops won, seek the nearest lower
+   untested budget; otherwise seek the nearest higher one. A width win
+   prioritizes transfer to the other digit length. An underlearned round
+   skips the remaining contrasts at that point and seeks more compute.
+   Saturation favors twelve digits and a lower budget. If the preferred
+   direction has no unused point, use the closest remaining one (lower on
+   ties), then the other length. Never launch an already tested task/budget
+   loop comparison again.
+
+The available contexts are 8 or 12 digits and 96k, 144k, 192k, 240k, 288k,
+336k or 384k reference block-steps. Budget labels refer to width 128 at
+batch 64; scale updates inversely with batch. Compute is matched **within**
+a comparison, not across task lengths. The same hashed train/validation/test
+partition, four heads, online data, plain answers, FP32 CUDA graphs and
+optimizer schedule apply as in Experiment 13. No changes to global defaults.
+
+## Measurements and decisions
+
+- Two separate validation seeds per rate and arm. Use 0.001 and 0.003 for
+  shared width-128 models, 0.0003 and 0.001 for wider or untied models;
+  the batch transfer has one rate. Choose each arm's best mean hard validation
+  accuracy, breaking ties toward the lower rate, and freeze the decision.
+  These small grids do not establish independently optimal rates.
+- Skip confirmation if either selected arm failed to learn on both pilots
+  or all four selected pilots scored at least 99%. Stop for resource review
+  if pilot wall time plus five times the sum of the two selected mean times
+  projects more than four hours. A screen is **not** a test result.
+- Otherwise confirm on five new paired seeds, alternating run order.
+  Round `n` uses seeds `10000 + 10n` and the next integer for pilots, then
+  the next five for confirmation. The test sampling seed is `30000000 + n`,
+  400 problems per cascade. Fresh samples need not be disjoint across rounds.
+  No previous test predictions are used for learning-rate selection.
+- Primary metric: mean exact match over cascades 2 through digits-1.
+  Report loss, wall time, speed ratio, per-seed evidence and the paired
+  95% t interval. Architecture direction requires at least five points
+  and four of five pairs favoring the same arm, mirrored for the reference.
+  The transfer comparison uses H18. Override a verdict if either arm has
+  fewer than four learned seeds (final validation cascade-0 below 90% for
+  at least two seeds), or if all ten hard test scores are at least 99%.
+- After each round, re-read the original records and reproduce the decision.
+  Save the lesson **and the next question** before releasing the worker.
+  Before admitting any later round, replay the chain, including choices,
+  digests, timings and outcomes. An altered or interrupted round stops
+  work; never clear locks, replace a seed or retry a partial trial automatically.
+
+The experiments are sequential and exploratory. Their unadjusted intervals
+are not family-wise significance tests. A directional prediction can be
+wrong. No forced winner, fitted exponent or novelty claim follows from
+this search alone.
+
+## Local operation and stopping
+
+- Window: **December 16, 2026 through January 5, 2027** Eastern. At most
+  one comparison per midnight/noon slot. Missed slots do not accumulate.
+  Require a full four-hour window before the January 5, 17:00 cutoff.
+  No automatic renewal. At most 42 starts, 18 trials per comparison, one
+  GPU worker and a four-hour deadline checked before trials and at training
+  checkpoints. Earlier hardware or evidence holds take priority.
+- Stop after two consecutive non-decisions, exhaustion of the registered
+  comparisons, a projected time overrun, or expiry. Decisive negative
+  results count as information. Failures and interrupted trials require
+  inspection. A recommendation is not permission to bypass a stop.
+- The CPU supervisor waits for the current controller and all study locks.
+  It starts a short-lived process from the clean detached registration
+  worktree when eligible; the process releases CUDA memory when finished.
+  The [factory heartbeat, GPU and disk guards](protocol-13.md#admission-and-provenance)
+  still apply. Close or lock the work order, or create `runs/research.pause`,
+  to hold new admissions. No changes to drivers, power or sleep settings.
+- The desktop reviewer is separate from GPU scheduling. It can check the
+  evidence, explain surprises and publish compact results. Disabling reviews
+  alone does not pause GPU work. A reboot or terminated host can interrupt
+  the local supervisor; inspect the state before resuming.
+
+```powershell
+# Read-only status; CPU replay after both predecessor receipts exist
+.\.venv\Scripts\python.exe scripts\run_campaign.py
+.\.venv\Scripts\python.exe scripts\run_campaign.py --audit
+
+# Disposable two-round CPU software check; no research outputs
+.\.venv\Scripts\python.exe scripts\run_campaign.py --smoke
+```
+
+The operator starts `--watch` once from the pinned worktree with `--root`
+pointing at the research checkout. Progress: [local dashboard](http://127.0.0.1:8050/),
+`runs/campaign-pipeline.log`. The local notebook `results/campaign/analysis.md`
+links each round's `plan.json`, `selection.json` and `complete.json`. Only
+verified compact evidence is eligible for publication; checkpoints remain local.

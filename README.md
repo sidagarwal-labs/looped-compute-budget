@@ -354,6 +354,13 @@ An inconclusive result is not a reason to keep searching the test set.
 The first [efficiency study](docs/protocol-13.md) waits for verified completion
 of Experiment 12. It doubles the batch only while useful progress remains,
 checks resource headroom and never adds a competing training worker.
+After those two studies, the [three-week architecture campaign](docs/scaling-campaign.md)
+uses the verified outcomes to choose budget, batch, loop count, weight sharing
+and width. It freezes a prediction before each comparison and saves the result,
+lesson and next question together. A local supervisor can advance the registered
+research without waiting for a chat prompt. The separate desktop reviews handle
+interpretation and publication. The window ends January 5, 2027, or earlier on
+a stop condition; it does not renew itself.
 Close the work order or create `runs/research.pause` to hold new admissions.
 
 ## Next

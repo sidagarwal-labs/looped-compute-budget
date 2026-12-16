@@ -1,0 +1,159 @@
+"""Pre-registered transitions for the local width, depth and recurrence campaign."""
+
+from dataclasses import asdict, replace
+from datetime import datetime, timedelta, timezone
+import statistics
+
+import torch
+
+from loopbudget.model import LoopedTransformer
+from loopbudget.train import TrainConfig, training_flops
+
+
+# The campaign is entirely in Eastern Standard Time. Expired slots never accumulate.
+START = datetime(2026, 12, 16, 5, tzinfo=timezone.utc)
+END = datetime(2027, 1, 5, 22, tzinfo=timezone.utc)
+SLOT = timedelta(hours=12)
+WINDOW = timedelta(hours=4)
+BUDGETS = (96_000, 144_000, 192_000, 240_000, 288_000, 336_000, 384_000)
+DECISIVE = ("reference", "candidate")
+
+
+def slot(now: datetime) -> datetime | None:
+    """Latest midnight or noon Eastern slot, allowing the full runtime before expiry."""
+    if now < START or now + WINDOW > END:
+        return None
+    return START + ((now - START) // SLOT) * SLOT
+
+
+def next_question(origin: dict, history: list[dict]) -> tuple[dict | None, str]:
+    """Choose exactly one comparison from verified outcomes, never from interim leaders."""
+    if history and "slot" in history[-1] and datetime.fromisoformat(history[-1]["slot"]) + SLOT + WINDOW > END:
+        return None, "Last eligible campaign slot completed. Stop for review."
+    if history and history[-1]["outcome"]["verdict"] == "time limit":
+        return None, "Pilot timing projects more than four hours. Stop for resource review."
+    if len(history) >= 2 and all(r["outcome"]["verdict"] not in DECISIVE for r in history[-2:]):
+        return None, "Two consecutive comparisons without a reliable decision. Stop for review."
+    if not history and origin["batch"] != 64:
+        return ({"axis": "transfer", "digits": 12, "budget": 192_000, "batch": origin["batch"]},
+                "Experiment 13 qualified a faster batch. Check transfer to 12 digits before using it.")
+
+    batch = 64
+    transfer = bool(history) and history[0]["question"]["axis"] == "transfer"
+    if transfer and history[0]["outcome"]["verdict"] == "candidate":
+        batch = origin["batch"]
+    loops = [r for r in history if r["question"]["axis"] == "loops"]
+    if not loops:
+        forecast = origin["loop_verdict"]
+        budget = {"candidate": 240_000, "reference": 336_000}.get(forecast, 288_000)
+        reason = ("Four loops won at 768k; test whether the gain survives a smaller budget."
+                  if forecast == "candidate" else "Two loops won at 768k; probe the upper part of the new range."
+                  if forecast == "reference" else "No clear 768k winner; probe an untested intermediate budget.")
+        if transfer:
+            reason = (f"Batch {batch} transferred. " if batch != 64 else "No verified transfer; keep batch 64. ") + reason
+        return ({"axis": "loops", "digits": 8, "budget": budget, "batch": batch}, reason)
+
+    last = history[-1]
+    q, verdict = last["question"], last["outcome"]["verdict"]
+    if verdict not in ("learning-limited", "ceiling"):
+        if q["axis"] == "loops":
+            count = 4 if verdict == "candidate" else 2
+            why = "No clear winner; retain the two-loop control." if verdict == "inconclusive" else f"{count} loops won."
+            return ({**q, "axis": "layers", "loops": count},
+                    f"{why} Compare tied and untied layers at the same applied depth and updates.")
+        if q["axis"] == "layers":
+            untied = verdict == "candidate"
+            why = "Untied layers won." if untied else "No demonstrated benefit from untying; retain shared layers."
+            return ({**q, "axis": "width", "untied": untied},
+                    f"{why} Compare this model with a wider two-layer model at similar compute.")
+
+    used = {(r["question"]["digits"], r["question"]["budget"]) for r in loops}
+    lower = verdict == "ceiling" or (verdict != "learning-limited"
+                                     and loops[-1]["outcome"]["verdict"] == "candidate")
+    lengths = [q["digits"], 12 if q["digits"] == 8 else 8]
+    width_won = q["axis"] == "width" and verdict == "candidate"
+    if width_won or (verdict == "ceiling" and q["digits"] == 8):
+        lengths.reverse()
+    for digits in lengths:
+        remaining = [b for b in BUDGETS if (digits, b) not in used]
+        if not remaining:
+            continue
+        target = q["budget"]
+        direction = [b for b in remaining if (b < target if lower else b > target)]
+        budget = min(direction or remaining, key=lambda b: abs(b - target))
+        cause = ("Width won; prioritize transfer to the other length" if width_won else
+                 "Learning was limited" if verdict == "learning-limited" else
+                 "Accuracy saturated" if verdict == "ceiling" else
+                 "Four loops won" if lower else "Four loops did not clearly win")
+        return ({"axis": "loops", "digits": digits, "budget": budget, "batch": batch},
+                f"{cause}. Probe the next unused loop comparison at {digits} digits and {budget:,} block-steps.")
+    return None, "All registered task and budget pairs were examined. Stop for review."
+
+
+def design(question: dict, number: int, *, smoke: bool = False) -> dict:
+    """Budget labels are width-128, batch-64 block-step equivalents."""
+    axis = question["axis"]
+    batch = 64 if axis == "transfer" else question["batch"]
+    loops = question.get("loops", 2)
+    base = TrainConfig(digits=question["digits"], loops=loops, batch_size=batch,
+                       budget=question["budget"] * 64 // batch, cuda_graph=True)
+    if axis == "loops":
+        candidate = replace(base, loops=4)
+    elif axis == "layers":
+        candidate = replace(base, blocks=2 * loops, loops=1)
+    elif axis == "width":
+        if question["untied"]:
+            base = replace(base, blocks=2 * loops, loops=1)
+        candidate = replace(base, width=180 if loops == 2 else 256, blocks=2, loops=1, budget=2 * base.steps)
+    elif axis == "transfer":
+        candidate = replace(base, batch_size=question["batch"], budget=base.budget * 64 // question["batch"])
+    else:
+        raise ValueError(f"Unknown comparison: {axis}")
+    if abs(training_flops(candidate) / training_flops(base) - 1) > 0.025:
+        raise ValueError("Unmatched compute in architecture comparison")
+
+    arms = {}
+    for name, config in (("reference", base), ("candidate", candidate)):
+        rates = ([0.003] if axis == "transfer" else
+                 [0.0003, 0.001] if config.width > 128 or config.blocks > 2 else [0.001, 0.003])
+        if smoke:
+            config = replace(config, width=16 if config.width == 128 else 32, heads=2,
+                             digits=3, evaluations=2, eval_per_bucket=3, cuda_graph=False,
+                             batch_size=8 if axis == "transfer" and name == "candidate" else 4,
+                             budget=32 * config.blocks * config.loops)
+        with torch.device("meta"):
+            model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops)
+        arms[name] = {"config": asdict(config), "rates": rates, "steps": config.steps,
+                      "parameters": sum(p.numel() for p in model.parameters()),
+                      "draws": config.steps * config.batch_size, "flops": training_flops(config)}
+    start = 10_000 + number * 10
+    return {"smoke": smoke, "arms": arms, "pilot_seeds": [start, start + 1],
+            "confirmation_seeds": list(range(start + 2, start + 7)),
+            "test_seed": 30_000_000 + number, "test_per_bucket": 4 if smoke else 400,
+            "primary_cascades": list(range(2, 3 if smoke else question["digits"]))}
+
+
+def select(plan: dict, pilots: list[dict]) -> dict:
+    """Tune on validation only; stop before confirmation for obvious floors or ceilings."""
+    selected = {}
+    winners = []
+    for name, arm in plan["arms"].items():
+        grid = {}
+        for rate in arm["rates"]:
+            rows = [r for r in pilots if r["arm"] == name and r["lr"] == rate]
+            if sorted(r["seed"] for r in rows) != plan["pilot_seeds"]:
+                raise ValueError("Incomplete or duplicate pilot evidence")
+            grid[rate] = rows
+        rate = min(grid, key=lambda lr: (-statistics.mean(r["validation_hard"] for r in grid[lr]), lr))
+        selected[name] = rate
+        winners.append(grid[rate])
+    skip = None
+    if any(all(r["validation_c0"] < 90 for r in arm) for arm in winners):
+        skip = "learning-limited"
+    elif all(r["validation_hard"] >= 99 for arm in winners for r in arm):
+        skip = "ceiling"
+    projected = sum(r["wall_seconds"] for r in pilots) + len(plan["confirmation_seeds"]) * sum(
+        statistics.mean(r["wall_seconds"] for r in arm) for arm in winners)
+    if projected > WINDOW.total_seconds():
+        skip = "time limit"
+    return {"rates": selected, "skip": None if plan["smoke"] else skip}
