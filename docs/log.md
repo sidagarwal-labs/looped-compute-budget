@@ -681,3 +681,18 @@ launched alongside the registered study.
   Only a promoted alternative earns fresh-seed confirmation. Faster but
   unreliable models do not qualify. A CPU rehearsal verified the eight-run
   smoke path, no pilot test scoring and identical replay of all 40 files.
+- **Handoff armed at 19:08 ET.** The local controller runs from the clean
+  detached [registration](https://github.com/sidagarwal-labs/looped-compute-budget/commit/c953291bdf796a090c70e53704419b7ae5d171d2).
+  The deployed factory showed the enabled order; the local dashboard showed
+  one active Experiment 12 job and Experiment 13 waiting, with no second GPU
+  job. This is not an Experiment 13 result. The CPU package run passed 61
+  tests; four CUDA tests were skipped to avoid sharing the active worker's GPU.
+- **Review pilot:** a local desktop automation checks at 09:15 and 17:15
+  Eastern, December 16-22. It requires the host to be available and may use
+  Copilot credits outside the hosted workflow ledger. It does not replace the
+  experiment controller or restart incomplete jobs. When idle, verify the
+  results, publish compact evidence and record the next hypothesis. Only one
+  new registered comparison per review, at most 20 runs / four GPU-hours.
+  Stop new work at a resource limit, after two unproductive studies, or
+  without a useful next question. No automatic renewal. A pause on order
+  177 holds new research; disabling the desktop automation stops the reviews.
