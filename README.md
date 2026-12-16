@@ -281,7 +281,48 @@ figures.
 
 #### Fast feedback, not confirmation
 
-Preview [Experiment 12](docs/protocol-12.md) without starting any training:
+For broad exploration, start with **two seeds per initial learning rate at 10%
+of the planned updates**. This preserves the original learning-rate schedule,
+unlike training a model with a 10x smaller budget. No weights or test scores
+are produced by a prefix. Compare the [time and accuracy trade-off](results/performance/scouting/analysis.md)
+and [graph](results/performance/scouting/tradeoff.png).
+
+Across 401 historical tuning trials (49 configurations), replaying those
+checkpoints cost 3.27 vs 41.44 summed job-hours (**92.1% less for screening**).
+This is not 10x faster training or confirmation. With a shortlist of two,
+the 10% screen retained the best observed test model in 5/6 comparison
+groups; the 20% screen did so in 6/6. This is a small, retrospective check
+with overlapping groups and one trivial two-model group. A high loop count
+or long task may not have learned yet: **unresolved is not a rejection**.
+
+```powershell
+# Cached results only: control + individual scale extremes, or a longer look at one model
+.\.venv\Scripts\python.exe scripts\screen_scaling.py --quick 10 --frontier
+.\.venv\Scripts\python.exe scripts\screen_scaling.py --quick 20 --cell blocks-8
+
+# Price a new point: width, stored blocks, loops, digits, pool (0 = online), full updates
+.\.venv\Scripts\python.exe scripts\screen_scaling.py --quick 10 --point 256 2 4 12 1048576 24000
+```
+
+Without `--train` these commands never launch a GPU job. `--point` reports
+draws and estimated FLOPs for six short trials, not a promise of runtime.
+Individual dimensions, parameters, estimated FLOPs and a rough activation-size
+proxy are capped by Experiment 12's measured range; that is not a guarantee
+that every combination fits. Use `--train` **only for one cell or point**
+from a clean checkout when the factory and device are available. It reuses
+complete archives or isolated prefixes, refuses to mix partial archives, and
+uses the shared locks and local admission checks for new GPU work. The 10%
+and 20% runs start separately. A full confirmation starts from scratch.
+
+Keep controls and the scale endpoints needed to answer the actual question.
+For two-arm research, skip shortlisting. When all arms require tuning but
+losing-rate curves are not needed, [bounded rate selection](loopbudget/scout.py)
+can skip remaining seeds only when even perfect scores cannot tie the leader.
+This separate, opt-in rule preserved all 49 selected rates and scores in the
+replay. Neither shortcut changes the pinned studies.
+
+**Original one-rate diagnostic:** preview [Experiment 12](docs/protocol-12.md)
+without starting any training:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\screen_scaling.py

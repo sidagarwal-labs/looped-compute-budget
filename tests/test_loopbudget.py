@@ -21,6 +21,7 @@ import torch
 from loopbudget import dashboard
 from loopbudget import factory
 from loopbudget import isoflop
+from loopbudget import scout
 from loopbudget.analysis import (arm_scores, best_loops, compare_arms, evaluate_hypotheses,
                                  final_scores, loop_slope, onset_steps, select_learning_rates,
                                  select_onset_rates)
@@ -1061,6 +1062,97 @@ class ResearchFactoryTests(unittest.TestCase):
         rows[-1]["seed"] = seeds[0]
         with self.assertRaisesRegex(ValueError, "do not pair"):
             study.compare(rows, seeds)
+
+
+class ScoutingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        torch.set_num_threads(1)
+
+    def test_prefix_matches_the_full_trajectory_not_a_compressed_schedule(self) -> None:
+        config = TrainConfig(digits=3, width=16, heads=2, loops=3, budget=156, batch_size=4,
+                             train_pool_size=28, evaluations=10, eval_per_bucket=4, init_seed=81)
+        cpu = torch.device("cpu")
+        with tempfile.TemporaryDirectory() as directory:
+            history = training.train(config, Path(directory), cpu, lambda _: None)["history"]
+        with mock.patch.object(torch, "save", side_effect=AssertionError("saved prefix weights")):
+            for count in (1, 2):
+                point = training.validation_prefix(config, cpu, count, lambda _: None)
+                for field in ("step", "lr", "train_loss", "validation"):
+                    self.assertEqual(point[field], history[count - 1][field])
+                self.assertLess(point["step"], config.steps)
+        with self.assertRaisesRegex(ValueError, "intermediate checkpoint"):
+            training.validation_prefix(config, cpu, 10)
+
+    def test_bound_skips_hopeless_rates_but_preserves_ties_and_extensions(self) -> None:
+        # A lower rate can still tie at perfect accuracy and must not be skipped.
+        values = {1: [60, 100], 2: [80, 80], 3: [59], 0.5: [90, 90]}
+        calls = []
+
+        def score(rate, seed):
+            calls.append((rate, seed))
+            return values[rate][seed]
+
+        picked = scout.bounded_rate([1, 2, 3], {1: 0.5}, [0, 1], score, loss=False)
+        self.assertEqual(picked, (0.5, 90))
+        self.assertNotIn((3, 1), calls)
+        self.assertIn((1, 1), calls)
+        losses = {1: [0.4, 0.3, 0.2], 2: [0.5, 0.7], 3: [0.0, 0.6, 0.6]}
+        self.assertEqual(scout.bounded_rate([1, 2, 3], {}, [0, 1, 2],
+                                           lambda r, s: losses[r][s], loss=True), (1, 0.3))
+        with self.assertRaisesRegex(ValueError, "Invalid validation"):
+            scout.bounded_rate([1], {}, [0, 1], lambda *_: float("nan"), loss=True)
+
+    def test_costed_scale_point_reuses_real_budgets_and_refuses_stacked_maxima(self) -> None:
+        from scripts import run_experiment_12 as study, screen_scaling as screen
+        plan = study.study_plan()
+        fields = [study.cell_fields(c) for c in plan["cells"]]
+        endpoints = scout.scale_endpoints(fields)
+        for key in ("blocks", "width", "loops", "train_pool_size", "example_draws", "digits"):
+            self.assertEqual(max(c[key] for c in fields if c["cell"] in endpoints), max(c[key] for c in fields))
+        point = screen.scale_point(plan, 256, 2, 4, 12, 1_048_576, 24_000)
+        config = TrainConfig(**point["config"])
+        self.assertEqual((config.steps, config.budget), (24_000, 192_000))
+        self.assertEqual(point["parameters"], next(c["parameters"] for c in fields if c["width"] == 256))
+        with self.assertRaisesRegex(ValueError, "envelope"):
+            screen.scale_point(plan, 512, 8, 16, 16, 1_048_576, 384_000)
+
+    def test_quick_screen_isolated_replay_and_two_seed_coverage(self) -> None:
+        from scripts import run_experiment_12 as study, screen_scaling as screen
+        plan = study.study_plan(smoke=True)
+        plan["selection_seeds"] = [601, 602]
+        cell = plan["cells"][0]
+        cell["config"]["evaluations"] = 10
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            root = Path(directory)
+            self.assertEqual(screen.quick_cell(root, cell, plan, {})["status"], "pending")
+            self.assertFalse((root / "runs").exists())
+            (root / "runs").mkdir()
+            with study.study_lock(root / "runs" / "research-factory.lock"):
+                with self.assertRaisesRegex(RuntimeError, "Study lock exists"):
+                    screen.quick_cell(root, cell, plan, {}, train=True)
+            result = screen.quick_cell(root, cell, plan, {}, train=True)
+            self.assertEqual(result["trials"], 2 * len(cell["grid"]))
+            self.assertEqual(result["updates_per_trial"], 3)
+            self.assertEqual(screen.quick_cell(root, cell, plan, {}), result)
+            self.assertEqual(screen.quick_cell(root, cell, plan, {}, percent=20)["status"], "pending")
+            longer = screen.quick_cell(root, cell, plan, {}, train=True, percent=20)
+            self.assertEqual(longer["updates_per_trial"], 5)
+            self.assertEqual(screen.quick_cell(root, cell, plan, {}, percent=20), longer)
+            self.assertFalse(list(root.rglob("eval-test*")))
+            self.assertFalse(list(root.rglob("checkpoint.pt")))
+            self.assertFalse(list(root.rglob("metrics.json")))
+
+    def test_shortlist_never_uses_test_scores_for_selection_and_charges_full_restarts(self) -> None:
+        from scripts.benchmark_scout import shortlist
+        group = [{"cell": name, "quick_accuracy": preview, "test_mean": test, "quick_seconds": 5,
+                  "full_seconds": 60, "confirm_seconds": 40}
+                 for name, preview, test in [("a", 70, 40), ("b", 60, 50), ("c", 50, 90)]]
+        result = shortlist(group, "quick")
+        self.assertEqual(result["top"], ["a", "b"])
+        self.assertEqual(result["gap"], 40)
+        self.assertAlmostEqual(result["saving"], 100 * (1 - 215/300))
+        self.assertLess(shortlist(group[:2], "quick")["saving"], 0)
 
 
 class MultidimensionalScalingTests(unittest.TestCase):

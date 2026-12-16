@@ -726,3 +726,41 @@ launched alongside the registered study.
   Local research can proceed without waiting for review or GitHub writes.
   The GPU supervisor has its own cutoff and pause controls; desktop reviews
   can require tool approval and can use Copilot credits. Neither self-renews.
+
+## 2026-12-15: cost versus scale, before the final loop test scores
+
+- [Screening replay](../results/performance/scouting/analysis.md) and
+  [figure](../results/performance/scouting/tradeoff.png): computed costs
+  from training logs and verified checkpoint histories for 401 tuning runs
+  across 49 configurations in Experiments 9-12. The 10% two-seed grid
+  preview cost **92.12% less summed job time** than full tuning with its
+  rate extensions, **90.14% less** than the original initial grids alone.
+  Only 32/49 cells individually cleared 90%. These are replays, not
+  measured end-to-end speedups of new GPU jobs.
+- The control plus six individual extremes (parameters, stored layers,
+  loops, task length, pool and training draws) cost about 59 minutes to
+  preview versus 750 minutes to tune. At 10%, 12 of the 17 Experiment 12
+  configurations learned the easy bucket on both seeds at the preview rate;
+  at 20%, 15 did. Sixteen digits and sixteen loops still lacked that signal.
+- A two-model shortlist at 10% retained the exact best in four of the five
+  groups with more than two choices. The missed capacity winner was only
+  1.28 points ahead of a retained model. The 20% preview retained all five
+  winners, but costs more and these alternatives were examined post hoc.
+- If the goal is **scale**, preserve endpoints. In the five-model capacity
+  study, holding on to the baseline, widest and deepest models and using
+  the score-preserving rate bound would have cost 9.73 vs 15.38 job-hours
+  including confirmations. Keeping the baseline and the two near-1.59M
+  models instead would have cost 6.42 hours. These narrower retrospective
+  designs are not permission to change a registered sweep or exceed the
+  four-hour campaign deadline.
+- Independent checks: 5,000 randomized grids matched exhaustive selection
+  including tie and extension handling. Four CPU controls matched the
+  pinned full-run checkpoint hashes, validation outcomes and non-timing
+  histories. Prefixes match the corresponding checkpoints and do not save
+  a model. The GPU jobs and their registrations were left alone.
+- **Follow-up after scoring:** before reading any matched 768k test result,
+  the 10% screen shortlisted **2 and 6 loops**. Compare those two against
+  the highest five-seed mean hard test accuracy among all seven loop counts
+  once the full evidence is verified. Report the miss in points, even if
+  large. This is a diagnostic prediction, not a new hypothesis test or a
+  selection rule for the live campaign.

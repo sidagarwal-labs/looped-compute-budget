@@ -281,6 +281,21 @@ def train(config: TrainConfig, output: Path, device: torch.device,
     if (output / "metrics.json").exists():
         raise FileExistsError(f"{output} already holds a finished run")
     output.mkdir(parents=True, exist_ok=True)
+    return _train(config, output, device, log, prefix=0)
+
+
+def validation_prefix(config: TrainConfig, device: torch.device, checkpoints: int,
+                      log: Callable[[str], None] = print) -> dict:
+    """Observe a prefix of the original schedule without saving weights or full-run metrics."""
+    if not 1 <= checkpoints < config.evaluations or config.stop_accuracy is not None:
+        raise ValueError("Stop at an intermediate checkpoint without an early-stopping target")
+    if config.cuda_graph and device.type != "cuda":
+        raise ValueError("cuda_graph requires a CUDA device; use --device cuda")
+    return _train(config, None, device, log, prefix=checkpoints)
+
+
+def _train(config: TrainConfig, output: Path | None, device: torch.device,
+           log: Callable[[str], None], *, prefix: int) -> dict:
     validation = evaluation_set("validation", config.digits, config.eval_per_bucket)
     model, rng = initial_state(config, device)
     optimizer = (None if config.cuda_graph else torch.optim.AdamW(
@@ -288,7 +303,8 @@ def train(config: TrainConfig, output: Path, device: torch.device,
     parameters = sum(p.numel() for p in model.parameters())
     evaluate_at = {math.ceil(config.steps * i / config.evaluations)
                    for i in range(1, config.evaluations + 1)}
-    log(f"{output.name}: parameters={parameters:,} steps={config.steps:,} "
+    name = output.name if output is not None else "validation prefix"
+    log(f"{name}: parameters={parameters:,} steps={config.steps:,} "
         f"block_applications={config.blocks * config.loops} device={device}")
     pool, pool_used = None, bytearray()
     data_setup_seconds = 0.0
@@ -369,6 +385,8 @@ def train(config: TrainConfig, output: Path, device: torch.device,
             log(f"  step={step:>6} loss={mean_loss:.4f} "
                 f"natural={scores['summary']['natural']:.3f} "
                 + " ".join(f"c{k}={s['accuracy']:.2f}" for k, s in scores["buckets"].items()))
+            if len(history) == prefix:
+                return history[-1]
             if (config.stop_accuracy is not None
                     and scores["buckets"]["0"]["accuracy"] >= config.stop_accuracy):
                 stopped_at = step
@@ -376,6 +394,7 @@ def train(config: TrainConfig, output: Path, device: torch.device,
                 break
             synchronize(device)
             started = time.perf_counter()
+    assert output is not None
     torch.save({"version": 1, "config": asdict(config), "model": model.state_dict()},
                output / "checkpoint.pt")
     result = {
