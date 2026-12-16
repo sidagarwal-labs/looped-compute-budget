@@ -1,0 +1,64 @@
+{
+  "digits-12": {
+    "lr": 0.006,
+    "tried": [
+      0.001,
+      0.003,
+      0.006,
+      0.012
+    ],
+    "boundary": false,
+    "selection_loss": {
+      "0.001": 0.18525622389628552,
+      "0.003": 0.370915276870295,
+      "0.006": 0.1347245313490982,
+      "0.012": 1.5856812758672807
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n12-graph/metrics.json": "c30ae1d12598967cb022a1018c2e65a13a9c5aa5f5877c31c1ed8b9841289bf0",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n12-graph/eval-validation-loss.json": "ce892fa6eb4803990e97180081a9a20ff4dad45298d27d804199533bded79e33",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n12-graph/metrics.json": "617b2b135bffd1b8834d86da8e5311f16d71e0603c3d12696b400ea0b39ab9ad",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n12-graph/eval-validation-loss.json": "aefe7e6c6f657ac086fb50751d1456f2516eb35ba5bc2e3c3e6356607099ebe7",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n12-graph/metrics.json": "a77c0a954a2bc87bc3b9197b34634d37db20642db4008cd40f993ec95e613335",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n12-graph/eval-validation-loss.json": "3f9d56aae6cdb29e4937721dac3c814a9a4002feeedde2b9e0b868104ed8db15",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n12-graph/metrics.json": "df2eeb47fe6f07956651b4d8e399b210146b36d3f6429f7634b4aafdfdc04bff",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n12-graph/eval-validation-loss.json": "7d02d6b9b0269d7233f6276897972d9e7da6af15fa81db2c5df0d9f28d79d3fc",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n12-graph/metrics.json": "1bbf631f8d64df08d5d86964b0570eee61253b3b57d97bcb2d5a68169845fa4c",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n12-graph/eval-validation-loss.json": "9d56d7e040c6ecbb1bab13852fa883c3cf7937dfe82bbb219965ebedc55caef3",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n12-graph/metrics.json": "aea94c5e8bd02350121d110bf07c400ca3e1059f22304ab91d96b5ad309c96c1",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n12-graph/eval-validation-loss.json": "8323dfc32dae4f78812d160184ed2af8988db9041c63cac804526d538dc46a05",
+      "runs/exp12-select/b2-l2-B192000-lr0.012-s601-n12-graph/metrics.json": "b479b156db0e7b672b0da65f2a6454e7f4893a475fe682b590010f39ca8dcbbe",
+      "runs/exp12-select/b2-l2-B192000-lr0.012-s601-n12-graph/eval-validation-loss.json": "a480ab30ae6ec29b63a6f771f10d8ae9fbe6b66b03aa1a8041d46d0657a251bc",
+      "runs/exp12-select/b2-l2-B192000-lr0.012-s602-n12-graph/metrics.json": "67c4d50126fded804869423db5c6d2526e7fb0b649da5de8c82040adbd4573e7",
+      "runs/exp12-select/b2-l2-B192000-lr0.012-s602-n12-graph/eval-validation-loss.json": "b55a7dad790d0d8a6af1a0a2250ae9be050313666487c4ecab1d6994bff814cd"
+    }
+  },
+  "digits-16": {
+    "lr": 0.003,
+    "tried": [
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": false,
+    "selection_loss": {
+      "0.001": 0.8573074300519915,
+      "0.003": 0.44166413380453984,
+      "0.006": 0.9696639774907898
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n16-graph/metrics.json": "5f2a7be4c7d95a9466d5d3a122bc483d791c893c5dc25b5cdaa88ca6f87ec87e",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n16-graph/eval-validation-loss.json": "9fce23f3e6bd665c7732fdce8328fe8109bb7401f0de1b2e9591da1356692f6e",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n16-graph/metrics.json": "cc4729d1ee1a7c3e1e45ea8fd0f18c84b736a494e4b69e03bad6297a450bda12",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n16-graph/eval-validation-loss.json": "5fe882b1e85801a21ce033d58ba205c9eabf57e822521721ddadabac01eaab8d",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n16-graph/metrics.json": "243eb470108fbdcb2e799203a4751a33a1ae2166064d5ee9d73c6acd67d9a680",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n16-graph/eval-validation-loss.json": "d2e15755e1e4c5b048988773893e865e6d99507290e5ce8e30cc68e2860bc9c8",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n16-graph/metrics.json": "755ade3ec264124bef952ce31257eabc1224672411d9cb67e1c996ecae1d3b53",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n16-graph/eval-validation-loss.json": "efce15b60229c46f91f8d34aca85468d880832556c26bf4e0444540fbcc8f832",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n16-graph/metrics.json": "5d6f6ba6225bafb72e1efdb87b14a0f844994c3929a8bd876d6abff1404c5f04",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n16-graph/eval-validation-loss.json": "39ff7c047853cdb17c465a6b3a03da2b1be1a607a1e8581bdfac74fb8854e444",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n16-graph/metrics.json": "eb30f1ae0c472ac47d993115435620eca155f80f80dafce6a4b038c7fb38211d",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n16-graph/eval-validation-loss.json": "1ccd13a7c66ee115093fdc53fbfb1bc714cdf147f9b36b2fb0b29630b5bab8ef"
+    }
+  }
+}

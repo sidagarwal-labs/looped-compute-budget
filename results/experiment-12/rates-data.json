@@ -1,0 +1,58 @@
+{
+  "pool-262144": {
+    "lr": 0.003,
+    "tried": [
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": false,
+    "selection_loss": {
+      "0.001": 0.1652448489320959,
+      "0.003": 0.08776358929627531,
+      "0.006": 0.10748006902759152
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n8-p262144-graph/metrics.json": "806d2236fb9ea3c948c26ee25476571ef2bae0e0db16cb2a622eae2d2f88651a",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n8-p262144-graph/eval-validation-loss.json": "8f04c7212e7ec2a06ee935bf0a6bc84e7e7857e1480365a21373f78b8d6f7c24",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n8-p262144-graph/metrics.json": "fae489bd5e8e90b52bd5af851778a873607e6421cc48d9eba5e86506b2632951",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n8-p262144-graph/eval-validation-loss.json": "0b345023ddef6c5f672914f179c0671c3044492ae2384168646214e2cdb2c274",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n8-p262144-graph/metrics.json": "bd92d75ae28b7871d5e06addbcf6d7e5e400c863026f7adb17c2dadba1bccb1a",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n8-p262144-graph/eval-validation-loss.json": "1737d0b74289750baf4c1b1c068f355b87b879de70498e00ad9cf4774fc9633b",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n8-p262144-graph/metrics.json": "a0be5021b31fa78efcb9f22edd4f396eb6f3cf10d66c04ade9e198a4ef04618d",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n8-p262144-graph/eval-validation-loss.json": "b9b35a8753bdf93a66a092008f7b8aa9cab14bbfd81a4d4ea9de4a2a32ab0050",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n8-p262144-graph/metrics.json": "5ec0ec22da7215764a178d29b0b852a693fb2f224dea366763301b395b077b56",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n8-p262144-graph/eval-validation-loss.json": "674d22c8f8793fe1233d332e9b42e4413d85569940948d93041a58c15bf783b4",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n8-p262144-graph/metrics.json": "ab8e9dce495021d2b5199930b262eff0088b9fe406acf713483c0cdc91e646c8",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n8-p262144-graph/eval-validation-loss.json": "e43a83ec9c692e1b9d353dad851afbdc5c3bc3153c5c8dd8f42bf8f6eee1e920"
+    }
+  },
+  "pool-1048576": {
+    "lr": 0.003,
+    "tried": [
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": false,
+    "selection_loss": {
+      "0.001": 0.1687857291318069,
+      "0.003": 0.02795318490051068,
+      "0.006": 0.10500990693630592
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n8-p1048576-graph/metrics.json": "b2721bde70f22856c96fe8796c48e57f2ae9dcc7b13336da37c166078d5b1d1f",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n8-p1048576-graph/eval-validation-loss.json": "8c3b7dbded47ccf2b3f6fbdde0ad6e9b95abc5311fb9986a235039df0f5a3747",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n8-p1048576-graph/metrics.json": "ca442d6291dd16ecb7cad40fb965e110adb7382cb5ca4274214eb5f8803bf447",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n8-p1048576-graph/eval-validation-loss.json": "3fa8defd4d9b274c3a8f54956d616a46feb7cdeddb7f3e39735ea4ab4ee3c9ad",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n8-p1048576-graph/metrics.json": "b9c6494cd2c80d71374cb359357428131bcb7107c80c3ba8aeddf1ea79895175",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n8-p1048576-graph/eval-validation-loss.json": "4c0e4a75532c604bcfd66f0de9b135cc96e6772cfc8cdf27f87677f652c2cbcc",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n8-p1048576-graph/metrics.json": "e807b41b2546f0a55277d72786f43030a2005c8e0fae5ff8b8fdf620c686d8e8",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n8-p1048576-graph/eval-validation-loss.json": "6bd2aac1e1f54db9fcf5cab16e59ba23d61708e372544c108109a7d748e85188",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n8-p1048576-graph/metrics.json": "f7510eb078cca2c2edfc94b175154383d99450e11609f319d453b04a922a8763",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n8-p1048576-graph/eval-validation-loss.json": "c8ab95ca99bf7e006fd2bf81eded46974ac425125dab5bc823aa45c17acf6141",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n8-p1048576-graph/metrics.json": "11dd50fd5caa3d0acfe76540a4357ff9402f1a7e166497cfe9bb7b7ec3567efd",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n8-p1048576-graph/eval-validation-loss.json": "39a2226cc660c1f0a6d376e16d60fab986ae7b6fe928e910bb5a20211053c7f7"
+    }
+  }
+}

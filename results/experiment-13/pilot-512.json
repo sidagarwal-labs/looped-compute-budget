@@ -1,0 +1,40 @@
+{
+  "rows": [
+    {
+      "batch": 512,
+      "seed": 801,
+      "updates": 6000,
+      "draws": 3072000,
+      "estimated_flops": 405966422016000.0,
+      "wall_seconds": 157.74389660000452,
+      "train_seconds": 155.33823110008962,
+      "examples_per_second": 19474.60450904008,
+      "peak_allocated_mib": 521.09814453125,
+      "validation_c0": 100.0,
+      "validation_hard": 75.25,
+      "record_sha256": "e78435c91ac747cb56385cabb47b96a96c1e7ff4b4c77b923a568a4ec873f192"
+    },
+    {
+      "batch": 512,
+      "seed": 802,
+      "updates": 6000,
+      "draws": 3072000,
+      "estimated_flops": 405966422016000.0,
+      "wall_seconds": 157.77754490001826,
+      "train_seconds": 155.52874769998016,
+      "examples_per_second": 19470.45127332086,
+      "peak_allocated_mib": 521.09814453125,
+      "validation_c0": 100.0,
+      "validation_hard": 88.83333333333333,
+      "record_sha256": "bca5e0eff7330e3ca6179e7555fac37e4c3c8a60066f1f6b08f92ef6e5254803"
+    }
+  ],
+  "decision": {
+    "batch": 512,
+    "speedup_vs_incumbent": 1.0507608767374381,
+    "validation_gap_vs_base": 29.83333333333333,
+    "incumbent": 256,
+    "consecutive_misses": 1,
+    "stop": null
+  }
+}

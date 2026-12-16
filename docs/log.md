@@ -764,3 +764,48 @@ launched alongside the registered study.
   once the full evidence is verified. Report the miss in points, even if
   large. This is a diagnostic prediction, not a new hypothesis test or a
   selection rule for the live campaign.
+
+## 2026-12-16: verified handoff, first campaign round and preview failure
+
+- [Evidence-linked review](../results/campaign/review-2026-12-16.md) records
+  the questions, prior predictions, per-arm accuracy/loss/uncertainty,
+  architecture, compute, local time costs, falsifiers and exact successor.
+  CPU-only audit reproduced all **85 Experiment 12 confirmation rows**,
+  Experiment 13 decisions and the complete ordered campaign round. All 17
+  Experiment 12 rate choices were independently recomputed. Source pins
+  and saved evidence digests matched; no smoke/selection score is reported
+  as confirmation.
+- **Experiment 12:** eight loops won the measured 768k grid at **95.25%**
+  hard test accuracy / 0.0191 loss. Four minus two loops was only +4.03
+  points [-27.88, +35.95], 3/5 positive: an inconclusive handoff.
+  Width 512 was worse despite more compute; sixteen digits remained
+  learning-limited. The 209 runs used **41.79 recorded training GPU-hours**,
+  excluding saving/scoring. These are recipe-conditional results, not a law.
+- **Experiment 13:** batch 256 was 1.279x faster than 64 (5/5 pairs), but
+  its +0.83-point accuracy interval [-27.20, +28.85] failed H18's -3-point
+  quality floor. Loss was worse, 0.1681 versus 0.1485. **No confirmed
+  efficiency gain**; retain batch 64 and skip the conditional length transfer.
+  Pilot plus confirmation wall cost: 1.036 local job-hours, excluding scoring.
+- **Round 1:** at eight digits / 288k, four loops versus two gave **84.05%
+  versus 72.31%**, loss 0.0528 versus 0.1383, gap +11.74 points
+  [-8.26, +31.74], 4/5 positive. Total pilot/confirmation wall cost:
+  1.585 hours. The frozen five-point/4-of-5 rule chose four loops despite
+  the interval crossing zero. Its exact successor is shared two blocks x
+  four loops versus eight independent blocks x one loop, width 128,
+  36,000 updates each, eight digits / 288k / batch 64. This isolates sharing
+  at equal applied depth; only the pinned supervisor can admit it.
+- **One-time `dccb0ff` forecast check: failed.** The higher five-seed mean
+  of shortlisted two/six loops was **82.88%** (two loops), missing the
+  seven-arm winner, eight loops, by **12.37 points**. Eight loops was a
+  slow starter (15.08% preview accuracy; only 1/2 learned preview seeds)
+  that the shortlist would wrongly exclude, not an actual registered prune.
+  No retuning or policy change follows.
+- Future proposals, **not deployed**: preserve slow starters and required
+  large-model/dataset controls in any new preview design; charge the preview,
+  full restarts, tuning and fresh confirmations separately. A 92.12% preview
+  job-time saving is not a 92.12% saving on full confirmation. Review
+  update-loss/input-preparation controls without asserting an unmeasured cause.
+- Fresh enabled factory order and no local pause were verified. The live
+  supervisor was waiting after its completed slot, not training. No GPU
+  context was requested by this review; workers, locks, guards and protocols
+  were left alone. No campaign renewal or additional scheduler was created.

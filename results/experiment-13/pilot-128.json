@@ -1,0 +1,40 @@
+{
+  "rows": [
+    {
+      "batch": 128,
+      "seed": 801,
+      "updates": 24000,
+      "draws": 3072000,
+      "estimated_flops": 405966422016000.0,
+      "wall_seconds": 183.25797080001212,
+      "train_seconds": 181.24745470000198,
+      "examples_per_second": 16763.25447995082,
+      "peak_allocated_mib": 152.92724609375,
+      "validation_c0": 100.0,
+      "validation_hard": 80.83333333333333,
+      "record_sha256": "f48e0c2719d0f5518f4498f4d4b6c2abd455559e80c6351bdd22f6a74390a519"
+    },
+    {
+      "batch": 128,
+      "seed": 802,
+      "updates": 24000,
+      "draws": 3072000,
+      "estimated_flops": 405966422016000.0,
+      "wall_seconds": 183.33934350000345,
+      "train_seconds": 181.14734900003532,
+      "examples_per_second": 16755.81433507174,
+      "peak_allocated_mib": 152.92724609375,
+      "validation_c0": 100.0,
+      "validation_hard": 72.41666666666667,
+      "record_sha256": "1b820bba833373f1adc3cde9ea3a0851395afa16c5cd5b5bba0c3e8911f678fa"
+    }
+  ],
+  "decision": {
+    "batch": 128,
+    "speedup_vs_incumbent": 1.2147158002241947,
+    "validation_gap_vs_base": 24.41666666666667,
+    "incumbent": 128,
+    "consecutive_misses": 0,
+    "stop": null
+  }
+}

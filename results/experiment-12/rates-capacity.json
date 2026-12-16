@@ -1,0 +1,166 @@
+{
+  "baseline": {
+    "lr": 0.003,
+    "tried": [
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": false,
+    "selection_loss": {
+      "0.001": 0.12388745151315833,
+      "0.003": 0.07561305416522372,
+      "0.006": 0.11999561211321542
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n8-graph/metrics.json": "1918beaadeffd5d27598593e4f4d6f9d86e9dd2c818cd1f56605d967c26b4a1f",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-n8-graph/eval-validation-loss.json": "ae29f81f94d1a508a3be883cc3b9d21e38eb04683d72a6a5deee23050f561305",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n8-graph/metrics.json": "6b0f208200eea902e4daa7ffdf603b010a5a16efb87c1d33b26730286e29881e",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-n8-graph/eval-validation-loss.json": "a8a83c5cc2b687124835efe3850b4743ccf95e3daae688f399b93bb5492eabf5",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n8-graph/metrics.json": "b34c186989074b4d226108818378d7e318089e44e8e3d25b724a2652eeea71b0",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-n8-graph/eval-validation-loss.json": "ddfb02d42f5b2ed28bf87bfba0372cf608c35a4f75366ce9693a16898f219a8b",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n8-graph/metrics.json": "124394f5e249d85cde618b8fd320be8e43d33d57c715920a82bf5475cbbb4049",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-n8-graph/eval-validation-loss.json": "47d21ea5df8945a92a68d09a850d1dace3d770ed8bc2341a2b2fc2a95e4c8a12",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n8-graph/metrics.json": "07175053412fed4d744135b5ee1aadd22a094f973d3f29c90299384b67e921d4",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s601-n8-graph/eval-validation-loss.json": "b5ba47807365779662749aa7e62c6a22fe826fd26f2177b5188044d1912c2733",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n8-graph/metrics.json": "71b9ca08442ac447854337fe4957bfdf2440016271d3ddd28871053b7676cef8",
+      "runs/exp12-select/b2-l2-B192000-lr0.006-s602-n8-graph/eval-validation-loss.json": "f0f46ac6128acf4d415e21ab362d61a6c4174906c10b406090c827676d392bfa"
+    }
+  },
+  "width-256": {
+    "lr": 0.00015,
+    "tried": [
+      0.00015,
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": true,
+    "selection_loss": {
+      "0.00015": 0.045272051343490605,
+      "0.0003": 0.055627166348833273,
+      "0.001": 0.06460800594216562,
+      "0.003": 0.5920077880310418
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s601-w256-h4-n8-graph/metrics.json": "3c32b4bd0e82685aa96c984eff370eaecb43625e71922ecc9e786357eade753d",
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s601-w256-h4-n8-graph/eval-validation-loss.json": "b24f39d92c1323d0bddaec6f2af448d61284bf02a9951fe85db7b70fca3e0e69",
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s602-w256-h4-n8-graph/metrics.json": "03b4d63ddb57c602c7ed4b63fbad51d4d87a73c5b3d2ff9254bb0598faaf4f3b",
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s602-w256-h4-n8-graph/eval-validation-loss.json": "ea38cab49ad83d2f699f47c9cbe1ae493c2a2e491dc4782692ff4dc1918d4a00",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-w256-h4-n8-graph/metrics.json": "674314ac3419956397676dffa116080ab850d10a6d7d099b603d156d12b4edd9",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-w256-h4-n8-graph/eval-validation-loss.json": "749a7b4253179e5cc6c4f0b421fb64ed0430fbfa539020279917834c353ae2d7",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-w256-h4-n8-graph/metrics.json": "8a841caabf16de5f5cbd45db719a4e6275bd7e4cdfc5131c5cc8d4a8b1ed5e7a",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-w256-h4-n8-graph/eval-validation-loss.json": "416c717a86cee72c72226b1f531861c28d54e42dfb5700d8204311706644cc3f",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-w256-h4-n8-graph/metrics.json": "f4fb66911fe15b9872ec4be3539a63c9a427e6e0464ad09bed34bd0b65d631b8",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-w256-h4-n8-graph/eval-validation-loss.json": "10817506176acd9cf1ae193fb6fb8536b7b74a92b85cfcd9d31b9f4bada0fdb4",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-w256-h4-n8-graph/metrics.json": "80ef8bcc27e5be3e355b43b8721c540bdcc3b4cb8ea820ad6a17e8f3c433a271",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-w256-h4-n8-graph/eval-validation-loss.json": "53b96524b734fb4f7ee2c459d2f4955054cf6545d0b3f9a21ae7f83c81a380af",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s601-w256-h4-n8-graph/metrics.json": "a0ab5562bfcf6cff1d666e9fc2d809209ede704e13fabd363cb4ab708c0876b9",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s601-w256-h4-n8-graph/eval-validation-loss.json": "2aefc7f4f2107ab6b391ae6d0d0b4b6fe95ceaf9defa16ea1fa20bb6ee03631c",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s602-w256-h4-n8-graph/metrics.json": "dcd5fd5f84e9bc5a59f8989006529457ea9ec1805a5b394d8549688562fa18d2",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s602-w256-h4-n8-graph/eval-validation-loss.json": "f14b7d32c61ab64e6aeb0bce5108d764915791030d8c04fa6aaff3d1ca81c259"
+    }
+  },
+  "width-512": {
+    "lr": 0.00015,
+    "tried": [
+      0.00015,
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": true,
+    "selection_loss": {
+      "0.00015": 0.1173786874735597,
+      "0.0003": 0.1793886668368941,
+      "0.001": 1.3867567214965821,
+      "0.003": 1.6017761764526366
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s601-w512-h4-n8-graph/metrics.json": "159c4e602fe523b231748e163a8da895dedf1f1e7dafd0a259cd575b5df285f5",
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s601-w512-h4-n8-graph/eval-validation-loss.json": "a87c8a41a215dd585cef0fad802b89898d7e5d4954e466e8474b82ee00b58608",
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s602-w512-h4-n8-graph/metrics.json": "c3d78876ce18ca7294ef8856587248644c1cfbda47fe982de77b71e8b504c095",
+      "runs/exp12-select/b2-l2-B192000-lr0.0003-s602-w512-h4-n8-graph/eval-validation-loss.json": "5b0750246faa728dd1491aecec1bdd3e7a50fdadc2b0826db7427d1802d77d01",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-w512-h4-n8-graph/metrics.json": "85e11e2221a1547b4d7d7a0975efcf7ae8513ccead21932f1fa4d5c42a3b4cc7",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s601-w512-h4-n8-graph/eval-validation-loss.json": "ef03030a6ee982b68c2f4fd7a0bf91e65035e9c91ff96d2c2307985f5d20644a",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-w512-h4-n8-graph/metrics.json": "f7d82c5966d68c5014b268cbb109916a1feadfb78b3229cf849ee92d8820563f",
+      "runs/exp12-select/b2-l2-B192000-lr0.001-s602-w512-h4-n8-graph/eval-validation-loss.json": "fd61d9505e45e36561178cf7aa12e1c3b7440d62dc2b9446d1bed48dac281f92",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-w512-h4-n8-graph/metrics.json": "ea715dc2bb66205b5eddbd00ef44b1e77ba19c937d17ec95b76f3bb4b8fcbe6b",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s601-w512-h4-n8-graph/eval-validation-loss.json": "43fbac5dd4f5b9bb7c1dcad5e525fb9c25dc5c5f1adf731fd19b42c00c3e0d3c",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-w512-h4-n8-graph/metrics.json": "12c96e4484394f07c58b2f3fced578f76f6346fda0ae770d3ceb8f1bfe29464f",
+      "runs/exp12-select/b2-l2-B192000-lr0.003-s602-w512-h4-n8-graph/eval-validation-loss.json": "0df299da11105c178fdbed7c1ff9f4bc4ab028b0c03273d2265f1bbab579ae7a",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s601-w512-h4-n8-graph/metrics.json": "fa1c66e4dfac301508fb322a2836c1efca7e783b2d9271ec2eff50a563987dae",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s601-w512-h4-n8-graph/eval-validation-loss.json": "ba8be30480372445b040181fef57c19ed7de6fee551b7b457a1ca98d332f3728",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s602-w512-h4-n8-graph/metrics.json": "866143017ea1aa3230cd314ae1f9388fad83559e1bd99bb7dff24ae6046cb915",
+      "runs/exp12-select/b2-l2-B192000-lr0.00015-s602-w512-h4-n8-graph/eval-validation-loss.json": "3df1732548173f8602170e2e5e1bfef8c2392d71719b5dffcd951d174c078727"
+    }
+  },
+  "blocks-4": {
+    "lr": 0.006,
+    "tried": [
+      0.0003,
+      0.001,
+      0.003,
+      0.006
+    ],
+    "boundary": true,
+    "selection_loss": {
+      "0.0003": 0.06392551818597712,
+      "0.001": 0.05489912129100048,
+      "0.003": 0.028448033961489275,
+      "0.006": 0.009834000544131414
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b4-l2-B384000-lr0.0003-s601-n8-graph/metrics.json": "2ca612206339425c6079f46b78a0fd3bfa0f91c9435d142c6113238e197c88e7",
+      "runs/exp12-select/b4-l2-B384000-lr0.0003-s601-n8-graph/eval-validation-loss.json": "5e925f94087c012a812d00b9237c10ee296c5d75acf7d8edf0cffb238f64c077",
+      "runs/exp12-select/b4-l2-B384000-lr0.0003-s602-n8-graph/metrics.json": "bc68e932216f4d5b0c0567b0da3a5eb97bc30e4909860fa48aae2a9ac0296a50",
+      "runs/exp12-select/b4-l2-B384000-lr0.0003-s602-n8-graph/eval-validation-loss.json": "7523ad922e3df523c87b08a745a91b8b5f922c9d64982e3362fe7747337d34a2",
+      "runs/exp12-select/b4-l2-B384000-lr0.001-s601-n8-graph/metrics.json": "54b24b612d82e2a2d32b104c2ce86522f69c76efcf3fd3839796fe810d44ecb1",
+      "runs/exp12-select/b4-l2-B384000-lr0.001-s601-n8-graph/eval-validation-loss.json": "03e83691694d635f03af4cde71aeeac4a1aea9d73bb4eec9ec3133e8017adbe4",
+      "runs/exp12-select/b4-l2-B384000-lr0.001-s602-n8-graph/metrics.json": "2bb3b6ee101ea8fd4bf9afd9ba9934dbb1f3ba4be1e306de3f03232f45411512",
+      "runs/exp12-select/b4-l2-B384000-lr0.001-s602-n8-graph/eval-validation-loss.json": "ead2a286a662a2f4c696607fb646965c96196f21afdda8e914f54a2cf4e6f085",
+      "runs/exp12-select/b4-l2-B384000-lr0.003-s601-n8-graph/metrics.json": "2a065e4f089462882d8c574a2764ac7b454434666d555d32f3f80533ecec3918",
+      "runs/exp12-select/b4-l2-B384000-lr0.003-s601-n8-graph/eval-validation-loss.json": "ea57c4730ce4178bd2ad4d5b02efa5b49222b9477f580c78306567089628b69b",
+      "runs/exp12-select/b4-l2-B384000-lr0.003-s602-n8-graph/metrics.json": "318be88cf41b7b9234440123906b950c195f377220b5bfed6e87d1ec1b72c68c",
+      "runs/exp12-select/b4-l2-B384000-lr0.003-s602-n8-graph/eval-validation-loss.json": "dc663aebecd3046c947945f3ff4185efff5ffba48465e9946c9fe57b5172398a",
+      "runs/exp12-select/b4-l2-B384000-lr0.006-s601-n8-graph/metrics.json": "1f627f2de6c379d9781388805dafca1aa94b07ef9390a036c3424943fcdd4d2b",
+      "runs/exp12-select/b4-l2-B384000-lr0.006-s601-n8-graph/eval-validation-loss.json": "3e281ebedf3e20ad9d17e39a8081370aae71535828645aa851e50de5f4d0dc5b",
+      "runs/exp12-select/b4-l2-B384000-lr0.006-s602-n8-graph/metrics.json": "a2fa5cb17e6c2d6fd47283b16865da5a1f7e61bf92e08efda2146c3189e2a6e3",
+      "runs/exp12-select/b4-l2-B384000-lr0.006-s602-n8-graph/eval-validation-loss.json": "37fe0fe9dd2f490421e844f9ee70ac246270fe97d9fdf20d0ef9a5faa5c85ebc"
+    }
+  },
+  "blocks-8": {
+    "lr": 0.0003,
+    "tried": [
+      0.00015,
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "boundary": false,
+    "selection_loss": {
+      "0.00015": 0.03747670170414494,
+      "0.0003": 0.03686419028493401,
+      "0.001": 0.038119896903815974,
+      "0.003": 0.13025367571887908
+    },
+    "selection_sha256": {
+      "runs/exp12-select/b8-l2-B768000-lr0.0003-s601-n8-graph/metrics.json": "0ae9cc750f49e1bf2decea4ad95fb40169d1dc2ca3ff3aa1265b27376d4b4ea3",
+      "runs/exp12-select/b8-l2-B768000-lr0.0003-s601-n8-graph/eval-validation-loss.json": "defd514d944425a2df31c4e826ce56139b5c9d44be0139ecb4f510049dd5cfbf",
+      "runs/exp12-select/b8-l2-B768000-lr0.0003-s602-n8-graph/metrics.json": "8ee9c3805b152558e579f2c386214117ed4af322794af14f118f892511046d3f",
+      "runs/exp12-select/b8-l2-B768000-lr0.0003-s602-n8-graph/eval-validation-loss.json": "c23ec43d854b06af8dc1cd5592843e40d89cf695c488759ebb4b1a4b0072f3bf",
+      "runs/exp12-select/b8-l2-B768000-lr0.001-s601-n8-graph/metrics.json": "a6772a7ba25206d8110626fde0550412b0209fd3adc367fc948b972f87b20c67",
+      "runs/exp12-select/b8-l2-B768000-lr0.001-s601-n8-graph/eval-validation-loss.json": "8e1664d636ccf48389e3115fc142428cd36e0a9f7acf187c3b083c1f6cda84ff",
+      "runs/exp12-select/b8-l2-B768000-lr0.001-s602-n8-graph/metrics.json": "672f1746329973deeda98242d1291a6f45a4c3620d785797ed73215e143ef4a4",
+      "runs/exp12-select/b8-l2-B768000-lr0.001-s602-n8-graph/eval-validation-loss.json": "38111ad59728b7219eaf30446f029703f9b9caa684e71e0ee273d2774b652d4d",
+      "runs/exp12-select/b8-l2-B768000-lr0.003-s601-n8-graph/metrics.json": "6f2f3433b9f24d77c767ad91099882c1832bf2f79a54147c7b53ff61a3299fcc",
+      "runs/exp12-select/b8-l2-B768000-lr0.003-s601-n8-graph/eval-validation-loss.json": "5160bdde483034779f163bd8fad3bb73a6b2e5b7163f58cf9e6b346cf7b6a682",
+      "runs/exp12-select/b8-l2-B768000-lr0.003-s602-n8-graph/metrics.json": "e94e9457f35df20a9507268ddea1cbcccd923875faed8a2dcf0acf9f4d2f2ffd",
+      "runs/exp12-select/b8-l2-B768000-lr0.003-s602-n8-graph/eval-validation-loss.json": "1b5a33451259ab766763e31ada1588b056d8ba983466e218621916ce486dfff2",
+      "runs/exp12-select/b8-l2-B768000-lr0.00015-s601-n8-graph/metrics.json": "643a2282f472840633c43f7c8828b5b010e4a75e43681a49c932a2c8218ad326",
+      "runs/exp12-select/b8-l2-B768000-lr0.00015-s601-n8-graph/eval-validation-loss.json": "e64a0ef18a172028f90fbf3ebfd1e1090f8084b4ddc9b25e31a95ad5a2dd6a9c",
+      "runs/exp12-select/b8-l2-B768000-lr0.00015-s602-n8-graph/metrics.json": "6ede9621f008c9fdc83fcb01a069eed597b4d29fde54a35a1615598985a87e36",
+      "runs/exp12-select/b8-l2-B768000-lr0.00015-s602-n8-graph/eval-validation-loss.json": "30adb820ebbc8c0b1931c3fc195157c99d43d0175f5acc91ca6257c3f84aac5b"
+    }
+  }
+}

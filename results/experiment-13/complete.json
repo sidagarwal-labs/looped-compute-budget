@@ -1,0 +1,21 @@
+{
+  "result": {
+    "batch": 256,
+    "median_speedup": 1.2792428799029876,
+    "faster_pairs": 5,
+    "mean_test_gap": 0.8250000000000014,
+    "interval": [
+      -27.20266827670273,
+      28.852668276702737
+    ],
+    "min_learned": 5,
+    "supported": false
+  },
+  "sha256": {
+    "plan.json": "cd67eb59ec21b0f605e3d561a4fbf4a8a819f32ac81f62d7ac56894df7c74b66",
+    "selection.json": "6423572631fc76a90d0d1bf4b288aa874d035c1e94100101185ff16b8077377d",
+    "pilots.csv": "249ae7d0600c1232c7034e4999feee8f24896839b9b9ef077a21d8defb140f3d",
+    "analysis.md": "6ff1ac3e173b6289c3ab6deded384659ab13c43aaa1572cb4ef9768beca95d3f",
+    "test.csv": "ca697943cb56f3779913c8803e3753d313f75c0eb428dd88810128586229b568"
+  }
+}
