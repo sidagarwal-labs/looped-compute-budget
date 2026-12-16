@@ -714,3 +714,15 @@ launched alongside the registered study.
   two non-decisions. Checked all 494 potential design combinations for
   exposure and compute accounting; maximum estimated within-comparison
   FLOP difference was 2.42%. These checks are not research findings.
+- **Armed December 15 at 20:27 ET** from clean detached registration
+  [`78e9214`](https://github.com/sidagarwal-labs/looped-compute-budget/commit/78e92143e7639870e0ec9bab2b95b1d82a367316).
+  The live dashboard reported one active Experiment 12 worker, Experiment
+  13 waiting, and the campaign supervisor waiting. No campaign trial was
+  launched. The CPU run passed 70 tests; four CUDA tests were skipped to
+  leave the active study alone.
+- The original desktop review schedule was extended in place through
+  **January 5, 2027**, still at 09:15 and 17:15 Eastern. It now reviews
+  and publishes verified outcomes rather than independently launching work.
+  Local research can proceed without waiting for review or GitHub writes.
+  The GPU supervisor has its own cutoff and pause controls; desktop reviews
+  can require tool approval and can use Copilot credits. Neither self-renews.
