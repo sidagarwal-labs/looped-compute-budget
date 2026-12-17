@@ -1,0 +1,7 @@
+{
+  "cadence": "continuous",
+  "after_round": 2,
+  "parent_sha256": "cbe13e5b67ca52123d409e08508a8958654e508334f1b2046900c2cefbeccf7d",
+  "previous_revision": "78e92143e7639870e0ec9bab2b95b1d82a367316",
+  "controller_revision": "5f0e9561ecf88ddd086cf27411e8f2ffc7d76b8e"
+}

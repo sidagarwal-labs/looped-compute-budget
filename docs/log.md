@@ -848,3 +848,19 @@ launched alongside the registered study.
   forecast failure is not repeated; any future preview design must charge
   full confirmations separately and retain required large-model/dataset
   and slow-starter controls.
+
+## 2026-12-16: continuous admission after Round 2
+
+- The noon slot finished at 14:21 ET. Even with no workload or resource
+  hold, the original supervisor would not admit the width comparison
+  until midnight. The owner requested back-to-back useful work.
+- [Cadence amendment](scaling-campaign.md#december-16-amendment-continuous-admission)
+  and [handoff receipt](../results/campaign/cadence.json): `5f0e956` is
+  a direct child of `78e9214`. The new controller checks admission every
+  30 seconds between rounds instead of waiting half a day. Rounds 1 and 2
+  retain the original pin and slots, and the verified second receipt
+  anchors the transition. No trial, learning rule or original data changed.
+- Round 3 is still the predetermined width comparison. Keep one local GPU
+  worker, factory and machine holds, checks before trials and at validation,
+  the four-hour round window, 42-start maximum including prior rounds,
+  stop after two consecutive non-decisions and January 5 cutoff.

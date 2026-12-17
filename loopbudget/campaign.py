@@ -15,6 +15,7 @@ START = datetime(2026, 12, 16, 5, tzinfo=timezone.utc)
 END = datetime(2027, 1, 5, 22, tzinfo=timezone.utc)
 SLOT = timedelta(hours=12)
 WINDOW = timedelta(hours=4)
+MAX_ROUNDS = 42
 BUDGETS = (96_000, 144_000, 192_000, 240_000, 288_000, 336_000, 384_000)
 DECISIVE = ("reference", "candidate")
 
@@ -28,7 +29,10 @@ def slot(now: datetime) -> datetime | None:
 
 def next_question(origin: dict, history: list[dict]) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
-    if history and "slot" in history[-1] and datetime.fromisoformat(history[-1]["slot"]) + SLOT + WINDOW > END:
+    if len(history) >= MAX_ROUNDS:
+        return None, "Registered campaign limit reached. Stop for review."
+    if (history and "slot" in history[-1] and not history[-1].get("continuous")
+            and datetime.fromisoformat(history[-1]["slot"]) + SLOT + WINDOW > END):
         return None, "Last eligible campaign slot completed. Stop for review."
     if history and history[-1]["outcome"]["verdict"] == "time limit":
         return None, "Pilot timing projects more than four hours. Stop for resource review."
