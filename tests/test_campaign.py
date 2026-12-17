@@ -142,6 +142,63 @@ class CampaignTests(unittest.TestCase):
                 runner.recorded(root, "exp13", plan, config, source, False)
             self.assertFalse(path.exists())
 
+    def test_continuous_handoff_admits_same_slot_without_overriding_holds_or_stops(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(runner.factory, "published_hold", return_value=None), \
+                patch.object(runner.factory, "local_hold", return_value=None) as resource:
+            root = Path(temp)
+            previous = root / "results" / "experiment-13"
+            previous.mkdir(parents=True)
+            runner.freeze(previous / "complete.json", {})
+            runs = root / "runs"
+            runs.mkdir()
+            folder = root / "results" / "campaign" / "round-01"
+            folder.mkdir(parents=True)
+            now = campaign.START + timedelta(hours=2)
+            runner.freeze(folder / "plan.json", {"slot": campaign.START.isoformat()})
+            runner.freeze(folder / "complete.json", {"next": {"axis": "layers"}})
+            self.assertEqual(runner.disposition(root, now)[0], "wait")
+            change = {"cadence": "continuous", "after_round": 1, "previous_revision": runner.ORIGINAL_CONTROLLER,
+                      "controller_revision": "b" * 40, "parent_sha256": runner.sha256(folder / "complete.json")}
+            runner.freeze(folder.parent / "cadence.json", change)
+            self.assertEqual(runner.disposition(root, now), ("ready", now.isoformat()))
+            with runner.study_lock(runs / "research-factory.lock"):
+                self.assertEqual(runner.disposition(root, now)[0], "wait")
+            resource.return_value = "GPU busy with other work"
+            self.assertEqual(runner.disposition(root, now), ("wait", resource.return_value))
+            self.assertEqual(runner.disposition(root, campaign.END)[0], "done")
+            folder2 = folder.parent / "round-02"
+            folder2.mkdir()
+            runner.freeze(folder2 / "complete.json", {"next": None, "lesson": "plateau"})
+            self.assertEqual(runner.disposition(root, now), ("done", "plateau"))
+            (folder / "complete.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cadence handoff"):
+                runner.disposition(root, now)
+
+    def test_continuous_replay_preserves_prior_round_and_requires_the_new_revision(self):
+        device = torch.device("cpu")
+        with tempfile.TemporaryDirectory() as temp, patch.object(runner, "compare_round") as compare:
+            root = Path(temp)
+            folder = root / "results" / "campaign"
+            source = {"git_commit": runner.ORIGINAL_CONTROLLER, "git_dirty": False, "device": "cuda"}
+            compare.return_value = {"outcome": {"verdict": "ceiling"}}
+            with patch.object(runner, "verify_source"):
+                plan = runner.register(origin(), [], source, campaign.START, None)
+                runner.execute(root, plan, [], device, 0, lambda _: None)
+                history, parent = runner.replay(root, origin())
+                change = {"cadence": "continuous", "after_round": 1, "previous_revision": source["git_commit"],
+                          "controller_revision": "e" * 40, "parent_sha256": parent}
+                runner.freeze(folder / "cadence.json", change)
+                migrated = {**source, "git_commit": change["controller_revision"]}
+                plan = runner.register(origin(), history, migrated, campaign.START + timedelta(hours=1),
+                                       parent, continuous=True)
+                runner.execute(root, plan, history, device, 0, lambda _: None)
+            self.assertEqual(len(runner.replay(root, origin())[0]), 2)
+            self.assertEqual(runner.sha256(folder / "round-01" / "complete.json"), parent)
+            plan["source"]["git_commit"] = "a" * 40
+            (folder / "round-02" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "order, predecessor or question"):
+                runner.replay(root, origin())
+
     def test_supervisor_waits_between_eligible_rounds_and_exits_on_stop(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -9,6 +9,7 @@ import csv
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import sys
@@ -31,10 +32,29 @@ import run_experiment_13 as efficiency  # noqa: E402
 
 
 EFFICIENCY_PIN = "c953291bdf796a090c70e53704419b7ae5d171d2"
+ORIGINAL_CONTROLLER = "78e92143e7639870e0ec9bab2b95b1d82a367316"
+RECHECK_SECONDS = 30
 
 
 def read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def continuation(root: Path) -> dict | None:
+    """One prospective controller change, bound to the last completed receipt."""
+    folder = root / "results" / "campaign"
+    path = folder / "cadence.json"
+    if not path.exists():
+        return None
+    change = read(path)
+    after = change["after_round"]
+    if (change["cadence"] != "continuous" or type(after) is not int or not 1 <= after < campaign.MAX_ROUNDS
+            or change["previous_revision"] != ORIGINAL_CONTROLLER
+            or not re.fullmatch("[0-9a-f]{40}", change["controller_revision"])
+            or change["controller_revision"] == ORIGINAL_CONTROLLER
+            or sha256(folder / f"round-{after:02}" / "complete.json") != change["parent_sha256"]):
+        raise ValueError("Invalid campaign cadence handoff")
+    return change
 
 
 def recorded(root: Path, group: str, plan: dict, config: TrainConfig, source: dict, pilot: bool) -> dict:
@@ -177,7 +197,7 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
 
 
 def register(origin: dict, history: list[dict], source: dict, slot: datetime, parent: str | None,
-             *, smoke: bool = False) -> dict:
+             *, smoke: bool = False, continuous: bool = False) -> dict:
     question, reason = campaign.next_question(origin, history)
     if question is None:
         raise ValueError(reason)
@@ -187,6 +207,7 @@ def register(origin: dict, history: list[dict], source: dict, slot: datetime, pa
              if r["question"]["axis"] == question["axis"] and r["outcome"]["verdict"] in campaign.DECISIVE]
     prediction = prior[-1] if prior else origin["loop_verdict"] if question["axis"] == "loops" else None
     return {"round": number, "slot": slot.isoformat(), "parent_sha256": parent,
+            **({"cadence": "continuous"} if continuous else {}),
             "origin": origin, "source": source, "question": question, "why": reason,
             "prediction": prediction if prediction in campaign.DECISIVE else None,
             "design": campaign.design(question, number, smoke=smoke)}
@@ -199,6 +220,7 @@ def summary(plan: dict, result: dict) -> dict:
                 f"{c['loops']} loops, {arm['steps']:,} updates at batch {c['batch_size']}")
 
     return {"round": plan["round"], "slot": plan["slot"], "question": plan["question"],
+            "continuous": plan.get("cadence") == "continuous",
             "why": plan["why"], "prediction": plan["prediction"], "outcome": result["outcome"],
             "arms": {k: label(v) for k, v in plan["design"]["arms"].items()}}
 
@@ -206,17 +228,25 @@ def summary(plan: dict, result: dict) -> dict:
 def replay(root: Path, origin: dict, *, smoke: bool = False) -> tuple[list[dict], str | None]:
     history, parent = [], None
     source = None
+    change = continuation(root)
     for folder in sorted((root / "results" / "campaign").glob("round-*")):
         if folder.name != f"round-{len(history) + 1:02}" or not (folder / "complete.json").is_file():
             raise ValueError(f"Missing or partial round at {folder.name}; inspect, never auto-retry")
         plan = read(folder / "plan.json")
         if source is None:
             source = plan["source"]
+            if change and source["git_commit"] != change["previous_revision"]:
+                raise ValueError("Unexpected original campaign revision")
+        continuous = bool(change and len(history) >= change["after_round"])
+        if change and len(history) == change["after_round"]:
+            source = {**source, "git_commit": change["controller_revision"]}
         if not smoke and (not source["git_commit"] or source["git_dirty"] is not False or source["device"] != "cuda"):
             raise ValueError("Unregistered campaign source")
         slot = datetime.fromisoformat(plan["slot"])
-        if (campaign.slot(slot) != slot or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
-                or plan != register(origin, history, source, slot, parent, smoke=smoke)):
+        window = campaign.slot(slot)
+        if (window is None or (not continuous and window != slot)
+                or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
+                or plan != register(origin, history, source, slot, parent, smoke=smoke, continuous=continuous)):
             raise ValueError("Campaign order, predecessor or question changed")
         result = compare_round(root, folder, plan, None, 0, print)
         history.append(summary(plan, result))
@@ -304,6 +334,7 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
     if slot is None:
         return "wait", "first campaign slot"
     rounds = sorted((root / "results" / "campaign").glob("round-*"))
+    change = continuation(root)
     if rounds:
         latest = rounds[-1]
         if not (latest / "complete.json").is_file():
@@ -311,9 +342,18 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
         complete = read(latest / "complete.json")
         if complete["next"] is None:
             return "done", complete["lesson"]
-        if datetime.fromisoformat(read(latest / "plan.json")["slot"]) >= slot:
+        if len(rounds) >= campaign.MAX_ROUNDS:
+            return "done", "Registered campaign limit reached"
+        last = read(latest / "plan.json")
+        if last.get("cadence") == "continuous" and not change:
+            raise ValueError("Missing campaign cadence handoff")
+        if change:
+            if datetime.fromisoformat(last["slot"]) >= now:
+                return "wait", "local clock has not advanced past the last admission"
+            slot = now
+        elif datetime.fromisoformat(last["slot"]) >= slot:
             return "wait", "this slot already ran"
-    hold = factory.published_hold() or factory.local_hold(root)
+    hold = factory.local_hold(root) or factory.published_hold()
     return ("wait", hold) if hold else ("ready", slot.isoformat())
 
 
@@ -326,7 +366,11 @@ def advance(root: Path, log: efficiency.Log) -> None:
     with study_lock(runs / "research-factory.lock"), study_lock(runs / "exp12.lock"):
         origin = verify_handoff(root)
         history, parent = replay(root, origin)
-        slot = campaign.slot(datetime.now(timezone.utc))
+        change = continuation(root)
+        now = datetime.now(timezone.utc)
+        slot = campaign.slot(now)
+        if change and slot:
+            slot = now
         if not slot or (history and datetime.fromisoformat(history[-1]["slot"]) >= slot):
             return
         hold = factory.local_hold(root) or factory.published_hold()
@@ -337,30 +381,40 @@ def advance(root: Path, log: efficiency.Log) -> None:
         source = environment(device)
         if source["git_dirty"] is not False or not source["git_commit"]:
             raise ValueError("The pinned campaign source changed")
-        if history and read(root / "results" / "campaign" / "round-01" / "plan.json")["source"] != source:
-            raise ValueError("Resume only with the same campaign source and runtime")
-        registration = register(origin, history, source, slot, parent)
+        if history:
+            expected = read(root / "results" / "campaign" / "round-01" / "plan.json")["source"]
+            if change:
+                expected = {**expected, "git_commit": change["controller_revision"]}
+            if source != expected:
+                raise ValueError("Resume only with the registered campaign source and runtime")
+        registration = register(origin, history, source, slot, parent, continuous=change is not None)
         remaining = min(campaign.WINDOW, campaign.END - datetime.now(timezone.utc))
         execute(root, registration, history, device, time.monotonic() + remaining.total_seconds(), log)
 
 
 def watch(root: Path, pin: dict, log: efficiency.Log) -> None:
     last = None
+    change = continuation(root)
+    if change and pin["git_commit"] != change["controller_revision"]:
+        raise ValueError("Use the registered continuous controller worktree")
     while True:
+        if continuation(root) != change:
+            raise ValueError("Campaign cadence changed while the supervisor was running")
         status, reason = disposition(root, datetime.now(timezone.utc))
         if status == "done":
             log(f"Done: {reason}")
             return
         if status == "ready":
             verify_source(pin, torch.device("cpu"))
+            log("Stage research: verifying prior evidence before training")
             # Release the CUDA context and all its memory when this comparison finishes.
             subprocess.run([sys.executable, "-u", str(Path(__file__).resolve()), "--root", str(root),
                             "--advance"], cwd=CODE_ROOT, check=True)
             last = None
-        elif reason != last:
+        elif reason != last or change:
             log(f"Waiting: {reason}")
             last = reason
-        time.sleep(factory.POLL_SECONDS)
+        time.sleep(RECHECK_SECONDS if change else factory.POLL_SECONDS)
 
 
 def main() -> None:

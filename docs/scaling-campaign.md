@@ -95,8 +95,9 @@ this search alone.
 
 ## Local operation and stopping
 
-- Window: **December 16, 2026 through January 5, 2027** Eastern. At most
-  one comparison per midnight/noon slot. Missed slots do not accumulate.
+- Window: **December 16, 2026 through January 5, 2027** Eastern. The
+  original schedule admitted one comparison per midnight/noon slot.
+  The prospective cadence change below removes that wait after handoff.
   Require a full four-hour window before the January 5, 17:00 cutoff.
   No automatic renewal. At most 42 starts, 18 trials per comparison, one
   GPU worker and a four-hour deadline checked before trials and at training
@@ -115,6 +116,26 @@ this search alone.
   evidence, explain surprises and publish compact results. Disabling reviews
   alone does not pause GPU work. A reboot or terminated host can interrupt
   the local supervisor; inspect the state before resuming.
+
+### December 16 amendment: continuous admission
+
+At the owner's request, after Round 2 the local supervisor may start the
+next registered comparison as soon as the last receipt verifies and the
+machine is available. It rechecks the queue every 30 seconds between
+rounds. The separate desktop review schedule is not a training schedule.
+This can concentrate the **same capped workload** into fewer days. It
+does not manufacture work after a stop or use concurrent GPU workers.
+
+The activation receipt `results/campaign/cadence.json` binds the exact
+last completed round, its SHA-256, the original revision and a new detached
+controller revision based directly on it. Before the boundary the original
+slot and source checks still apply; after it `slot` is the actual UTC
+admission timestamp and the plan carries `cadence: continuous`. The new
+revision must match the receipt and all other runtime fields must match the
+original run. No re-dating, rewriting or repeating earlier trials. Training,
+selection, evaluation, resource gates and evidence requirements are unchanged.
+The original 42-start maximum is now explicit, including previous rounds.
+Without an activation receipt the original 12-hour schedule still applies.
 
 ```powershell
 # Read-only status; CPU replay after both predecessor receipts exist
