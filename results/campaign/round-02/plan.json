@@ -1,0 +1,124 @@
+{
+  "round": 2,
+  "slot": "2026-12-16T17:00:00+00:00",
+  "parent_sha256": "70d7783670f638e3e88603def3bb38b9b90718b71ffba5668d5fe7a8ba75de3d",
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "78e92143e7639870e0ec9bab2b95b1d82a367316",
+    "git_dirty": false
+  },
+  "question": {
+    "axis": "layers",
+    "digits": 8,
+    "budget": 288000,
+    "batch": 64,
+    "loops": 4
+  },
+  "why": "4 loops won. Compare tied and untied layers at the same applied depth and updates.",
+  "prediction": null,
+  "design": {
+    "smoke": false,
+    "arms": {
+      "reference": {
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 4,
+          "budget": 288000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.001,
+          0.003
+        ],
+        "steps": 36000,
+        "parameters": 400141,
+        "draws": 2304000,
+        "flops": 608328548352000.0
+      },
+      "candidate": {
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 8,
+          "loops": 1,
+          "budget": 288000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.0003,
+          0.001
+        ],
+        "steps": 36000,
+        "parameters": 1589773,
+        "draws": 2304000,
+        "flops": 608328548352000.0
+      }
+    },
+    "pilot_seeds": [
+      10020,
+      10021
+    ],
+    "confirmation_seeds": [
+      10022,
+      10023,
+      10024,
+      10025,
+      10026
+    ],
+    "test_seed": 30000002,
+    "test_per_bucket": 400,
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  }
+}

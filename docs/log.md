@@ -809,3 +809,42 @@ launched alongside the registered study.
   supervisor was waiting after its completed slot, not training. No GPU
   context was requested by this review; workers, locks, guards and protocols
   were left alone. No campaign renewal or additional scheduler was created.
+
+## 2026-12-16: round 2, independent layers remain inconclusive
+
+- [Evidence-linked review](../results/campaign/review-round-02.md) verifies
+  the new completed round once. CPU-only audit again reproduced all 85
+  Experiment 12 confirmations, Experiment 13 decisions and both ordered
+  campaign rounds, with matching source pins and predecessor digests.
+  Fresh enabled order 177, no pause, a live waiting supervisor and no
+  training worker were observed. No launch, retry or protocol change.
+- **Question / prior:** does storing rather than sharing eight applied
+  blocks improve accuracy at matched compute? No directional prediction.
+  Width 128, eight digits, batch 64: two stored blocks x four loops
+  (400,141 parameters) versus eight x one (1,589,773). Each received
+  36,000 updates, 2,304,000 draws and 608.329 TFLOPs; both independently
+  selected rate 0.001 from the registered validation grids.
+- **Fresh five-seed confirmation:** shared/untied accuracy was
+  **78.61% / 79.475%**, sample SD 18.70 / 12.15 points, loss
+  **0.09419 / 0.07507**. Untied-minus-shared gap +0.87 points,
+  paired 95% interval [-31.69, +33.43], only 2/5 positive; both learned
+  5/5. **Inconclusive**, not equivalence or a confirmed loss improvement.
+  New paired evidence could reverse it; small rate grids and wide seed
+  uncertainty preclude a general parameter-count law.
+- **Cost:** mean shared/untied wall 358.30 / 384.37 seconds; median paired
+  speed ratio 0.939x, untied slower in all five pairs. Five-run arm wall
+  costs 0.498 / 0.534 hours; pilots plus confirmations **2.242 local
+  job-hours**, excluding scoring/admission. Training-only confirmation
+  costs 0.493 / 0.529 GPU-hours. No measured energy or dollar cost.
+- **Exact successor / why:** no demonstrated untying benefit, so retain
+  shared layers and compare width 128 / two blocks x four loops against
+  width 256 / two x one, eight digits / 288k / batch 64 / 36,000 updates.
+  Parameters 400,141 / 1,586,701; compute 608.329 / 598.630 TFLOPs.
+  Only the frozen supervisor may launch; another non-decision stops the
+  policy after two consecutive non-decisions.
+- **Proposal only:** investigate the 356-755-second shared-pilot timing
+  spread and untied slowdown with separately registered timing controls,
+  without assuming a cause. No test deployed. The already-logged preview
+  forecast failure is not repeated; any future preview design must charge
+  full confirmations separately and retain required large-model/dataset
+  and slow-starter controls.
