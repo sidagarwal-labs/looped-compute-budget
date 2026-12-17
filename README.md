@@ -139,8 +139,9 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [9. Controlled scaling](docs/protocol-9.md) | Eight digits: 0.40M/1.59M parameters, 1/3 loops, two compute targets; then fixed data pools | Done: H13/H14 not supported; H13 learning-limited ([results](results/experiment-9/analysis.md)) |
 | [10. Width at equal updates](docs/protocol-10.md) | Does width 256 help when both models get the same 48,000 updates? | Done: width 128 better by 17.4 points (4/5 seeds); both learned ([results](results/experiment-10/analysis.md)) |
 | [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Done: H16 supported (fitted L* ∝ compute^0.48, 1 → 3.5 loops over 16× compute; best measured 1 → 2); H17 narrowly not supported (89.2% against a 90% bar) ([results](results/experiment-11/analysis.md)) |
-| [12. Broader scaling](docs/protocol-12.md) | Increase width, stored depth, task length, data diversity and recurrent compute with separate controls | Running from pinned registration `9c86663`: 17 cells, 187-221 runs, five fresh confirmation seeds per cell; no final results yet |
-| [13. Batch efficiency](docs/protocol-13.md) | Can we finish the same training draws faster without losing hard-case accuracy? | Registered for local factory handoff after Experiment 12. Validation-guided batch sizes 64-1024; no result yet |
+| [12. Broader scaling](docs/protocol-12.md) | Increase width, stored depth, task length, data diversity and recurrent compute with separate controls | Done: 209 runs. Eight loops led the largest matched grid at 95.25% hard test accuracy ([results](results/experiment-12/analysis.md)) |
+| [13. Batch efficiency](docs/protocol-13.md) | Can we finish the same training draws faster without losing hard-case accuracy? | Done: 20 runs. Batch 256 was 1.28x faster but did not pass the accuracy safeguard. Retained 64 ([results](results/experiment-13/analysis.md)) |
+| [Scaling campaign](docs/scaling-campaign.md) | When does width beat shared or separate layers at similar compute? | Continuous admission after Round 2, subject to evidence and resource checks. [Completed rounds](results/campaign/analysis.md); see the local dashboard for live status |
 | [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). Experiment 11 separately supports increasing optimal loops, with a candidate power-law fit |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
@@ -275,7 +276,9 @@ Training alone improved 3.55x and 3.28x respectively.
 `.\.venv\Scripts\python.exe -m loopbudget dashboard` serves a read-only live view at
 http://127.0.0.1:8050: every job running now (parallel workers included) with its progress and
 end time, pipeline ETAs, every run's accuracy by cascade and its curves, and the reports and
-figures.
+figures. The campaign panel separates the last decision from the current comparison,
+counts validation pilots and held-out tests separately and shows the reason for a wait
+or stop. **Round runs** filters to that comparison; past pipelines are collapsed.
 
 ### Model and data scaling
 
@@ -392,14 +395,13 @@ Each cycle starts with the previous evidence and a question, freezes a bounded
 comparison, screens on validation, checks promising changes on fresh seeds,
 and records the lesson and next question in the [research log](docs/log.md).
 An inconclusive result is not a reason to keep searching the test set.
-The first [efficiency study](docs/protocol-13.md) waits for verified completion
-of Experiment 12. It doubles the batch only while useful progress remains,
-checks resource headroom and never adds a competing training worker.
-After those two studies, the [three-week architecture campaign](docs/scaling-campaign.md)
+After [Experiments 12 and 13](results/campaign/review-2026-12-16.md),
+the [three-week architecture campaign](docs/scaling-campaign.md)
 uses the verified outcomes to choose budget, batch, loop count, weight sharing
 and width. It freezes a prediction before each comparison and saves the result,
-lesson and next question together. A local supervisor can advance the registered
-research without waiting for a chat prompt. The separate desktop reviews handle
+lesson and next question together. After Round 2 the local supervisor checks
+for the next eligible round every 30 seconds instead of waiting for noon or
+midnight. Only one GPU job can train at a time. The separate desktop reviews handle
 interpretation and publication. The window ends January 5, 2027, or earlier on
 a stop condition; it does not renew itself.
 Close the work order or create `runs/research.pause` to hold new admissions.
@@ -407,7 +409,7 @@ Close the work order or create `runs/research.pause` to hold new admissions.
 ## Next
 
 - Review the [consolidated findings and limitations](docs/research-summary.md).
-- **Experiment 12 expands the scaling axes in four fixed stages** ([protocol](docs/protocol-12.md)):
+- **Use Experiment 12's four completed stages as context** ([results](results/experiment-12/analysis.md)):
   - Width 128/256/512, up to **6.32M parameters**, and 2/4/8 stored blocks.
   - Eight-, twelve- and sixteen-digit tasks, trained separately.
   - **262,144 versus 1,048,576 unique training pairs**, plus online sampling.
@@ -416,9 +418,7 @@ Close the work order or create `runs/research.pause` to hold new admissions.
   - Capacity/data/length comparisons match updates; the loop sweep matches block-steps.
     This is not an exhaustive combination of all settings.
   - Two validation-selection seeds and five separate confirmation seeds per cell;
-    **187-221 runs**, one GPU worker, roughly **40-50 hours** including overhead on an
-    otherwise available RTX 2070. No cloud compute. Interim tables and six-panel graphs
-    are written after each stage and the existing dashboard discovers the runs.
+    **209 runs**, one GPU worker on the local RTX 2070. No cloud compute.
 - **Replicate the candidate loop relationship before trusting it more widely.** Later candidates:
   - The same IsoFLOP grid at width 256, or on the four-digit task.
   - More seeds at 96,000–384,000 block-steps, and 3 and 6 loops, so the optimum is measured rather than interpolated between powers of two.

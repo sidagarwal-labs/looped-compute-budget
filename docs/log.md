@@ -864,3 +864,12 @@ launched alongside the registered study.
   worker, factory and machine holds, checks before trials and at validation,
   the four-hour round window, 42-start maximum including prior rounds,
   stop after two consecutive non-decisions and January 5 cutoff.
+- Published the handoff at `209c5c1` before replacing the idle supervisor.
+  Round 3 began at **23:25 ET** with the expected parent hash and CUDA
+  device, before the old midnight slot. The first pilot finished at 23:31;
+  after a GPU-busy check, the next pilot started at 23:32. This records
+  execution only, not a verdict.
+- The local overview now identifies the round and both model configurations,
+  separates pilots from confirmation, shows the previous decision and any
+  hold, and keeps historical pipelines collapsed. The review automation
+  recognizes the new pin; its schedule and end date are unchanged.

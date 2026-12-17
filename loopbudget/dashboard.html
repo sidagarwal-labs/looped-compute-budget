@@ -24,7 +24,7 @@ main { padding: 16px 20px; max-width: 1600px; margin: 0 auto; }
 h2 { font-size: 15px; margin: 18px 0 10px; }
 section.tab { display: none; }
 section.tab.active { display: block; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
 .card h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor;
@@ -67,6 +67,35 @@ a { color: var(--accent); cursor: pointer; }
 @media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }
 #detail { position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow: auto; }
 .kv td:first-child { color: var(--muted); }
+#overview .card { min-width: 0; overflow-wrap: anywhere; }
+.table-card { overflow-x: auto; }
+#campaign { margin-bottom: 16px; padding: 18px; border-top: 3px solid var(--accent); }
+.campaign-head, .campaign-footer, .comparison, .campaign-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.campaign-head, .campaign-footer { justify-content: space-between; }
+.campaign-head strong { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+#campaign h2 { margin: 10px 0 4px; font-size: 21px; line-height: 1.3; }
+.comparison { align-items: stretch; gap: 10px; margin: 14px 0; }
+.model { flex: 1 1 190px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; }
+.model.active { border-color: var(--ok); }
+.model b { display: block; margin: 3px 0; font-size: 16px; }
+.phase { flex: 1 1 190px; font-variant-numeric: tabular-nums; }
+#campaign .bar { background: var(--bg); }
+.campaign-footer { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.campaign-actions button { cursor: pointer; color: var(--accent); font: inherit; border: none; background: none; padding: 2px 0; }
+.campaign-actions button:hover { text-decoration: underline; }
+#history { margin: 18px 0; }
+#history summary { font-weight: 600; cursor: pointer; margin-bottom: 12px; }
+@media (max-width: 580px) {
+  main { padding: 12px; }
+  header { gap: 8px; padding: 10px 12px; }
+  .chips { margin-left: 0; }
+  #campaign { padding: 12px; }
+  #campaign h2 { font-size: 18px; }
+  .stats { gap: 6px; }
+  .stat { flex: 1 1 110px; min-width: 0; }
+  .model { flex-basis: 140px; }
+  .model b { font-size: 14px; }
+}
 </style>
 </head>
 <body>
@@ -81,13 +110,28 @@ a { color: var(--accent); cursor: pointer; }
 </header>
 <main>
   <section class="tab active" id="overview">
+    <section id="campaign" class="card" aria-label="Scaling campaign" hidden>
+      <div id="campaign-content"></div>
+      <div class="campaign-footer">
+        <span id="campaign-limit" class="small muted"></span>
+        <div class="campaign-actions">
+          <button type="button" id="campaign-runs">Round runs</button>
+          <button type="button" id="campaign-report" data-open="results/campaign/analysis.md">Campaign report</button>
+          <button type="button" data-open="docs/scaling-campaign.md">Rules</button>
+        </div>
+      </div>
+    </section>
     <div class="stats" id="stats"></div>
     <h2>Running now <span class="muted small" id="jobcount"></span></h2>
-    <div class="card"><table id="jobs"></table></div>
-    <h2>Pipelines</h2>
+    <div class="card table-card"><table id="jobs"></table></div>
+    <h2 id="live-title">Live pipelines</h2>
     <div class="grid" id="pipelines"></div>
+    <details id="history">
+      <summary id="past-title">Past pipelines</summary>
+      <div class="grid" id="past-pipelines"></div>
+    </details>
     <h2>Recently finished runs</h2>
-    <div class="card"><table id="recent"></table></div>
+    <div class="card table-card"><table id="recent"></table></div>
   </section>
 
   <section class="tab" id="runs">
@@ -193,18 +237,109 @@ function renderChips() {
   $("chips").innerHTML = chips.map(([k, v]) => `<span class="chip">${k} <b>${esc(v)}</b></span>`).join("");
 }
 
+const axes = {width: "Wider model vs. deeper computation", loops: "More loops vs. more updates",
+  layers: "Shared vs. separate layers", transfer: "Does a larger batch still help?"};
+const when = (iso) => new Date(iso).toLocaleString(undefined, {
+  month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"});
+
+function renderCampaign() {
+  const c = S.campaign;
+  $("campaign").hidden = !c;
+  if (!c) return;
+  const round = c.current, last = c.last, q = round?.question || c.next;
+  const status = {training: "Training", checking: "Checking", waiting: "Waiting", paused: "Paused",
+    stopped: "Stopped", done: "Complete", unverified: "Check supervisor"}[c.status];
+  const tone = {checking: "running", paused: "waiting", stopped: "failed", unverified: "failed"}[c.status] || c.status;
+  let html = `<div class="campaign-head"><strong>Scaling campaign${c.continuous ? " · Continuous" : ""}</strong>`
+    + `<span class="badge ${esc(tone)}">${esc(status)}</span></div>`;
+  if (q) {
+    const label = round ? `Round ${round.number}` : `Up next: Round ${last.number + 1}`;
+    html += `<h2>${esc(label)} · ${esc(axes[q.axis] || q.axis)}</h2>`
+      + `<div class="muted">${esc(q.digits)}-digit addition · ${esc(q.budget.toLocaleString())} reference block-steps</div>`;
+  }
+  if (c.reason) html += `<p>${esc(c.reason)}</p>`;
+  if (round) {
+    const job = S.pipelines.find(p => p.name === "campaign")?.active[0];
+    const models = ["reference", "candidate"].map((key) => {
+      const a = round.arms[key], active = round.active_arm === key;
+      return `<div class="model${active ? " active" : ""}"><span class="small muted">${key === "reference" ? "Reference" : "Candidate"}</span>`
+        + (active ? ' <span class="small training">· training now</span>' : "")
+        + `<b>${esc(a.blocks)} blocks × ${esc(a.loops)} loop${a.loops === 1 ? "" : "s"}</b>`
+        + `<div>Width ${esc(a.width)} · ${esc((a.parameters / 1e6).toFixed(2))}M parameters</div>`
+        + `<div class="muted small">${esc(a.steps.toLocaleString())} updates · batch ${esc(a.batch_size)}</div></div>`;
+    });
+    const phase = (name, done, total) =>
+      `<div class="phase">${name} <b>${done} / ${total}</b>`
+      + `<div class="bar"><div style="width:${100 * done / total}%"></div></div></div>`;
+    html += `<div class="comparison">${models.join("")}</div><div class="comparison">`
+      + phase("Pilots finished", round.pilot_done, round.pilot_total)
+      + phase(round.selected ? "Tests scored" : "Tests if eligible", round.test_done, round.test_total) + "</div>";
+    if (job) {
+      const phaseName = round.selected ? "Confirmation" : "Pilot";
+      html += `<p><b>${phaseName} in progress</b> · ${progressText(job)}`
+        + (job.eta_seconds == null ? "" : ` · ≈ ${dur(job.eta_seconds)} left in this run`) + "</p>";
+    }
+  }
+  if (last) {
+    const o = last.outcome;
+    const verdict = {reference: "Reference selected", candidate: "Candidate selected", inconclusive: "Inconclusive",
+      "learning-limited": "Learning limited", ceiling: "Accuracy ceiling", "time limit": "Time limit"}[o.verdict];
+    html += `<div><b>Round ${esc(last.number)} · ${esc(axes[last.axis] || last.axis)}</b> — ${esc(verdict || o.verdict)}`
+      + (o.means ? ` · ${o.means.map(m => esc(m.test_hard.toFixed(1)) + "%").join(" vs. ")} hard test accuracy` : " · pilots only")
+      + "</div>";
+    if (q) html += `<div class="muted">${esc(round?.why || last.lesson)}</div>`;
+  } else if (round) {
+    html += `<div class="muted">${esc(round.why)}</div>`;
+  }
+  if (c.next && c.status === "waiting" && c.next_at) {
+    html += `<p>Next window: <b>${esc(when(c.next_at))}</b>, subject to GPU availability.</p>`;
+  }
+  if (c.continuous && ["waiting", "training", "checking"].includes(c.status)) {
+    const limit = last && !["candidate", "reference"].includes(last.outcome.verdict);
+    html += `<p class="small muted">${limit ? "Another inconclusive round stops the campaign for review. " : ""}`
+      + (c.status === "waiting" ? "The worker retries every 30 seconds when on hold."
+        : "The next eligible round starts automatically after safety and evidence checks.") + "</p>";
+  }
+  $("campaign-content").innerHTML = html;
+  $("campaign-limit").textContent = c.end
+    ? `${last?.number || 0} rounds complete · ${c.limit} maximum · ends by ${when(c.end)}` : "";
+  const available = round?.number || last?.number;
+  $("campaign-runs").hidden = !available;
+  $("campaign-runs").textContent = available ? `Round ${available} runs` : "Round runs";
+  $("campaign-report").hidden = !S.files.results.includes("results/campaign/analysis.md");
+}
+
+$("campaign-runs").addEventListener("click", () => {
+  const number = S.campaign.current?.number || S.campaign.last.number;
+  $("f-group").value = $("f-status").value = "";
+  $("f-arms").checked = false;
+  $("f-split").value = "validation";
+  $("f-text").value = `campaign-${String(number).padStart(2, "0")}-`;
+  selected = null;
+  $("detail").innerHTML = '<span class="muted">Select a run to see its learning curves.</span>';
+  renderRuns();
+  document.querySelector('nav button[data-tab="runs"]').click();
+});
+
 function renderOverview() {
+  renderCampaign();
   const runs = S.runs, count = (st) => runs.filter((r) => r.status === st).length;
   const hours = runs.reduce((a, r) => a + (r.train_seconds || 0), 0) / 3600;
   $("stats").innerHTML = [
     ["Pipelines running", S.pipelines.filter((p) => p.status === "running").length],
-    ["Runs training", count("training")], ["Runs finished", count("done")],
+    ["Runs training", count("training")], ["Finished · all studies", count("done")],
     ["Diverged", count("failed")], ["Training job-hours (summed)", hours.toFixed(1)],
   ].map(([k, v]) => `<div class="stat"><span class="muted small">${k}</span><b>${v}</b></div>`).join("");
   const order = {running: 0, stalled: 1, waiting: 2, ended: 3, done: 4};
   const ps = [...S.pipelines].sort((a, b) => order[a.status] - order[b.status] || (b.updated || "").localeCompare(a.updated || ""));
   renderJobs(ps);
-  $("pipelines").innerHTML = ps.map(pipelineCard).join("");
+  const past = ps.filter(p => ["ended", "done"].includes(p.status));
+  const live = ps.filter(p => !past.includes(p) && (p.name !== "campaign" || !S.campaign || p.active.length));
+  $("live-title").hidden = !live.length;
+  $("pipelines").innerHTML = live.map(pipelineCard).join("");
+  $("history").hidden = !past.length;
+  $("past-title").textContent = `Past pipelines (${past.length})`;
+  $("past-pipelines").innerHTML = past.map(pipelineCard).join("");
   const recent = runs.filter((r) => r.status === "done").sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 12);
   $("recent").innerHTML = `<tr><th>finished</th><th>experiment</th><th>run</th><th class="num">validation macro</th><th class="num">test macro</th><th class="num">train time</th></tr>`
     + recent.map((r) => `<tr class="row" data-run="${esc(r.id)}"><td>${r.updated.slice(11, 16)}</td><td>${esc(r.group)}</td><td>${esc(r.name)}</td>`
@@ -224,7 +359,8 @@ function renderJobs(ps) {
   $("jobcount").textContent = jobs.length ? `${jobs.length} job${jobs.length > 1 ? "s" : ""} sharing the GPU` : "";
   $("jobs").innerHTML = jobs.length ? `<tr><th>pipeline</th><th>worker</th><th>run</th><th style="width:22%">progress</th><th></th>`
     + `<th class="num">ms/step</th><th class="num">elapsed</th><th class="num">run ends</th></tr>`
-    + jobs.map(({p, c}) => `<tr class="row" data-run-name="${esc(c.name)}"><td>${esc(p.name)}</td><td>${worker(c) || "–"}</td>`
+    + jobs.map(({p, c}) => `<tr class="row" data-run-name="${esc(c.name)}"><td>${
+      p.name === "campaign" && S.campaign?.current ? `Round ${esc(S.campaign.current.number)}` : esc(p.name)}</td><td>${worker(c) || "–"}</td>`
       + `<td>${esc(c.name)}</td><td><div class="bar"><div style="width:${(100 * (c.progress ?? 0)).toFixed(1)}%"></div></div></td>`
       + `<td class="small muted">${progressText(c)}</td>`
       + `<td class="num">${c.seconds_per_step == null ? "–" : (1000 * c.seconds_per_step).toFixed(1)}</td>`
@@ -251,9 +387,12 @@ function pipelineCard(p) {
       + (c.starting ? "" : cascadeChart(c.history, {height: jobs.length > 1 ? 110 : 150, xmax: c.steps, title: "validation accuracy (%) by carry cascade"}));
   }
   const quiet = p.quiet_minutes < 1 ? "just now" : `${dur(60 * p.quiet_minutes)} ago`;
-  body += `<div class="small muted" style="margin-top:6px">${p.runs_finished}/${p.runs_started} runs finished`
+  const campaign = p.name === "campaign" && S.campaign?.current;
+  const tally = campaign ? `${p.runs_finished} runs finished across rounds` : `${p.runs_finished}/${p.runs_started} runs finished`;
+  body += `<div class="small muted" style="margin-top:6px">${tally}`
     + ` · last output ${quiet} · <code>runs/${esc(p.log)}</code></div>`;
-  return `<div class="card"><h3>${esc(p.name)} <span class="badge ${p.status}">${p.status}</span></h3>${body}</div>`;
+  const title = campaign ? `Round ${campaign.number} · ${campaign.selected ? "Confirmation" : "Validation pilot"}` : p.name;
+  return `<div class="card"><h3>${esc(title)} <span class="badge ${p.status}">${p.status}</span></h3>${body}</div>`;
 }
 
 /* Runs */
@@ -509,6 +648,7 @@ async function refresh() {
     S = await (await fetch("/api/state")).json();
   } catch (error) {
     $("chips").innerHTML = `<span class="chip failed">dashboard server not reachable</span>`;
+    $("campaign").hidden = true;
     return;
   }
   renderChips(); renderOverview(); renderRuns(); renderResults();

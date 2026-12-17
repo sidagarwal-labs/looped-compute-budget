@@ -383,6 +383,99 @@ def result_files(root: Path) -> dict:
     return {"docs": reports, "results": results}
 
 
+def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: datetime) -> dict | None:
+    """Combine the supervisor's last event with frozen round plans, not the all-time sweep count."""
+    folder = root / "results" / "campaign"
+    pipeline = next((p for p in pipelines if p["name"] == "campaign"), None)
+    if pipeline is None and not folder.is_dir():
+        return None
+    from loopbudget import campaign
+
+    def record(path: Path) -> dict:
+        value = CACHE.get(path, json.loads)
+        if not isinstance(value, dict):
+            raise ValueError(f"Missing or incomplete {path.parent.name}/{path.name}")
+        return value
+
+    current = last = upcoming = None
+    cadence_path = folder / "cadence.json"
+    continuous = cadence_path.is_file()
+    controller = (root / "runs" / "campaign-controller.lock").is_file()
+    paused = (root / "runs" / "research.pause").exists()
+    try:
+        if continuous and record(cadence_path)["cadence"] != "continuous":
+            raise ValueError("Unknown schedule")
+        for number, directory in enumerate(sorted(folder.glob("round-*")), 1):
+            plan = record(directory / "plan.json")
+            if current or directory.name != f"round-{number:02}" or plan["round"] != number:
+                raise ValueError("Unexpected round order")
+            question = plan["question"]
+            receipt = directory / "complete.json"
+            if receipt.is_file():
+                result = record(receipt)
+                last = {"number": number, "axis": question["axis"], "outcome": result["outcome"],
+                        "lesson": result["lesson"], "slot": plan["slot"]}
+                upcoming = result["next"]
+                continue
+            design = plan["design"]
+            arms = design["arms"]
+            prefix = f"campaign-{number:02}-"
+            if set(arms) != {"reference", "candidate"}:
+                raise ValueError("Expected a paired round plan")
+            groups = {prefix + arm for arm in arms}
+            trials = [r for r in runs if r["group"].removesuffix("-pilot") in groups]
+            pilots = [r for r in trials if r["group"].endswith("-pilot")]
+            active = next((r for r in trials if r["status"] == "training"), None)
+            current = {
+                "number": number, "question": question, "why": plan["why"],
+                "arms": {key: {**{k: arm["config"][k] for k in ("width", "blocks", "loops", "batch_size")},
+                               "parameters": arm["parameters"], "steps": arm["steps"]}
+                         for key, arm in arms.items()},
+                "pilot_total": len(design["pilot_seeds"]) * sum(len(a["rates"]) for a in arms.values()),
+                "pilot_done": sum(r["status"] == "done" for r in pilots),
+                "test_total": len(design["confirmation_seeds"]) * len(arms),
+                "test_done": sum(r["test"] is not None for r in trials if r["group"] in groups),
+                "selected": (directory / "selection.json").is_file(),
+                "active_arm": active["group"][len(prefix):].removesuffix("-pilot") if active else None,
+            }
+            upcoming = None  # A subsequent question does not exist until this round is evaluated.
+        next_at = None
+        if upcoming and last and not continuous:
+            next_at = (datetime.fromisoformat(last["slot"]) + campaign.SLOT).isoformat()
+    except (KeyError, TypeError, ValueError) as error:
+        return {"status": "unverified", "reason": f"Cannot read campaign records: {error}"}
+
+    event = (pipeline or {}).get("event") or ""
+    if event.startswith("Stopped:"):
+        status, reason = "stopped", event.removeprefix("Stopped: ")
+    elif pipeline and pipeline["status"] == "done":
+        status, reason = "done", event.removeprefix("Done: ")
+    elif not current and last and not upcoming:
+        status, reason = "done", last["lesson"]
+    elif pipeline and pipeline["active"]:
+        status, reason = "training", "Pause requested for the next trial." if paused else ""
+    elif paused:
+        status, reason = "paused", "Local pause requested. No new trials will start."
+    elif not pipeline or not controller:
+        status, reason = "unverified", "No supervisor log or lock. Check the local worker."
+    elif continuous and pipeline["quiet_minutes"] >= QUIET_MINUTES:
+        status, reason = "unverified", f"No recent supervisor update. Last event: {event}"
+    elif not current and now.astimezone() + campaign.WINDOW > campaign.END:
+        status, reason = "done", "Not enough time left in the campaign for another full round."
+    elif pipeline["status"] == "waiting":
+        status = "waiting"
+        reason = event.removeprefix("Waiting: ")
+        if reason == "this slot already ran":
+            reason = "The previous comparison used this window. No training is running."
+    elif pipeline["status"] in ("stalled", "ended"):
+        status, reason = "unverified", f"No recent training progress. Last event: {event}"
+    else:
+        status, reason = "checking", "Checking results and eligibility for the next trial."
+    return {"status": status, "reason": reason, "continuous": continuous, "current": current,
+            "last": last, "next": upcoming if status not in ("done", "stopped") else None,
+            "next_at": next_at, "end": campaign.END.isoformat(), "limit": campaign.MAX_ROUNDS}
+
+
 def _inside(base: Path, relative: str) -> Path | None:
     path = (base / relative).resolve()
     return path if path.is_relative_to(base.resolve()) else None
@@ -406,7 +499,8 @@ def state(root: Path, now: datetime | None = None, gpu: bool = True) -> dict:
     live = {run["name"]: run for p in pipelines for run in p["active"]}
     runs = scan_runs(runs_root, live) if runs_root.is_dir() else []
     return {"now": _iso(now), "root": str(root), "gpu": gpu_status() if gpu else None,
-            "pipelines": pipelines, "runs": runs, "status": status_table(root / "README.md"),
+            "pipelines": pipelines, "campaign": campaign_summary(root, pipelines, runs, now),
+            "runs": runs, "status": status_table(root / "README.md"),
             "files": result_files(root)}
 
 

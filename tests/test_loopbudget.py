@@ -699,6 +699,70 @@ LOG = """2026-12-08 10:00:00 Stage 1: rate grid
 
 
 class DashboardTests(unittest.TestCase):
+    def test_campaign_wait_shows_next_comparison_not_a_completed_campaign(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            (runs / "campaign-controller.lock").touch()
+            log = runs / "campaign-pipeline.log"
+            log.write_text("2026-12-16 14:26:43 Waiting: this slot already ran\n", encoding="utf-8")
+            folder = root / "results" / "campaign" / "round-01"
+            folder.mkdir(parents=True)
+            training.write_json(folder / "plan.json", {"round": 1, "slot": "2026-12-16T17:00:00+00:00",
+                                                       "question": {"axis": "layers"}})
+            receipt = {"outcome": {"verdict": "inconclusive"}, "lesson": "Try width",
+                       "next": {"axis": "width", "digits": 8, "budget": 288000}}
+            training.write_json(folder / "complete.json", receipt)
+            now = datetime(2026, 12, 16, 23, 0)
+
+            def overview():
+                return dashboard.state(root, now, gpu=False)["campaign"]
+
+            old = overview()
+            self.assertEqual((old["status"], old["last"]["number"], old["next"]["axis"]),
+                             ("waiting", 1, "width"))
+            self.assertEqual(old["next_at"], "2026-12-17T05:00:00+00:00")
+            training.write_json(folder.parent / "cadence.json", {"cadence": "continuous"})
+            self.assertEqual(overview()["status"], "unverified")  # stale old wait, no new signal
+            log.write_text("2026-12-16 22:59:58 Waiting: GPU busy with other work\n", encoding="utf-8")
+            waiting = overview()
+            self.assertEqual((waiting["status"], waiting["reason"], waiting["next_at"]),
+                             ("waiting", "GPU busy with other work", None))
+            (runs / "research.pause").touch()
+            self.assertEqual(overview()["status"], "paused")
+            training.write_json(folder / "complete.json", {**receipt, "next": None, "lesson": "Plateau"})
+            final = overview()
+            self.assertEqual((final["status"], final["reason"], final["next"]), ("done", "Plateau", None))
+
+    def test_campaign_round_progress_uses_its_own_pilots_and_scored_confirmations(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "results" / "campaign" / "round-01"
+            folder.mkdir(parents=True)
+            (root / "runs").mkdir()
+            (root / "runs" / "campaign-controller.lock").touch()
+            now = datetime(2026, 12, 16, 15, 30)
+            log = [{"name": "campaign", "status": "running", "active": [{"name": "live"}],
+                    "runs_finished": 36, "event": "Stage pilot", "quiet_minutes": 0}]
+            trials = [{"group": f"campaign-{name}", "status": status, "test": test} for name, status, test in [
+                ("01-candidate-pilot", "training", None), ("01-reference-pilot", "done", None),
+                ("01-reference", "done", None), ("01-candidate", "done", {"0": 0.0}),
+                ("02-candidate-pilot", "done", None), ("02-reference", "done", {"0": 1.0})]]
+            self.assertEqual(dashboard.campaign_summary(root, log, trials, now)["status"], "unverified")
+            arm = {"config": {"width": 128, "blocks": 2, "loops": 4, "batch_size": 64},
+                   "rates": [0.001, 0.003], "parameters": 400141, "steps": 36000}
+            training.write_json(folder / "plan.json", {
+                "round": 1, "why": "Compare widths", "question": {"axis": "width", "digits": 8, "budget": 288000},
+                "design": {"arms": {"reference": arm, "candidate": arm}, "pilot_seeds": [1, 2],
+                           "confirmation_seeds": [3, 4, 5, 6, 7]}})
+            result = dashboard.campaign_summary(root, log, trials, now)
+            current = result["current"]
+            self.assertEqual((result["status"], current["active_arm"], result["next"]),
+                             ("training", "candidate", None))
+            self.assertEqual((current["pilot_done"], current["pilot_total"], current["test_done"],
+                              current["test_total"]), (1, 8, 1, 10))
+
     def test_waiting_or_held_factory_is_not_displayed_as_training(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "exp13-pipeline.log"
