@@ -1,0 +1,124 @@
+{
+  "round": 4,
+  "slot": "2026-12-17T07:12:50.723571+00:00",
+  "parent_sha256": "2a8f82911ff52cb5ee36ce1d3fa7d6a358102c18d74bc599f0d10c7c2546a69e",
+  "cadence": "continuous",
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "5f0e9561ecf88ddd086cf27411e8f2ffc7d76b8e",
+    "git_dirty": false
+  },
+  "question": {
+    "axis": "loops",
+    "digits": 8,
+    "budget": 240000,
+    "batch": 64
+  },
+  "why": "Four loops won. Probe the next unused loop comparison at 8 digits and 240,000 block-steps.",
+  "prediction": "candidate",
+  "design": {
+    "smoke": false,
+    "arms": {
+      "reference": {
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 2,
+          "budget": 240000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.001,
+          0.003
+        ],
+        "steps": 60000,
+        "parameters": 400141,
+        "draws": 3840000,
+        "flops": 507458027520000.0
+      },
+      "candidate": {
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 4,
+          "budget": 240000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.001,
+          0.003
+        ],
+        "steps": 30000,
+        "parameters": 400141,
+        "draws": 1920000,
+        "flops": 506940456960000.0
+      }
+    },
+    "pilot_seeds": [
+      10040,
+      10041
+    ],
+    "confirmation_seeds": [
+      10042,
+      10043,
+      10044,
+      10045,
+      10046
+    ],
+    "test_seed": 30000004,
+    "test_per_bucket": 400,
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  }
+}

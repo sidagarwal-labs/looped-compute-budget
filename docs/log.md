@@ -873,3 +873,77 @@ launched alongside the registered study.
   separates pilots from confirmation, shows the previous decision and any
   hold, and keeps historical pipelines collapsed. The review automation
   recognizes the new pin; its schedule and end date are unchanged.
+
+## 2026-12-17: round 3, faster width loses useful accuracy
+
+- [Verified review and costs](../results/campaign/review-2026-12-17.md):
+  CPU audit reproduced 85 Experiment 12 confirmations, Experiment 13
+  decisions and all five campaign rounds, including the continuous
+  handoff and source/digest chain. No GPU trial was launched by the review.
+- **Question / prior:** can width replace shared depth at matched compute?
+  No directional prediction. Eight digits, batch 64, 36,000 updates and
+  2,304,000 draws each: width 128 / 2 blocks x 4 loops / 400,141 parameters
+  versus width 256 / 2 x 1 / 1,586,701 parameters; 608.329 / 598.630
+  TFLOPs. Validation selected rates 0.001 / 0.0003.
+- **Fresh confirmation:** accuracy 76.17% / 38.16% (sample SD 12.24 /
+  6.60 points), loss 0.09199 / 0.26280. Wide-minus-shared gap -38.01
+  points [-57.49, -18.53], 0/5 positive; both learned 5/5.
+  **Reference wins.** Median 1.668x speedup is not useful efficiency
+  when accuracy collapses. Mean wall 304.36 / 179.36 seconds;
+  five-seed training cost 0.419 / 0.246 GPU-hours. Including pilots:
+  1.270 training GPU-hours / 1.284 job-wall hours, excluding scoring/waits.
+- **Successor / why:** loops at eight digits / 240k / batch 64, 2 x 2
+  versus 2 x 4, 60k / 30k updates. The previous loop win directs the
+  policy to the nearest lower unused budget; width did not win transfer
+  priority. Small rate grids and coupled width/depth limit interpretation;
+  a separately registered optimization-controlled replication could reverse
+  this recipe-specific result. No general parameter-count law.
+
+## 2026-12-17: round 4, lower-budget loop prediction contradicted
+
+- [Evidence, per-seed gaps and successor](../results/campaign/review-2026-12-17.md#round-4-does-the-four-loop-prediction-survive-less-compute).
+  **Question / prior:** does four-loop advantage transfer from 288k to
+  240k? Prior prediction favored four loops. Width 128, two stored blocks,
+  400,141 parameters, eight digits, batch 64: two/four loops get 60k/30k
+  updates, 3.84M/1.92M draws and 507.458/506.940 TFLOPs. Both select 0.001.
+- **Fresh confirmation:** accuracy 69.41% / 59.85% (SD 20.51 / 10.88),
+  loss 0.10896 / 0.19847; four-minus-two -9.56 points [-28.25, +9.13],
+  2/5 positive, both learned 5/5. **Inconclusive**, with mean accuracy
+  and loss opposite the prediction, not proof that two loops wins.
+  High pilot accuracy did not transfer to fresh seeds.
+- Mean wall 271.07 / 249.94 seconds, median ratio 1.084x; five-seed
+  training costs 0.374 / 0.344 GPU-hours. Pilots plus confirmation:
+  1.291 training GPU-hours / 1.302 job-wall hours. No energy/dollar claim.
+- **Successor / why:** retain two loops only as the control, then layers
+  at eight digits / 240k / batch 64: shared 2 x 2 versus untied 4 x 1,
+  width 128, 60k updates each. First consecutive non-decision allowed
+  that registered contrast. Wide intervals and rate/seed instability
+  permit reversal by new paired evidence; no positive budget law follows.
+
+## 2026-12-17: round 5, untying inconclusive; required terminal stop
+
+- [Evidence and operator proposals](../results/campaign/review-2026-12-17.md#round-5-does-untying-four-applied-blocks-help).
+  **Question / prior:** does storing four applied blocks help? No
+  directional prediction. Width 128, eight digits, batch 64, shared
+  2 x 2 / untied 4 x 1: 400,141 / 796,685 parameters, 60k updates,
+  3.84M draws and 507.458 TFLOPs each. Selected rates 0.003 / 0.001;
+  the changed shared rate precludes pooling with Round 4.
+- **Fresh confirmation:** accuracy 78.77% / 77.61% (SD 24.65 / 21.69),
+  loss 0.08460 / 0.12217; untied-minus-shared -1.16 points
+  [-52.53, +50.22], 2/5 positive, both learned 5/5. **Inconclusive**,
+  not equivalence. Mean wall 271.89 / 282.45 seconds; median ratio
+  0.963x, untied slower 5/5. Five-seed training costs 0.375 / 0.389
+  GPU-hours; including pilots 1.372 GPU-hours / 1.383 job-wall hours.
+  New paired evidence could reverse either accuracy interpretation.
+- **Exact successor: none.** Two consecutive non-decisions trigger the
+  frozen stop before any further width/budget test. Supervisor exited
+  normally at 05:11 ET; no stale lock, interrupted round or unexpected
+  worker source was found. Enabled factory order and no local pause
+  do not override the stop. No workers/guards/protocols were changed.
+- Rounds 3-5 used 3.933 recorded training GPU-hours / 3.970 job-wall
+  hours. Propose timing decomposition and seed/rate stability controls
+  for operator review only; elapsed time and summed job time differ,
+  and equal FLOPs did not mean equal speed. No new test deployed.
+  The prior preview forecast is not repeated: preview savings are not
+  full-confirmation savings; retain large-model/dataset/slow-starter
+  controls and charge all stages separately.
