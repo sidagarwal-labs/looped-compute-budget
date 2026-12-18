@@ -1,0 +1,8 @@
+{
+  "policy": "rate-controls-v1",
+  "order": 177,
+  "after_round": 5,
+  "parent_sha256": "57aafd01048c5786199ee92726085c6e8489f9a340a680f3d7e29ea37debb4d3",
+  "previous_revision": "5f0e9561ecf88ddd086cf27411e8f2ffc7d76b8e",
+  "controller_revision": "7aca80609b08b25338eeab50fde4e4c2340b8ecc"
+}
