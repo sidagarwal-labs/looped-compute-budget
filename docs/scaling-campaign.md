@@ -146,6 +146,71 @@ Without an activation receipt the original 12-hour schedule still applies.
 .\.venv\Scripts\python.exe scripts\run_campaign.py --smoke
 ```
 
+### Factory queue
+
+**Separate registration, December 18, 2026.** The [review of Rounds 3-5](../results/campaign/review-2026-12-17.md)
+closed the original campaign. Round 5's `next: null` is final. Only a
+`results/campaign/factory.json` handoff identifying order 177, policy
+`rate-controls-v1`, the exact reviewed Round 5 digest, the continuous
+controller and a new detached code revision can admit Round 6. Earlier
+plans, results and the stop are replayed under their original rules.
+The **same total** 42-start allowance, four hours per round, 18 trials per
+round, January 5 cutoff, pause controls and single local GPU still apply.
+
+**Prediction and design.** At 288k reference block-steps the shared model
+beat the wider model by 38.01 points in Round 3, but both selected the
+smallest rate offered. Predict the shared model still wins when each grid
+includes one lower rate. This is a robustness test, not a rerun at identical
+rates. Use 0.0003/0.001 for shared width 128 and 0.0001/0.0003 for wider
+or untied models. The first comparison uses 36,000 updates per arm,
+validation seeds 10060-10061, confirmation seeds 10062-10066 and test
+seed 30000006. The same seed formula, validation-only selection, learning
+and ceiling screens, paired decision rule and FLOP tolerance apply throughout.
+The most recent decisive result on the same axis supplies the prediction;
+no decision is not evidence of equivalence.
+
+**Six independent research lines.** On eight digits, then twelve digits,
+ask these questions in order. Every line starts at 288k, batch 64:
+
+1. Width: shared 2 blocks x 4 passes vs width 256, 2 x 1 at equal updates.
+2. Sharing: shared 2 x 4 vs untied 8 x 1 at equal depth and updates.
+3. Updates: shared 2 x 2 vs 2 x 4 at the same compute, twice the updates
+   for two passes.
+
+Within each line, a four-pass shared win or saturation seeks the nearest
+lower unused budget. Otherwise seek the nearest higher one. Use the same
+seven budgets above. If that direction is exhausted, use the closest
+remaining budget unless it would worsen a ceiling or learning floor.
+Retire the **line** on that floor/ceiling boundary, budget exhaustion or
+two consecutive non-decisions within the line. Never repeat a grid cell.
+If another line is registered, start it after verification and admission
+checks. Exhausting the queue, exceeding the pilot time projection, hitting
+the overall start limit or running out of time still stops **all** work.
+An error or partial trial still requires inspection. No automatic retries
+of training, changes to earlier verdicts or extension of the window.
+
+**Reviews and feedback.** The factory's existing `localResearch` order is
+the admission signal. After a GPU child exits, the pinned CPU supervisor
+replays the complete chain from disk before generating `results/campaign/factory.md`.
+It publishes only that report and the new plan, selection and completion
+receipts to the owned research `main`. No paid inference, scheduled chat,
+new credentials, remote commands or cloud GPU. Git must be noninteractive,
+on synchronized `main` with no staged changes. A publication failure is
+reported separately; verified local work can proceed. A later successful
+publication includes missed receipts. The report is a deterministic
+comparison against the prediction, not a separate model or peer review.
+
+The supervisor uses the existing signed-in `gh` client to request input
+on [the factory issue](https://github.com/sidagarwal-labs/portfolio/issues/177)
+on a terminal stop, worker failure or blocked publication. Only fixed
+messages are posted, never local logs. Reply there with suggestions;
+comments cannot execute code, change the protocol or renew the budget.
+If GitHub is unreachable, the local pipeline records the undelivered
+notice. The PC and supervisor must be running: a powered-off host cannot
+send alerts or train. Inspect state before any restart. Status and
+`--audit` remain read-only; only the pinned `--watch` supervisor handles
+publication. The earlier twice-daily desktop review is retired.
+
 The operator starts `--watch` once from the pinned worktree with `--root`
 pointing at the research checkout. Progress: [local dashboard](http://127.0.0.1:8050/),
 `runs/campaign-pipeline.log`. The local notebook `results/campaign/analysis.md`

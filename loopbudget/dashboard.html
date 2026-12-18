@@ -118,6 +118,7 @@ a { color: var(--accent); cursor: pointer; }
           <button type="button" id="campaign-runs">Round runs</button>
           <button type="button" id="campaign-report" data-open="results/campaign/analysis.md">Campaign report</button>
           <button type="button" data-open="docs/scaling-campaign.md">Rules</button>
+          <a href="https://github.com/sidagarwal-labs/portfolio/issues/177" target="_blank" rel="noopener noreferrer">Factory feedback</a>
         </div>
       </div>
     </section>
@@ -250,7 +251,8 @@ function renderCampaign() {
   const status = {training: "Training", checking: "Checking", waiting: "Waiting", paused: "Paused",
     stopped: "Stopped", done: "Complete", unverified: "Check supervisor"}[c.status];
   const tone = {checking: "running", paused: "waiting", stopped: "failed", unverified: "failed"}[c.status] || c.status;
-  let html = `<div class="campaign-head"><strong>Scaling campaign${c.continuous ? " · Continuous" : ""}</strong>`
+  const title = c.factory ? "Factory · Lower-rate controls" : `Scaling campaign${c.continuous ? " · Continuous" : ""}`;
+  let html = `<div class="campaign-head"><strong>${title}</strong>`
     + `<span class="badge ${esc(tone)}">${esc(status)}</span></div>`;
   if (q) {
     const label = round ? `Round ${round.number}` : `Up next: Round ${last.number + 1}`;
@@ -295,10 +297,14 @@ function renderCampaign() {
     html += `<p>Next window: <b>${esc(when(c.next_at))}</b>, subject to GPU availability.</p>`;
   }
   if (c.continuous && ["waiting", "training", "checking"].includes(c.status)) {
-    const limit = last && !["candidate", "reference"].includes(last.outcome.verdict);
-    html += `<p class="small muted">${limit ? "Another inconclusive round stops the campaign for review. " : ""}`
+    const limit = last && !["candidate", "reference"].includes(last.outcome.verdict)
+      && (!c.factory || (q && last.axis === q.axis && last.digits === q.digits));
+    const warning = c.factory ? "Another non-decision retires this comparison at this task length. "
+      : "Another inconclusive round stops the campaign for review. ";
+    html += `<p class="small muted">${limit ? warning : ""}`
       + (c.status === "waiting" ? "The worker retries every 30 seconds when on hold."
-        : "The next eligible round starts automatically after safety and evidence checks.") + "</p>";
+        : "The next eligible round starts automatically after safety and evidence checks.")
+      + (c.factory ? " Reviews run automatically. Decisions needing input go to GitHub." : "") + "</p>";
   }
   $("campaign-content").innerHTML = html;
   $("campaign-limit").textContent = c.end
@@ -306,7 +312,11 @@ function renderCampaign() {
   const available = round?.number || last?.number;
   $("campaign-runs").hidden = !available;
   $("campaign-runs").textContent = available ? `Round ${available} runs` : "Round runs";
-  $("campaign-report").hidden = !S.files.results.includes("results/campaign/analysis.md");
+  const reviewed = c.factory && S.files.results.includes("results/campaign/factory.md");
+  const report = $("campaign-report");
+  report.dataset.open = reviewed ? "results/campaign/factory.md" : "results/campaign/analysis.md";
+  report.textContent = reviewed ? "Factory review" : c.factory ? "Prior report" : "Campaign report";
+  report.hidden = !S.files.results.includes(report.dataset.open);
 }
 
 $("campaign-runs").addEventListener("click", () => {

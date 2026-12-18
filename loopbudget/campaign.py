@@ -18,6 +18,8 @@ WINDOW = timedelta(hours=4)
 MAX_ROUNDS = 42
 BUDGETS = (96_000, 144_000, 192_000, 240_000, 288_000, 336_000, 384_000)
 DECISIVE = ("reference", "candidate")
+REVIEWED_ROUNDS = 5
+FACTORY_LINES = tuple((axis, digits) for digits in (8, 12) for axis in ("width", "layers", "loops"))
 
 
 def slot(now: datetime) -> datetime | None:
@@ -27,7 +29,51 @@ def slot(now: datetime) -> datetime | None:
     return START + ((now - START) // SLOT) * SLOT
 
 
-def next_question(origin: dict, history: list[dict]) -> tuple[dict | None, str]:
+def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
+    """Only the new grid counts toward the stop for a particular contrast and task length."""
+    index, budget = 0, 288_000
+    reason = ("Round 3 favored shared depth, but both rates were at the bottom of their grids. "
+              "Check the prediction with lower rate options and fresh seeds.")
+    if rounds:
+        last = rounds[-1]
+        q, verdict = last["question"], last["outcome"]["verdict"]
+        key = q["axis"], q["digits"]
+        index = FACTORY_LINES.index(key)
+        line = [r for r in rounds if (r["question"]["axis"], r["question"]["digits"]) == key]
+        used = {r["question"]["budget"] for r in line}
+        remaining = [b for b in BUDGETS if b not in used]
+        shared_four = "candidate" if q["axis"] == "loops" else "reference"
+        lower = verdict in ("ceiling", shared_four)
+        preferred = [b for b in remaining if (b < q["budget"] if lower else b > q["budget"])]
+        if len(line) >= 2 and all(r["outcome"]["verdict"] not in DECISIVE for r in line[-2:]):
+            stop = "two consecutive non-decisions"
+        elif not remaining:
+            stop = "all registered budgets examined"
+        elif not preferred and verdict in ("ceiling", "learning-limited"):
+            stop = "no unused budget in the informative direction"
+        else:
+            stop = None
+        if stop:
+            index += 1
+            reason = f"Retire {key[0]} at {key[1]} digits: {stop}."
+            if index == len(FACTORY_LINES):
+                return None, reason + " No registered research lines remain. Stop for review."
+            reason += " Start the next independent comparison at 288,000 block-steps."
+        else:
+            budget = min(preferred or remaining, key=lambda b: abs(b - q["budget"]))
+            reason = (f"Previous verdict: {verdict}. Test whether four shared passes win at "
+                      f"{budget:,} block-steps, the next unused budget.")
+
+    axis, digits = FACTORY_LINES[index]
+    question = {"axis": axis, "digits": digits, "budget": budget, "batch": 64, "grid": "lower"}
+    if axis != "loops":
+        question["loops"] = 4
+    if axis == "width":
+        question["untied"] = False
+    return question, reason
+
+
+def next_question(origin: dict, history: list[dict], *, agenda: bool = False) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
     if len(history) >= MAX_ROUNDS:
         return None, "Registered campaign limit reached. Stop for review."
@@ -36,6 +82,10 @@ def next_question(origin: dict, history: list[dict]) -> tuple[dict | None, str]:
         return None, "Last eligible campaign slot completed. Stop for review."
     if history and history[-1]["outcome"]["verdict"] == "time limit":
         return None, "Pilot timing projects more than four hours. Stop for resource review."
+    if agenda:
+        if len(history) < REVIEWED_ROUNDS:
+            raise ValueError("Factory agenda requires the completed five-round review")
+        return factory_question(history[REVIEWED_ROUNDS:])
     if len(history) >= 2 and all(r["outcome"]["verdict"] not in DECISIVE for r in history[-2:]):
         return None, "Two consecutive comparisons without a reliable decision. Stop for review."
     if not history and origin["batch"] != 64:
@@ -118,8 +168,11 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
 
     arms = {}
     for name, config in (("reference", base), ("candidate", candidate)):
-        rates = ([0.003] if axis == "transfer" else
-                 [0.0003, 0.001] if config.width > 128 or config.blocks > 2 else [0.001, 0.003])
+        larger = config.width > 128 or config.blocks > 2
+        if question.get("grid") == "lower":
+            rates = [0.0001, 0.0003] if larger else [0.0003, 0.001]
+        else:
+            rates = [0.003] if axis == "transfer" else [0.0003, 0.001] if larger else [0.001, 0.003]
         if smoke:
             config = replace(config, width=16 if config.width == 128 else 32, heads=2,
                              digits=3, evaluations=2, eval_per_bucket=3, cuda_graph=False,

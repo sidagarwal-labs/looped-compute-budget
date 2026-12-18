@@ -141,7 +141,7 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Done: H16 supported (fitted L* ∝ compute^0.48, 1 → 3.5 loops over 16× compute; best measured 1 → 2); H17 narrowly not supported (89.2% against a 90% bar) ([results](results/experiment-11/analysis.md)) |
 | [12. Broader scaling](docs/protocol-12.md) | Increase width, stored depth, task length, data diversity and recurrent compute with separate controls | Done: 209 runs. Eight loops led the largest matched grid at 95.25% hard test accuracy ([results](results/experiment-12/analysis.md)) |
 | [13. Batch efficiency](docs/protocol-13.md) | Can we finish the same training draws faster without losing hard-case accuracy? | Done: 20 runs. Batch 256 was 1.28x faster but did not pass the accuracy safeguard. Retained 64 ([results](results/experiment-13/analysis.md)) |
-| [Scaling campaign](docs/scaling-campaign.md) | When does width beat shared or separate layers at similar compute? | Continuous admission after Round 2, subject to evidence and resource checks. [Completed rounds](results/campaign/analysis.md); see the local dashboard for live status |
+| [Scaling campaign](docs/scaling-campaign.md) | When does width beat shared or separate layers at similar compute? | [Five rounds stopped for review](results/campaign/analysis.md). [Factory queue](docs/scaling-campaign.md#factory-queue): test lower learning rates with fresh seeds |
 | [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). Experiment 11 separately supports increasing optimal loops, with a candidate power-law fit |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
@@ -388,23 +388,23 @@ selection and primary metrics deliberately exclude cascade 8, as the protocol sp
 [Work order 177](https://github.com/sidagarwal-labs/portfolio/issues/177) on the
 [factory floor](https://agarwal-labs.com/factory) tracks a recurring question:
 **which experiment gives the most reliable information per local GPU-hour?**
-The public room shows eligibility, not GPU activity. Only the
-[local dashboard](http://127.0.0.1:8050/) shows live runs.
+The public room separates eligibility from the last reported phase. The
+[local dashboard](http://127.0.0.1:8050/) shows individual runs.
 
 Each cycle starts with the previous evidence and a question, freezes a bounded
 comparison, screens on validation, checks promising changes on fresh seeds,
-and records the lesson and next question in the [research log](docs/log.md).
+and records the lesson and next question with the [results](results/campaign).
 An inconclusive result is not a reason to keep searching the test set.
-After [Experiments 12 and 13](results/campaign/review-2026-12-16.md),
-the [three-week architecture campaign](docs/scaling-campaign.md)
-uses the verified outcomes to choose budget, batch, loop count, weight sharing
-and width. It freezes a prediction before each comparison and saves the result,
-lesson and next question together. After Round 2 the local supervisor checks
-for the next eligible round every 30 seconds instead of waiting for noon or
-midnight. Only one GPU job can train at a time. The separate desktop reviews handle
-interpretation and publication. The window ends January 5, 2027, or earlier on
-a stop condition; it does not renew itself.
-Close the work order or create `runs/research.pause` to hold new admissions.
+The [original campaign](results/campaign/review-2026-12-17.md) ended after
+five rounds. Its separately registered [factory queue](docs/scaling-campaign.md#factory-queue)
+retires an inconclusive line of research and moves to another one. The
+local factory worker replays evidence on CPU and publishes the review after
+each comparison, not via scheduled editor chats. One GPU worker, **42 total
+starts including those five**, January 5, 2027 cutoff, no automatic renewal.
+
+**Leave feedback or discuss a stop on [the factory issue](https://github.com/sidagarwal-labs/portfolio/issues/177).**
+Replies are not commands. Close or lock the order, or create
+`runs/research.pause` locally, to hold new admissions.
 
 ## Next
 

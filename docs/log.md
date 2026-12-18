@@ -947,3 +947,24 @@ launched alongside the registered study.
   The prior preview forecast is not repeated: preview savings are not
   full-confirmation savings; retain large-model/dataset/slow-starter
   controls and charge all stages separately.
+
+## 2026-12-18: factory handoff after the reviewed stop
+
+- The [original chain](../results/campaign/analysis.md) ended normally
+  December 17 at 05:11 ET. No eligible work remained. The next 19h40
+  through the 00:51 ET check were **after exit**, not a GPU or approval
+  wait. Continuous handoffs between Rounds 3-5 took 57 and 42 seconds.
+  Their 3.933 training hours in 5h45 elapsed included neither a roughly
+  81-minute gap after a failed heartbeat lookup nor 23 minutes between
+  GPU-busy checks and the next trial. These are time intervals, not
+  measurements of GPU kernel occupancy or proof of a continuous outage.
+- The twice-daily editor reviewer had no launch authority. Retired that
+  schedule in favor of CPU evidence replay and publication by the local
+  worker for [factory order 177](https://github.com/sidagarwal-labs/portfolio/issues/177).
+  That issue is the operator feedback thread. No issue text is executed.
+- [New registration](scaling-campaign.md#factory-queue): test the Round 3
+  depth advantage with lower rate options before drawing a conclusion
+  about width. Two non-decisions retire only that contrast and length;
+  global limits and the historical stop are unchanged. At most 37 new
+  starts, not a fresh allocation of 42. Follow [the evidence](../results/campaign)
+  for automated reviews; no new outcome is claimed here.

@@ -400,11 +400,14 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     current = last = upcoming = None
     cadence_path = folder / "cadence.json"
     continuous = cadence_path.is_file()
+    agenda = (folder / "factory.json").is_file()
     controller = (root / "runs" / "campaign-controller.lock").is_file()
     paused = (root / "runs" / "research.pause").exists()
     try:
         if continuous and record(cadence_path)["cadence"] != "continuous":
             raise ValueError("Unknown schedule")
+        if agenda and (not continuous or record(folder / "factory.json")["policy"] != "rate-controls-v1"):
+            raise ValueError("Unknown factory handoff")
         for number, directory in enumerate(sorted(folder.glob("round-*")), 1):
             plan = record(directory / "plan.json")
             if current or directory.name != f"round-{number:02}" or plan["round"] != number:
@@ -414,7 +417,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
             if receipt.is_file():
                 result = record(receipt)
                 last = {"number": number, "axis": question["axis"], "outcome": result["outcome"],
-                        "lesson": result["lesson"], "slot": plan["slot"]}
+                        "digits": question.get("digits"), "lesson": result["lesson"], "slot": plan["slot"]}
                 upcoming = result["next"]
                 continue
             design = plan["design"]
@@ -440,6 +443,8 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
             }
             upcoming = None  # A subsequent question does not exist until this round is evaluated.
         next_at = None
+        if agenda and not current and last and last["number"] == campaign.REVIEWED_ROUNDS:
+            upcoming, last["lesson"] = campaign.factory_question([])
         if upcoming and last and not continuous:
             next_at = (datetime.fromisoformat(last["slot"]) + campaign.SLOT).isoformat()
     except (KeyError, TypeError, ValueError) as error:
@@ -448,6 +453,8 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     event = (pipeline or {}).get("event") or ""
     if event.startswith("Stopped:"):
         status, reason = "stopped", event.removeprefix("Stopped: ")
+    elif agenda and upcoming and pipeline and pipeline["status"] == "done" and last["number"] == campaign.REVIEWED_ROUNDS:
+        status, reason = "unverified", "Factory handoff registered. No new supervisor activity yet."
     elif pipeline and pipeline["status"] == "done":
         status, reason = "done", event.removeprefix("Done: ")
     elif not current and last and not upcoming:
@@ -471,7 +478,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
         status, reason = "unverified", f"No recent training progress. Last event: {event}"
     else:
         status, reason = "checking", "Checking results and eligibility for the next trial."
-    return {"status": status, "reason": reason, "continuous": continuous, "current": current,
+    return {"status": status, "reason": reason, "continuous": continuous, "factory": agenda, "current": current,
             "last": last, "next": upcoming if status not in ("done", "stopped") else None,
             "next_at": next_at, "end": campaign.END.isoformat(), "limit": campaign.MAX_ROUNDS}
 

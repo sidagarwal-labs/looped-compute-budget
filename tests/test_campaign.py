@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import torch
 
-from loopbudget import campaign
+from loopbudget import campaign, dashboard
 from scripts import run_campaign as runner
 
 
@@ -86,6 +86,37 @@ class CampaignTests(unittest.TestCase):
             self.assertIsNone(campaign.next_question(start, path)[0])
             self.assertEqual(len({(r["question"]["digits"], r["question"]["budget"]) for r in path
                                   if r["question"]["axis"] == "loops"}), 14)
+
+    def test_factory_retires_only_the_uninformative_line_and_preserves_global_stops(self):
+        start = origin("inconclusive")
+        reviewed = history_for(start, ["candidate", "inconclusive", "reference", "inconclusive", "inconclusive"])
+        self.assertIsNone(campaign.next_question(start, reviewed)[0])
+        first, _ = campaign.next_question(start, reviewed, agenda=True)
+        self.assertEqual((first["axis"], first["loops"], first["budget"]), ("width", 4, 288000))
+        original = campaign.design(reviewed[2]["question"], 3)
+        replication = campaign.design(first, 6)
+        for key, arm in replication["arms"].items():
+            old = original["arms"][key]
+            self.assertEqual(arm["config"], old["config"])
+            self.assertLess(min(arm["rates"]), min(old["rates"]))
+            self.assertIn(min(old["rates"]), arm["rates"])
+        self.assertTrue(set(original["confirmation_seeds"]).isdisjoint(replication["confirmation_seeds"]))
+        self.assertNotEqual(original["test_seed"], replication["test_seed"])
+
+        for verdict, expected in (("inconclusive", 12), ("reference", 37), ("time limit", 1)):
+            history = reviewed.copy()
+            tested = []
+            for _ in range(campaign.MAX_ROUNDS):
+                q, _ = campaign.next_question(start, history, agenda=True)
+                if q is None:
+                    break
+                tested.append((q["axis"], q["digits"], q["budget"]))
+                history.append({"question": q, "outcome": {"verdict": verdict}})
+            self.assertEqual(len(tested), expected)
+            self.assertEqual(len(set(tested)), expected)
+            if verdict == "inconclusive":
+                self.assertEqual([q[0] for q in tested[:3]], ["width", "width", "layers"])
+                self.assertEqual(tested[-1][1], 12)
 
     def test_screen_skips_unlearned_or_unaffordable_comparisons_before_test(self):
         plan = campaign.design(campaign.next_question(origin(), [])[0], 1)
@@ -213,6 +244,77 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(launch.call_count, 2)
             self.assertEqual(verify.call_count, 2)
             self.assertEqual(messages[-1], "Done: plateau")
+
+    def test_factory_handoff_only_opens_the_reviewed_boundary_and_keeps_safety_holds(self):
+        with (tempfile.TemporaryDirectory() as temp,
+              patch.object(runner.factory, "local_hold", return_value=None),
+              patch.object(runner.factory, "published_hold", return_value=None) as order):
+            root = Path(temp)
+            now = campaign.START + 3 * campaign.SLOT
+            runs = root / "runs"
+            runs.mkdir()
+            prior = root / "results" / "experiment-13"
+            prior.mkdir(parents=True)
+            runner.freeze(prior / "complete.json", {})
+            folder = root / "results" / "campaign"
+            for number in range(1, 6):
+                current = folder / f"round-{number:02}"
+                current.mkdir(parents=True)
+                runner.freeze(current / "plan.json", {"slot": campaign.START.isoformat(), "round": number,
+                                                       "question": {"axis": "layers", "digits": 8}})
+                runner.freeze(current / "complete.json", {"next": None, "lesson": "review",
+                                                           "outcome": {"verdict": "inconclusive"}})
+            parent = current / "complete.json"
+            digest = runner.sha256(parent)
+            runner.freeze(folder / "cadence.json", {
+                "after_round": 2, "cadence": "continuous", "parent_sha256": digest,
+                "previous_revision": runner.ORIGINAL_CONTROLLER, "controller_revision": runner.CONTINUOUS_CONTROLLER})
+            self.assertEqual(runner.disposition(root, now), ("done", "review"))
+            runner.freeze(folder / "factory.json", {
+                "policy": "rate-controls-v1", "order": 177, "after_round": 5, "parent_sha256": digest,
+                "previous_revision": runner.CONTINUOUS_CONTROLLER, "controller_revision": "e" * 40})
+            with self.assertRaisesRegex(ValueError, "Invalid factory handoff"):
+                runner.disposition(root, now)
+            with patch.object(runner, "REVIEWED_SHA256", digest):
+                self.assertEqual(runner.disposition(root, now)[0], "ready")
+                order.return_value = "order held"
+                self.assertEqual(runner.disposition(root, now), ("wait", "order held"))
+                (runs / "campaign-controller.lock").touch()
+                pipeline = {"name": "campaign", "status": "waiting", "event": "Waiting: order held",
+                            "quiet_minutes": 0, "active": []}
+                state = dashboard.campaign_summary(root, [pipeline], [], now)
+                self.assertEqual((state["status"], state["next"]["axis"]), ("waiting", "width"))
+                self.assertEqual(runner.sha256(parent), digest)
+                successor = folder / "round-06"
+                successor.mkdir()
+                with self.assertRaisesRegex(ValueError, "Incomplete"):
+                    runner.disposition(root, now)
+                runner.freeze(successor / "complete.json", {"next": None, "lesson": "time limit"})
+                self.assertEqual(runner.disposition(root, now), ("done", "time limit"))
+
+    def test_factory_publication_failure_requests_input_without_blocking_next_comparison(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            change = {"controller_revision": "a" * 40, "factory_revision": "e" * 40}
+            folder = root / "results" / "campaign"
+            for number in range(1, 6):
+                (folder / f"round-{number:02}").mkdir(parents=True)
+            states = [("ready", "first"), ("ready", "second"), ("done", "end")]
+
+            def launch(*args, **kwargs):
+                (folder / f"round-{len(list(folder.glob('round-*'))) + 1:02}").mkdir()
+
+            with (patch.object(runner, "continuation", return_value=change),
+                  patch.object(runner, "disposition", side_effect=states),
+                  patch.object(runner, "verify_source"), patch.object(runner, "verify_handoff"),
+                  patch.object(runner, "replay", side_effect=[([{}] * 6, "a"), ([{}] * 7, "b")]),
+                  patch.object(runner, "report"), patch.object(runner.time, "sleep"),
+                  patch.object(runner.subprocess, "run", side_effect=launch),
+                  patch.object(runner.factory_review, "publish", side_effect=[OSError("offline"), None]) as publish,
+                  patch.object(runner.factory_review, "notify") as notify):
+                runner.watch(root, {"git_commit": "e" * 40}, lambda _: None)
+            self.assertEqual([c.args[1] for c in publish.call_args_list], [6, 7])
+            self.assertEqual([c.args[0] for c in notify.call_args_list], ["publication", "finished"])
 
     def test_replay_recomputes_measured_decision_and_rejects_rewritten_learning(self):
         device = torch.device("cpu")
