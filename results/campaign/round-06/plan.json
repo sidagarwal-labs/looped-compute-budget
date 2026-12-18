@@ -1,0 +1,127 @@
+{
+  "round": 6,
+  "slot": "2026-12-18T07:24:53.735287+00:00",
+  "parent_sha256": "57aafd01048c5786199ee92726085c6e8489f9a340a680f3d7e29ea37debb4d3",
+  "cadence": "continuous",
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "7aca80609b08b25338eeab50fde4e4c2340b8ecc",
+    "git_dirty": false
+  },
+  "question": {
+    "axis": "width",
+    "digits": 8,
+    "budget": 288000,
+    "batch": 64,
+    "grid": "lower",
+    "loops": 4,
+    "untied": false
+  },
+  "why": "Round 3 favored shared depth, but both rates were at the bottom of their grids. Check the prediction with lower rate options and fresh seeds.",
+  "prediction": "reference",
+  "design": {
+    "smoke": false,
+    "arms": {
+      "reference": {
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 4,
+          "budget": 288000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.0003,
+          0.001
+        ],
+        "steps": 36000,
+        "parameters": 400141,
+        "draws": 2304000,
+        "flops": 608328548352000.0
+      },
+      "candidate": {
+        "config": {
+          "digits": 8,
+          "width": 256,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 1,
+          "budget": 72000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.0001,
+          0.0003
+        ],
+        "steps": 36000,
+        "parameters": 1586701,
+        "draws": 2304000,
+        "flops": 598630072320000.0
+      }
+    },
+    "pilot_seeds": [
+      10060,
+      10061
+    ],
+    "confirmation_seeds": [
+      10062,
+      10063,
+      10064,
+      10065,
+      10066
+    ],
+    "test_seed": 30000006,
+    "test_per_bucket": 400,
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  }
+}

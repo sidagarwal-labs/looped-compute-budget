@@ -1,0 +1,31 @@
+# Factory review: lower-rate controls
+
+Each comparison was chosen from prior evidence. Results are conditional on the registered training recipes; no scaling law is assumed. Gaps are candidate minus reference.
+
+[Prior stop](review-2026-12-17.md) / [Registration](factory.json) / [Policy](../../docs/scaling-campaign.md#factory-queue) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
+
+Generated from replayed local evidence. Intervals are exploratory, not adjusted for multiple comparisons. Job time excludes admission waits and held-out scoring.
+
+## Round 6: width at 8 digits, 288,000 reference block-steps
+
+Round 3 favored shared depth, but both rates were at the bottom of their grids. Check the prediction with lower rate options and fresh seeds.
+
+- Reference: 400,141 parameters, width 128, 2 blocks x 4 loops, 36,000 updates at batch 64.
+- Candidate: 1,586,701 parameters, width 256, 2 blocks x 1 loops, 36,000 updates at batch 64.
+- Prior direction: reference.
+
+Decision: **reference**.
+Hard test accuracy: 75.65% vs 34.45%. Gap -41.20 points, paired 95% interval [-79.58, -2.82], 1/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.0999 vs 0.2427; mean wall seconds 302.0 vs 193.8. Median speed ratio 1.58x.
+The fresh comparison matched the predicted direction.
+
+Selected validation rates: 0.001 vs 0.0001. Training 1.215 h (10.86 estimated PFLOPs); pilot / confirmation job time 0.539 / 0.689 h.
+
+**Decision for the next trial:** Previous verdict: reference. Test whether four shared passes win at 240,000 block-steps, the next unused budget.
+
+[Plan](round-06/plan.json) / [Selection](round-06/selection.json) / [Evidence](round-06/complete.json)
+
+## Next decision
+
+Previous verdict: reference. Test whether four shared passes win at 240,000 block-steps, the next unused budget.
+
+Next comparison: width, 8 digits, 240,000 reference block-steps.
