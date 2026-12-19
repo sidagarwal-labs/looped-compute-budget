@@ -251,8 +251,25 @@ Selected validation rates: 0.001 vs 0.0003. Training 0.585 h (3.65 estimated PFL
 
 [Plan](round-19/plan.json) / [Selection](round-19/selection.json) / [Evidence](round-19/complete.json)
 
-## Next decision
+## Round 20: loops at 8 digits, 288,000 reference block-steps
 
 Retire layers at 8 digits: two consecutive non-decisions. Start the next independent comparison at 288,000 block-steps.
 
-Next comparison: loops, 8 digits, 288,000 reference block-steps.
+- Reference: 400,141 parameters, width 128, 2 blocks x 2 loops, 72,000 updates at batch 64.
+- Candidate: 400,141 parameters, width 128, 2 blocks x 4 loops, 36,000 updates at batch 64.
+- Prior direction: candidate.
+
+Decision: **inconclusive**.
+Hard test accuracy: 75.41% vs 78.98%. Gap +3.58 points, paired 95% interval [-43.97, +51.12], 2/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.1004 vs 0.0691; mean wall seconds 400.8 vs 338.1. Median speed ratio 1.09x.
+
+Selected validation rates: 0.001 vs 0.0003. Training 1.838 h (10.96 estimated PFLOPs); pilot / confirmation job time 0.829 / 1.026 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Test whether four shared passes win at 336,000 block-steps, the next unused budget.
+
+[Plan](round-20/plan.json) / [Selection](round-20/selection.json) / [Evidence](round-20/complete.json)
+
+## Next decision
+
+Previous verdict: inconclusive. Test whether four shared passes win at 336,000 block-steps, the next unused budget.
+
+Next comparison: loops, 8 digits, 336,000 reference block-steps.
