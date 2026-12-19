@@ -199,8 +199,26 @@ Selected validation rates: 0.0003 vs 0.0003. Training 1.187 h (7.30 estimated PF
 
 [Plan](round-16/plan.json) / [Selection](round-16/selection.json) / [Evidence](round-16/complete.json)
 
-## Next decision
+## Round 17: layers at 8 digits, 384,000 reference block-steps
 
 Previous verdict: inconclusive. Test whether four shared passes win at 384,000 block-steps, the next unused budget.
 
-Next comparison: layers, 8 digits, 384,000 reference block-steps.
+- Reference: 400,141 parameters, width 128, 2 blocks x 4 loops, 48,000 updates at batch 64.
+- Candidate: 1,589,773 parameters, width 128, 8 blocks x 1 loops, 48,000 updates at batch 64.
+- Prior direction: reference.
+
+Decision: **candidate**.
+Hard test accuracy: 76.38% vs 90.56%. Gap +14.17 points, paired 95% interval [-9.34, +37.69], 4/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.0839 vs 0.0510; mean wall seconds 551.8 vs 501.5. Median speed ratio 0.93x.
+The fresh comparison contradicted the predicted direction.
+
+Selected validation rates: 0.001 vs 0.0003. Training 2.389 h (14.60 estimated PFLOPs); pilot / confirmation job time 0.943 / 1.463 h.
+
+**Decision for the next trial:** Previous verdict: candidate. Test whether four shared passes win at 144,000 block-steps, the next unused budget.
+
+[Plan](round-17/plan.json) / [Selection](round-17/selection.json) / [Evidence](round-17/complete.json)
+
+## Next decision
+
+Previous verdict: candidate. Test whether four shared passes win at 144,000 block-steps, the next unused budget.
+
+Next comparison: layers, 8 digits, 144,000 reference block-steps.
