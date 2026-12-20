@@ -7,7 +7,9 @@ owns each GPU comparison. --audit replays verified records without training.
 import argparse
 import csv
 from datetime import datetime, timezone
+import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import statistics
@@ -36,6 +38,10 @@ EFFICIENCY_PIN = "c953291bdf796a090c70e53704419b7ae5d171d2"
 ORIGINAL_CONTROLLER = "78e92143e7639870e0ec9bab2b95b1d82a367316"
 CONTINUOUS_CONTROLLER = "5f0e9561ecf88ddd086cf27411e8f2ffc7d76b8e"
 REVIEWED_SHA256 = "57aafd01048c5786199ee92726085c6e8489f9a340a680f3d7e29ea37debb4d3"
+FACTORY_CONTROLLER = "7aca80609b08b25338eeab50fde4e4c2340b8ecc"
+RECOVERED_ROUND = 34
+RECOVERY_SHA256 = "8ef3bb363ed9ce786082e6827cd3c6d2ab64d4643d4b400eda0a34380b00c340"
+RECOVERED_SHA256 = "f2c3c76b09010dc647acf04ba161df7644c186e4a82be38cb5f09ef725b68bd4"
 RECHECK_SECONDS = 30
 
 
@@ -48,13 +54,16 @@ def continuation(root: Path) -> dict | None:
     folder = root / "results" / "campaign"
     path = folder / "cadence.json"
     agenda = folder / "factory.json"
+    timing = folder / "timing.json"
+    if timing.exists() and not agenda.exists():
+        raise ValueError("Missing factory policy for the timing handoff")
     if not path.exists():
         if agenda.exists():
             raise ValueError("Missing cadence receipt for the factory handoff")
         return None
     change = read(path)
     after = change["after_round"]
-    if ("factory_revision" in change or change["cadence"] != "continuous"
+    if ("factory_revision" in change or "timing_revision" in change or change["cadence"] != "continuous"
             or type(after) is not int or not 1 <= after < campaign.MAX_ROUNDS
             or change["previous_revision"] != ORIGINAL_CONTROLLER
             or not re.fullmatch("[0-9a-f]{40}", change["controller_revision"])
@@ -74,12 +83,35 @@ def continuation(root: Path) -> dict | None:
                 or sha256(parent) != REVIEWED_SHA256 or read(parent)["next"] is not None):
             raise ValueError("Invalid factory handoff after the reviewed stop")
         change["factory_revision"] = revision
+    if timing.exists():
+        receipt = read(timing)
+        revision = receipt["controller_revision"]
+        recovered = folder / f"round-{RECOVERED_ROUND:02}"
+        if (change["factory_revision"] != FACTORY_CONTROLLER
+                or not re.fullmatch("[0-9a-f]{40}", revision)
+                or revision in (ORIGINAL_CONTROLLER, CONTINUOUS_CONTROLLER, FACTORY_CONTROLLER)
+                or sha256(recovered / "recovery.json") != RECOVERY_SHA256
+                or sha256(recovered / "complete.json") != RECOVERED_SHA256
+                or receipt != {"policy": "reserved-windows-v1", "order": factory.ORDER["ticket"],
+                               "after_round": RECOVERED_ROUND, "recovery_sha256": RECOVERY_SHA256,
+                               "parent_sha256": RECOVERED_SHA256,
+                               "previous_revision": FACTORY_CONTROLLER, "controller_revision": revision}):
+            raise ValueError("Invalid timing handoff after recovery")
+        change["timing_revision"] = revision
     return change
 
 
-def recorded(root: Path, group: str, plan: dict, config: TrainConfig, source: dict, pilot: bool) -> dict:
+def controller(change: dict) -> str:
+    return change.get("timing_revision") or change.get("factory_revision") or change["controller_revision"]
+
+
+def trial_directory(root: Path, group: str, plan: dict, config: TrainConfig, pilot: bool) -> Path:
     group += "-smoke" if plan["smoke"] else ""
-    run = root / "runs" / (group + ("-pilot" if pilot else "")) / run_name(config)
+    return root / "runs" / (group + ("-pilot" if pilot else "")) / run_name(config)
+
+
+def recorded(root: Path, group: str, plan: dict, config: TrainConfig, source: dict, pilot: bool) -> dict:
+    run = trial_directory(root, group, plan, config, pilot)
     record = read_record(run, config, source)
     if record["failed"] or (pilot and any(run.glob("eval-test*.json"))):
         raise ValueError(f"Divergence or test-scored pilot: {run.name}")
@@ -178,28 +210,80 @@ def outcome(question: dict, rows: list[dict], seeds: list[int]) -> dict:
                        for key in ("test_hard", "test_loss", "wall_seconds")} for arm in arms]}
 
 
+def window_receipt(folder: Path, registration: dict, rows: list[dict], trial: str, reserve: int) -> dict:
+    """A second admission can spend only the unused job time, never a new four-hour job budget."""
+    unused = math.floor(campaign.WINDOW.total_seconds() - sum(r["wall_seconds"] for r in rows))
+    if registration["start"] >= campaign.MAX_ROUNDS or unused <= reserve:
+        raise ValueError("No remaining admission or job time for a safe continuation")
+    prefix = json.dumps(rows, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    design = registration["design"]
+    pilots = len(design["pilot_seeds"]) * sum(len(a["rates"]) for a in design["arms"].values())
+    return {"start": registration["start"] + 1, "plan_sha256": sha256(folder / "plan.json"),
+            "selection_sha256": sha256(folder / "selection.json") if len(rows) >= pilots else None,
+            "completed": len(rows), "prefix_sha256": hashlib.sha256(prefix.encode()).hexdigest(),
+            "next_trial": trial, "reserve_seconds": reserve, "remaining_seconds": unused}
+
+
 def compare_round(root: Path, folder: Path, registration: dict, device: torch.device | None,
                   deadline: float, log: efficiency.Log) -> dict:
     """With no device, verify each original record instead of running anything."""
     plan, source = registration["design"], registration["source"]
     number = registration["round"]
+    timed = "start" in registration
+    pending, used = campaign.window_files(root, number)
+    boundary = None
+    if timed and used.exists():
+        boundary = read(used)
+        if not isinstance(boundary, dict):
+            raise ValueError("Invalid continuation receipt")
+    count = boundary["completed"] if boundary is not None else 0
+    if type(count) is not int or count < 0:
+        raise ValueError("Invalid continuation trial count")
+    rows: list[dict] = []
+    retained: set[Path] = set()
 
     def trial(arm: str, rate: float, seed: int, pilot: bool) -> dict:
+        nonlocal deadline
         config = run_config(plan["arms"][arm], rate, seed)
         group = f"campaign-{number:02}-{arm}"
-        if device is None:
+        reserve = campaign.trial_reserve(arm, plan["arms"][arm]["flops"], rows) if timed else 0
+        name = run_name(config)
+        if boundary is not None and len(rows) == count:
+            if boundary != window_receipt(folder, registration, rows, name, reserve):
+                raise ValueError("Changed continuation evidence or next trial")
+            if device is not None:
+                if pilot and (folder / "selection.json").exists():
+                    raise ValueError("Unexpected rate selection before the pilots completed")
+                if set((root / "runs").glob(f"campaign-{number:02}-*/*")) != retained:
+                    raise ValueError("Unexpected partial or extra trial at continuation")
+                deadline -= campaign.WINDOW.total_seconds() - boundary["remaining_seconds"]
+                log(f"Stage research: verified {count} trials; continuing at {name}")
+        if device is None or len(rows) < count:
             result = recorded(root, group, plan, config, source, pilot)
+            if device is not None:
+                retained.add(trial_directory(root, group, plan, config, pilot))
         else:
-            result = efficiency.measure(root, plan, config, source, device, deadline, log,
-                                        pilot=pilot, group=group)
-        return {"arm": arm, "lr": rate, **result}
+            try:
+                result = efficiency.measure(root, plan, config, source, device, deadline, log,
+                                            pilot=pilot, group=group, reserve=reserve)
+            except factory.AdmissionTimeout:
+                if not timed or boundary is not None:
+                    raise
+                receipt = window_receipt(folder, registration, rows, name, reserve)
+                freeze(pending, receipt)
+                log(f"Waiting: deferred before {name}; need {reserve}s, "
+                    f"{max(0, int(deadline - time.monotonic()))}s left. Rechecking a new admission.")
+                raise
+        row = {"arm": arm, "lr": rate, **result}
+        rows.append(row)
+        return row
 
     pilots = [trial(arm, rate, seed, True) for seed in plan["pilot_seeds"]
               for arm, settings in plan["arms"].items() for rate in settings["rates"]]
     selection = campaign.select(plan, pilots)
     path = folder / "selection.json"
     evidence = {"pilots": pilots, "selection": selection}
-    if device is None:
+    if device is None or count >= len(pilots):
         if read(path) != evidence:
             raise ValueError("Changed pilot evidence or rate selection")
     else:
@@ -212,12 +296,16 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
             for arm in (("reference", "candidate") if i % 2 == 0 else ("candidate", "reference")):
                 tests.append(trial(arm, selection["rates"][arm], seed, False))
         finding = outcome(registration["question"], tests, plan["confirmation_seeds"])
+    if boundary is not None and count >= len(rows):
+        raise ValueError("Continuation points past the last registered trial")
     return {"plan_sha256": sha256(folder / "plan.json"), "selection_sha256": sha256(path),
+            **({"continuation": boundary} if boundary is not None else {}),
             "tests": tests, "outcome": finding}
 
 
 def register(origin: dict, history: list[dict], source: dict, slot: datetime, parent: str | None,
-             *, smoke: bool = False, continuous: bool = False, agenda: bool = False) -> dict:
+             *, smoke: bool = False, continuous: bool = False, agenda: bool = False,
+             timed: bool = False) -> dict:
     question, reason = campaign.next_question(origin, history, agenda=agenda)
     if question is None:
         raise ValueError(reason)
@@ -228,6 +316,7 @@ def register(origin: dict, history: list[dict], source: dict, slot: datetime, pa
     prediction = prior[-1] if prior else origin["loop_verdict"] if question["axis"] == "loops" else None
     return {"round": number, "slot": slot.isoformat(), "parent_sha256": parent,
             **({"cadence": "continuous"} if continuous else {}),
+            **({"start": campaign.starts(history) + 1} if timed else {}),
             "origin": origin, "source": source, "question": question, "why": reason,
             "prediction": prediction if prediction in campaign.DECISIVE else None,
             "design": campaign.design(question, number, smoke=smoke)}
@@ -241,16 +330,22 @@ def summary(plan: dict, result: dict) -> dict:
 
     return {"round": plan["round"], "slot": plan["slot"], "question": plan["question"],
             "continuous": plan.get("cadence") == "continuous",
+            **({"extra_starts": 1} if "continuation" in result else {}),
             "why": plan["why"], "prediction": plan["prediction"], "outcome": result["outcome"],
             "arms": {k: label(v) for k, v in plan["design"]["arms"].items()}}
 
 
-def replay(root: Path, origin: dict, *, smoke: bool = False) -> tuple[list[dict], str | None]:
+def replay(root: Path, origin: dict, *, smoke: bool = False,
+           allow_deferred: bool = False) -> tuple[list[dict], str | None]:
     history, parent = [], None
     source = None
     change = continuation(root)
-    for folder in sorted((root / "results" / "campaign").glob("round-*")):
-        if folder.name != f"round-{len(history) + 1:02}" or not (folder / "complete.json").is_file():
+    folders = sorted((root / "results" / "campaign").glob("round-*"))
+    for folder in folders:
+        timed = bool(change and "timing_revision" in change and len(history) >= RECOVERED_ROUND)
+        complete = (folder / "complete.json").is_file()
+        if folder.name != f"round-{len(history) + 1:02}" or (
+                not complete and not (allow_deferred and timed and folder == folders[-1])):
             raise ValueError(f"Missing or partial round at {folder.name}; inspect, never auto-retry")
         plan = read(folder / "plan.json")
         if source is None:
@@ -263,6 +358,8 @@ def replay(root: Path, origin: dict, *, smoke: bool = False) -> tuple[list[dict]
         agenda = bool(change and "factory_revision" in change and len(history) >= campaign.REVIEWED_ROUNDS)
         if agenda and len(history) == campaign.REVIEWED_ROUNDS:
             source = {**source, "git_commit": change["factory_revision"]}
+        if timed and len(history) == RECOVERED_ROUND:
+            source = {**source, "git_commit": change["timing_revision"]}
         if not smoke and (not source["git_commit"] or source["git_dirty"] is not False or source["device"] != "cuda"):
             raise ValueError("Unregistered campaign source")
         slot = datetime.fromisoformat(plan["slot"])
@@ -270,10 +367,15 @@ def replay(root: Path, origin: dict, *, smoke: bool = False) -> tuple[list[dict]
         if (window is None or (not continuous and window != slot)
                 or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
                 or plan != register(origin, history, source, slot, parent, smoke=smoke,
-                                    continuous=continuous, agenda=agenda)):
+                                    continuous=continuous, agenda=agenda, timed=timed)):
             raise ValueError("Campaign order, predecessor or question changed")
+        if not complete:
+            require_deferred(root, folder, change)
+            break
         result = compare_round(root, folder, plan, None, 0, print)
         history.append(summary(plan, result))
+        if change and "timing_revision" in change and len(history) == RECOVERED_ROUND:
+            history[-1]["extra_starts"] = 1
         question, lesson = campaign.next_question(origin, history, agenda=agenda)
         if read(folder / "complete.json") != {**result, "next": question, "lesson": lesson}:
             raise ValueError("Campaign evidence or conclusions do not reproduce")
@@ -293,6 +395,9 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
                   "[Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)", "",
                   "Generated from replayed local evidence. Intervals are exploratory, not adjusted for multiple "
                   "comparisons. Job time excludes admission waits and held-out scoring.", ""]
+        if (folder / "timing.json").is_file():
+            lines += [f"[Window policy](timing.json): {campaign.starts(history)} of {campaign.MAX_ROUNDS} "
+                      f"starts used for {len(history)} comparisons, including recovery and continuations.", ""]
     elif "four_minus_two_points" in origin:
         lines += [f"Starting evidence: Experiment 12 four minus two loops at 768k: "
                   f"{origin['four_minus_two_points']:+.2f} points ({origin['loop_verdict']}). "
@@ -320,6 +425,13 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
         if agenda:
             selection = read(folder / label / "selection.json")
             complete = read(folder / label / "complete.json")
+            if r["round"] == RECOVERED_ROUND and (folder / label / "recovery.json").is_file():
+                lines += ["", f"[One-time recovery]({label}/recovery.json): 17 trials retained. "
+                          "The final seed restarted from initialization after a wall timeout. "
+                          "The original 8,400 interrupted updates are additional to the job totals below."]
+            if "continuation" in complete:
+                lines += ["", f"Deferred after {complete['continuation']['completed']} completed trials. "
+                          "A second admission verified the prefix and ran only unstarted work."]
             rates = selection["selection"]["rates"]
             pilots, tests = selection["pilots"], complete["tests"]
             train = sum(row["train_seconds"] for row in pilots + tests)
@@ -345,14 +457,25 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
 
 
 def execute(root: Path, registration: dict, history: list[dict], device: torch.device,
-            deadline: float, log: efficiency.Log) -> None:
+            deadline: float, log: efficiency.Log, *, resume: bool = False) -> None:
     folder = root / "results" / "campaign" / f"round-{registration['round']:02}"
-    if any((root / "runs").glob(f"campaign-{registration['round']:02}-*")):
-        raise ValueError("Prior trial directories exist for the proposed round; inspect before continuing")
-    folder.mkdir(parents=True, exist_ok=False)
-    freeze(folder / "plan.json", registration)
+    pending, used = campaign.window_files(root, registration["round"])
+    if resume:
+        if "start" not in registration or used.exists() or read(folder / "plan.json") != registration:
+            raise ValueError("Unregistered or already consumed continuation")
+        pending.rename(used)
+    else:
+        if pending.exists() or used.exists() or any((root / "runs").glob(f"campaign-{registration['round']:02}-*")):
+            raise ValueError("Prior trial directories exist for the proposed round; inspect before continuing")
+        folder.mkdir(parents=True, exist_ok=False)
+        freeze(folder / "plan.json", registration)
     log(f"Stage research: round {registration['round']} - {registration['why']}")
-    result = compare_round(root, folder, registration, device, deadline, log)
+    try:
+        result = compare_round(root, folder, registration, device, deadline, log)
+    except factory.AdmissionTimeout:
+        if resume or not pending.is_file():
+            raise
+        return
     verify_source(registration["source"], device)
     if result != compare_round(root, folder, registration, None, 0, log):
         raise ValueError("Fresh measurements failed independent file replay")
@@ -363,6 +486,17 @@ def execute(root: Path, registration: dict, history: list[dict], device: torch.d
     if not agenda:
         report(folder.parent, registration["origin"], history)
     log(f"Round {registration['round']}: {result['outcome']['verdict']}. {lesson}")
+
+
+def require_deferred(root: Path, folder: Path, change: dict | None) -> None:
+    if not change or "timing_revision" not in change or not (folder / "plan.json").is_file():
+        raise ValueError(f"Incomplete {folder.name}; inspect before continuing")
+    plan = read(folder / "plan.json")
+    pending, used = campaign.window_files(root, plan["round"])
+    if (plan["round"] <= RECOVERED_ROUND or plan["start"] >= campaign.MAX_ROUNDS
+            or folder.name != f"round-{plan['round']:02}" or not pending.is_file() or used.exists()
+            or read(pending)["plan_sha256"] != sha256(folder / "plan.json")):
+        raise ValueError(f"Incomplete {folder.name}; inspect before continuing")
 
 
 def disposition(root: Path, now: datetime) -> tuple[str, str]:
@@ -387,11 +521,12 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
     if rounds:
         latest = rounds[-1]
         if not (latest / "complete.json").is_file():
-            raise ValueError(f"Incomplete {latest.name}; inspect before continuing")
-        complete = read(latest / "complete.json")
-        handoff = change and "factory_revision" in change and len(rounds) == campaign.REVIEWED_ROUNDS
-        if complete["next"] is None and not handoff:
-            return "done", complete["lesson"]
+            require_deferred(root, latest, change)
+        else:
+            complete = read(latest / "complete.json")
+            handoff = change and "factory_revision" in change and len(rounds) == campaign.REVIEWED_ROUNDS
+            if complete["next"] is None and not handoff:
+                return "done", complete["lesson"]
         if len(rounds) >= campaign.MAX_ROUNDS:
             return "done", "Registered campaign limit reached"
         last = read(latest / "plan.json")
@@ -415,9 +550,10 @@ def advance(root: Path, log: efficiency.Log) -> None:
         return
     with study_lock(runs / "research-factory.lock"), study_lock(runs / "exp12.lock"):
         origin = verify_handoff(root)
-        history, parent = replay(root, origin)
+        history, parent = replay(root, origin, allow_deferred=True)
         change = continuation(root)
         now = datetime.now(timezone.utc)
+        deadline = time.monotonic() + campaign.WINDOW.total_seconds()
         slot = campaign.slot(now)
         if change and slot:
             slot = now
@@ -434,19 +570,26 @@ def advance(root: Path, log: efficiency.Log) -> None:
         if history:
             expected = read(root / "results" / "campaign" / "round-01" / "plan.json")["source"]
             if change:
-                expected = {**expected, "git_commit": change.get("factory_revision", change["controller_revision"])}
+                expected = {**expected, "git_commit": controller(change)}
             if source != expected:
                 raise ValueError("Resume only with the registered campaign source and runtime")
+        folder = root / "results" / "campaign" / f"round-{len(history) + 1:02}"
+        resume = folder.exists()
+        if resume:
+            require_deferred(root, folder, change)
+            slot = datetime.fromisoformat(read(folder / "plan.json")["slot"])
         registration = register(origin, history, source, slot, parent, continuous=change is not None,
-                                agenda=bool(change and "factory_revision" in change))
-        remaining = min(campaign.WINDOW, campaign.END - datetime.now(timezone.utc))
-        execute(root, registration, history, device, time.monotonic() + remaining.total_seconds(), log)
+                                agenda=bool(change and "factory_revision" in change),
+                                timed=bool(change and "timing_revision" in change))
+        if datetime.now(timezone.utc) + campaign.WINDOW > campaign.END:
+            return
+        execute(root, registration, history, device, deadline, log, resume=resume)
 
 
 def watch(root: Path, pin: dict, log: efficiency.Log) -> None:
     last = None
     change = continuation(root)
-    if change and pin["git_commit"] != change.get("factory_revision", change["controller_revision"]):
+    if change and pin["git_commit"] != controller(change):
         raise ValueError("Use the registered controller worktree")
     agenda = bool(change and "factory_revision" in change)
     folder = root / "results" / "campaign"
@@ -464,12 +607,12 @@ def watch(root: Path, pin: dict, log: efficiency.Log) -> None:
             return
         if status == "ready":
             verify_source(pin, torch.device("cpu"))
-            before = len(list(folder.glob("round-*")))
+            before = len(list(folder.glob("round-*/complete.json")))
             log("Stage research: verifying prior evidence before training")
             # Release the CUDA context and all its memory when this comparison finishes.
             subprocess.run([sys.executable, "-u", str(Path(__file__).resolve()), "--root", str(root),
                             "--advance"], cwd=CODE_ROOT, check=True)
-            if agenda and len(list(folder.glob("round-*"))) != before:
+            if agenda and len(list(folder.glob("round-*/complete.json"))) != before:
                 log("Stage research: CPU review and publication")
                 verify_source(pin, torch.device("cpu"))
                 origin = verify_handoff(root)

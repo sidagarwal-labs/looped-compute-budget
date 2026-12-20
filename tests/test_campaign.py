@@ -135,6 +135,122 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             campaign.select(plan, pilots[:-1])
 
+    def test_trial_must_fit_before_and_after_a_resource_wait(self):
+        config = runner.TrainConfig(digits=12, blocks=8, loops=1, budget=336_000)
+        reserve = campaign.trial_reserve("candidate", 1.04e15, [
+            {"arm": "candidate", "wall_seconds": 508}, {"arm": "reference", "wall_seconds": 790}])
+        with (tempfile.TemporaryDirectory() as directory, patch.object(runner.efficiency, "verify_source"),
+              patch.object(runner.factory, "published_hold", return_value=None),
+              patch.object(runner.efficiency, "sweep", side_effect=AssertionError("launched a late trial"))):
+            root = Path(directory)
+            for left in (75, reserve + 10):
+                clock = [0]
+
+                def wait(seconds):
+                    clock[0] += seconds
+
+                with (patch.object(runner.factory, "local_hold", side_effect=["insufficient free GPU memory", None]),
+                      patch.object(runner.time, "sleep", side_effect=wait),
+                      patch.object(runner.time, "monotonic", side_effect=lambda: clock[0]),
+                      self.assertRaises(runner.factory.AdmissionTimeout)):
+                    runner.efficiency.measure(root, {"smoke": False}, config, {}, torch.device("cpu"),
+                                              left, lambda _: None, pilot=False, reserve=reserve)
+                self.assertEqual(clock[0], max(0, left - reserve))
+            self.assertFalse((root / "runs").exists())
+
+    def test_late_successful_resource_check_does_not_authorize_training(self):
+        with (patch.object(runner.time, "monotonic", side_effect=[0, 31]),
+              self.assertRaises(runner.factory.AdmissionTimeout)):
+            runner.factory.wait_until_ready(lambda: None, 90, lambda _: None, reserve=60)
+
+    def test_deferral_requires_a_clean_boundary_even_when_the_prior_checks_pass(self):
+        device = torch.device("cpu")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "runs").mkdir()
+            prior = root / "results" / "experiment-13"
+            prior.mkdir(parents=True)
+            runner.freeze(prior / "complete.json", {})
+            plan = runner.register(origin(), [], {}, campaign.START, None, smoke=True, timed=True)
+            plan["round"] = runner.RECOVERED_ROUND + 1
+            plan["start"] = plan["round"] + 1
+            with patch.object(runner.efficiency, "measure", side_effect=runner.factory.AdmissionTimeout()):
+                runner.execute(root, plan, [], device, 0, lambda _: None)
+            now = campaign.START + timedelta(minutes=30)
+            change = {"timing_revision": "a" * 40}
+            with (patch.object(runner, "continuation", return_value=change),
+                  patch.object(runner.factory, "local_hold", return_value=None),
+                  patch.object(runner.factory, "published_hold", return_value="order disabled") as order):
+                self.assertEqual(runner.disposition(root, now), ("wait", "order disabled"))
+                order.return_value = None
+                self.assertEqual(runner.disposition(root, now)[0], "ready")
+                self.assertEqual(runner.disposition(root, campaign.END)[0], "done")
+                partial = root / "runs" / f"campaign-{plan['round']:02}-reference" / "unexpected"
+                partial.mkdir(parents=True)
+                with (patch.object(runner.efficiency, "measure", side_effect=AssertionError("unsafe retry")),
+                      self.assertRaisesRegex(ValueError, "partial or extra")):
+                    runner.execute(root, plan, [], device, 0, lambda _: None, resume=True)
+                with self.assertRaisesRegex(ValueError, "Incomplete"):
+                    runner.disposition(root, now)
+
+    def test_safe_handoff_replays_17_trials_and_runs_only_the_last_one(self):
+        device = torch.device("cpu")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plan = runner.register(origin(), [], runner.environment(device), campaign.START, None,
+                                   smoke=True, timed=True)
+            folder = root / "results" / "campaign" / "round-01"
+            measure = runner.efficiency.measure
+            seen = []
+
+            def held(*args, **kwargs):
+                seen.append((kwargs["group"], args[2].init_seed, args[2].lr))
+                if len(seen) == 18:
+                    raise runner.factory.AdmissionTimeout("hold consumed the remaining window")
+                return measure(*args, **kwargs)
+
+            deadline = time.monotonic() + campaign.WINDOW.total_seconds()
+            history = []
+            with patch.object(runner.efficiency, "measure", side_effect=held):
+                runner.execute(root, plan, history, device, deadline, lambda _: None)
+                pending, used = campaign.window_files(root, 1)
+                self.assertEqual(runner.read(pending)["completed"], 17)
+                self.assertFalse((folder / "complete.json").exists())
+                self.assertFalse(history)
+                preserved = {p: runner.sha256(p) for p in root.rglob("*") if p.is_file() and p != pending}
+                runner.execute(root, plan, history, device, deadline, lambda _: None, resume=True)
+                self.assertEqual(len(seen), 19)
+                self.assertEqual(seen[-1], seen[-2])
+                self.assertTrue(used.exists())
+                self.assertFalse(pending.exists())
+                self.assertTrue(all(runner.sha256(p) == digest for p, digest in preserved.items()))
+                self.assertEqual(campaign.starts(history), 2)
+                self.assertEqual(len(runner.read(folder / "complete.json")["tests"]), 10)
+                with self.assertRaisesRegex(ValueError, "consumed"):
+                    runner.execute(root, plan, history, device, deadline, lambda _: None, resume=True)
+            receipt = runner.read(used)
+            self.assertLess(receipt["remaining_seconds"], campaign.WINDOW.total_seconds())
+            receipt["remaining_seconds"] += 1
+            used.write_text(json.dumps(receipt), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Changed continuation"):
+                runner.compare_round(root, folder, plan, None, 0, print)
+
+    def test_in_flight_timeout_and_exhausted_start_allowance_cannot_create_retries(self):
+        device = torch.device("cpu")
+        for failure, expected in [(TimeoutError("training interrupted"), TimeoutError),
+                                  (runner.factory.AdmissionTimeout("held"), ValueError)]:
+            with (tempfile.TemporaryDirectory() as directory,
+                  patch.object(runner.efficiency, "measure", side_effect=failure)):
+                root = Path(directory)
+                (root / "runs").mkdir()
+                plan = runner.register(origin(), [], {}, campaign.START, None, smoke=True, timed=True)
+                plan["start"] = campaign.MAX_ROUNDS
+                with self.assertRaises(expected):
+                    runner.execute(root, plan, [], device, 0, lambda _: None)
+                self.assertFalse(any(path.exists() for path in campaign.window_files(root, 1)))
+        exhausted = [{"extra_starts": 1}] + [{}] * (campaign.MAX_ROUNDS - 2)
+        self.assertIsNone(campaign.next_question(origin(), exhausted, agenda=True)[0])
+
     def test_single_slot_controller_waits_for_previous_work_and_rejects_partial_rounds(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(runner.factory, "published_hold", return_value=None), \
                 patch.object(runner.factory, "local_hold", return_value=None):
@@ -298,11 +414,18 @@ class CampaignTests(unittest.TestCase):
             change = {"controller_revision": "a" * 40, "factory_revision": "e" * 40}
             folder = root / "results" / "campaign"
             for number in range(1, 6):
-                (folder / f"round-{number:02}").mkdir(parents=True)
-            states = [("ready", "first"), ("ready", "second"), ("done", "end")]
+                done = folder / f"round-{number:02}"
+                done.mkdir(parents=True)
+                (done / "complete.json").touch()
+            states = [("ready", "deferred"), ("ready", "first"), ("ready", "second"), ("done", "end")]
 
             def launch(*args, **kwargs):
-                (folder / f"round-{len(list(folder.glob('round-*'))) + 1:02}").mkdir()
+                active = folder / f"round-{len(list(folder.glob('round-*/complete.json'))) + 1:02}"
+                if active.exists() or active.name == "round-07":
+                    active.mkdir(exist_ok=True)
+                    (active / "complete.json").touch()
+                else:
+                    active.mkdir()
 
             with (patch.object(runner, "continuation", return_value=change),
                   patch.object(runner, "disposition", side_effect=states),

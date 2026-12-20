@@ -423,19 +423,30 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     agenda = (folder / "factory.json").is_file()
     controller = (root / "runs" / "campaign-controller.lock").is_file()
     paused = (root / "runs" / "research.pause").exists()
+    starts = None
     try:
         if continuous and record(cadence_path)["cadence"] != "continuous":
             raise ValueError("Unknown schedule")
         if agenda and (not continuous or record(folder / "factory.json")["policy"] != "rate-controls-v1"):
             raise ValueError("Unknown factory handoff")
+        if (folder / "timing.json").is_file():
+            timing = record(folder / "timing.json")
+            if not agenda or timing["policy"] != "reserved-windows-v1":
+                raise ValueError("Unknown admission policy")
+            starts = timing["after_round"] + 1  # The separately authorized recovery used a start.
         for number, directory in enumerate(sorted(folder.glob("round-*")), 1):
             plan = record(directory / "plan.json")
             if current or directory.name != f"round-{number:02}" or plan["round"] != number:
                 raise ValueError("Unexpected round order")
             question = plan["question"]
+            if "start" in plan:
+                _, used = campaign.window_files(root, number)
+                starts = plan["start"] + int(used.is_file())
             receipt = directory / "complete.json"
             if receipt.is_file():
                 result = record(receipt)
+                if "continuation" in result:
+                    starts = result["continuation"]["start"]
                 last = {"number": number, "axis": question["axis"], "outcome": result["outcome"],
                         "digits": question.get("digits"), "lesson": result["lesson"], "slot": plan["slot"]}
                 upcoming = result["next"]
@@ -499,6 +510,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     else:
         status, reason = "checking", "Checking results and eligibility for the next trial."
     return {"status": status, "reason": reason, "continuous": continuous, "factory": agenda, "current": current,
+            "starts": starts,
             "last": last, "next": upcoming if status not in ("done", "stopped") else None,
             "next_at": next_at, "end": campaign.END.isoformat(), "limit": campaign.MAX_ROUNDS}
 

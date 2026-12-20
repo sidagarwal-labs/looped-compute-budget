@@ -407,6 +407,11 @@ retires an inconclusive line of research and moves to another one. The
 local factory worker replays evidence on CPU and publishes the review after
 each comparison, not via scheduled editor chats. One GPU worker, **42 total
 starts including those five**, January 5, 2027 cutoff, no automatic renewal.
+After [Round 34's reviewed timeout](results/campaign/round-34/recovery.json),
+the [scheduler](docs/scaling-campaign.md#reserved-windows-for-subsequent-rounds)
+reserves time before each trial. If a resource wait consumes the window,
+one additional budgeted admission can continue at a verified boundary.
+It never automatically reruns a partially trained model.
 
 **Leave feedback or discuss a stop on [the factory issue](https://github.com/sidagarwal-labs/portfolio/issues/177).**
 Replies are not commands. Close or lock the order, or create

@@ -20,6 +20,10 @@ POLL_SECONDS = 300
 DISK_RESERVE = 10 * 2**30
 
 
+class AdmissionTimeout(TimeoutError):
+    """The next trial has not started. Never use this for a training timeout."""
+
+
 def order_hold(snapshot: dict, now: datetime) -> str | None:
     if (not isinstance(snapshot, dict) or snapshot.get("version") != 1
             or snapshot.get("repository") != "sidagarwal-labs/portfolio"
@@ -73,14 +77,21 @@ def local_hold(root: Path, *, training: bool = False) -> str | None:
 
 
 def wait_until_ready(check: Callable[[], str | None], deadline: float,
-                     log: Callable[[str], None], poll: int = POLL_SECONDS) -> None:
+                     log: Callable[[str], None], poll: int = POLL_SECONDS, *, reserve: float = 0) -> None:
+    if not math.isfinite(reserve) or reserve < 0:
+        raise ValueError("Expected a finite nonnegative admission reserve")
+    latest_start = deadline - reserve
     previous = None
-    while time.monotonic() < deadline:
+    while time.monotonic() < latest_start:
         hold = check()
-        if not hold and time.monotonic() < deadline:
+        if time.monotonic() >= latest_start:
+            break
+        if not hold:
             return
-        if hold != previous:
+        if hold != previous or reserve:
             log(f"Waiting: {hold}")
-            previous = hold
-        time.sleep(max(0, min(poll, deadline - time.monotonic())))
-    raise TimeoutError(f"Research window expired: {previous or 'no time remaining'}")
+        # The first utilization sample can still include the just-finished trial.
+        delay = min(3, poll) if reserve and previous is None and hold == "GPU busy with other work" else poll
+        previous = hold
+        time.sleep(max(0, min(delay, latest_start - time.monotonic())))
+    raise AdmissionTimeout(f"Research window expired: {previous or 'no time remaining'}")

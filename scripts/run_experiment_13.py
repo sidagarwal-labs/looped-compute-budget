@@ -105,7 +105,7 @@ def pilot_decision(rows: list[dict], incumbent: int, misses: int) -> dict:
 
 
 def measure(root: Path, plan: dict, config: TrainConfig, source: dict, device: torch.device,
-            deadline: float, log: Log, *, pilot: bool, group: str = "exp13") -> dict:
+            deadline: float, log: Log, *, pilot: bool, group: str = "exp13", reserve: float = 0) -> dict:
     if plan["smoke"]:
         group += "-smoke"
     folder = root / "runs" / (group + ("-pilot" if pilot else ""))
@@ -126,8 +126,12 @@ def measure(root: Path, plan: dict, config: TrainConfig, source: dict, device: t
         (run / f).is_file() for f in ("eval-test.json", "eval-test-loss.json")))
     if needs_gpu and not plan["smoke"]:
         factory.wait_until_ready(lambda: factory.local_hold(root) or factory.published_hold(),
-                                 deadline, log, poll=30)
+                                 deadline, log, poll=30, reserve=reserve)
         verify_source(source, device)
+    if reserve and run.exists():
+        raise ValueError(f"Unexpected existing trial at admission: {run.name}")
+    if reserve and time.monotonic() + reserve >= deadline:
+        raise factory.AdmissionTimeout("Insufficient wall time after verifying trial admission")
     if not run.exists():
         log(f"Stage {'pilot' if pilot else 'confirmation'}: batch {config.batch_size}, seed {config.init_seed}")
         started = time.perf_counter()

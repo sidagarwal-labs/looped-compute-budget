@@ -307,8 +307,9 @@ function renderCampaign() {
       + (c.factory ? " Reviews run automatically. Decisions needing input go to GitHub." : "") + "</p>";
   }
   $("campaign-content").innerHTML = html;
+  const allowance = c.starts == null ? `${c.limit} maximum` : `${c.starts} / ${c.limit} starts used`;
   $("campaign-limit").textContent = c.end
-    ? `${last?.number || 0} rounds complete · ${c.limit} maximum · ends by ${when(c.end)}` : "";
+    ? `${last?.number || 0} rounds complete · ${allowance} · ends by ${when(c.end)}` : "";
   const available = round?.number || last?.number;
   $("campaign-runs").hidden = !available;
   $("campaign-runs").textContent = available ? `Round ${available} runs` : "Round runs";

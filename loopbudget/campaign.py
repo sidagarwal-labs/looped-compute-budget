@@ -2,6 +2,8 @@
 
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
+import math
+from pathlib import Path
 import statistics
 
 import torch
@@ -27,6 +29,23 @@ def slot(now: datetime) -> datetime | None:
     if now < START or now + WINDOW > END:
         return None
     return START + ((now - START) // SLOT) * SLOT
+
+
+def starts(history: list[dict]) -> int:
+    return len(history) + sum(r.get("extra_starts", 0) for r in history)
+
+
+def window_files(root: Path, number: int) -> tuple[Path, Path]:
+    runs = root / "runs"
+    return runs / f"window-{number:02}-pending.json", runs / f"window-{number:02}-used.json"
+
+
+def trial_reserve(arm: str, flops: float, rows: list[dict]) -> int:
+    """Use only timings, never scores. The first trial uses the 12-digit calibration."""
+    seconds = max((r["wall_seconds"] for r in rows if r["arm"] == arm), default=800 * flops / 1e15)
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("Invalid trial time estimate")
+    return math.ceil(2 * seconds + 30)
 
 
 def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
@@ -75,7 +94,7 @@ def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
 
 def next_question(origin: dict, history: list[dict], *, agenda: bool = False) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
-    if len(history) >= MAX_ROUNDS:
+    if starts(history) >= MAX_ROUNDS:
         return None, "Registered campaign limit reached. Stop for review."
     if (history and "slot" in history[-1] and not history[-1].get("continuous")
             and datetime.fromisoformat(history[-1]["slot"]) + SLOT + WINDOW > END):

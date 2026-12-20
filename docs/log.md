@@ -968,3 +968,31 @@ launched alongside the registered study.
   global limits and the historical stop are unchanged. At most 37 new
   starts, not a fresh allocation of 42. Follow [the evidence](../results/campaign)
   for automated reviews; no new outcome is claimed here.
+
+## 2026-12-20: Round 34 recovery and time-aware admission
+
+- Round 34 stopped on a four-hour deadline, not a model failure. The
+  original window included about 81 minutes of logged holds. The last
+  trial started with 75 seconds left. The operator approved [one recovery](../results/campaign/round-34/recovery.json)
+  after replay of the earlier chain and verification of all 17 completed
+  trials. The original empty directory and failure log were retained.
+  The eight-layer confirmation at seed 10346 ran from initialization on
+  the original revision, at the original rate and test seed. No scores
+  were used to change the design. All 69 pre-existing files still match.
+- [Full result](../results/campaign/round-34/complete.json): on 12 digits
+  at 336k, eight distinct layers scored 50.25% vs 41.96% for two shared
+  blocks applied four times. Untied minus shared was +8.30 points, 4/5
+  positive, unadjusted paired 95% interval [-18.63, +35.22]. The registered
+  direction favors untied, not a precise advantage. One shared seed did
+  not learn; the descriptive gap on just the other four pairs is -0.47
+  points. That post-hoc check is not a substitute for the original result.
+  The 18 measured jobs took 2.864 wall hours, plus 8,400 discarded updates
+  and admission, evaluation and recovery overhead.
+- [Prospective scheduling policy](scaling-campaign.md#reserved-windows-for-subsequent-rounds).
+  Replaying 522 observed launches from Rounds 6-34, the reserve would
+  first defer before trial 16 of Round 34. It exceeded all 521 completed
+  job durations in this calibration sample; this is not an out-of-sample
+  guarantee. Recovery used start 35 of 42. The next question is still
+  tied vs untied at 384k, followed by the registered budget policy and
+  12-digit loop/update allocation if eligible. A matched placement test
+  (early, middle, late and full-stack reuse) needs separate registration.

@@ -238,3 +238,45 @@ one additional start against 42; no new question, retuning or renewal.
 Recheck every retained file and independently reproduce the full decision
 before publishing. The interrupted 8,400 updates (93 seconds to the last
 checkpoint) are extra work, not one of the 18 scientific measurements.
+
+### Reserved windows for subsequent rounds
+
+The prospective `results/campaign/timing.json` handoff pins the new
+controller to the completed Round 34 and its recovery authorization. It
+does not rewrite any earlier registration. Only scheduling and accounting
+change. The same questions, pilot choices, seeds, selection, confirmation
+order, quality thresholds and four-hour pilot projection rule apply.
+
+- **Count admissions, not just completed questions.** The recovery was
+  start 35 of 42. A new question consumes one start. An authorized
+  continuation consumes another. The January 5 cutoff is unchanged;
+  each admission requires a full four-hour window still available.
+- **Reserve time for the next trial.** Before waiting for hardware or
+  factory eligibility, reserve twice the slowest completed job time for
+  that arm in this comparison plus 30 seconds for overhead, rounded up.
+  For its first pilot use 800 seconds per estimated training PFLOP before
+  the multiplier (rounded up from about 774 observed on 12 digits).
+  No scores enter that estimate. Recheck the time after admission and
+  source verification. A busy GPU gets one early recheck after three
+  seconds; subsequent holds are reported and rechecked every 30 seconds.
+  Availability thresholds do not change.
+- **Defer only before training.** Resource waits consume wall time.
+  If the next job no longer fits, freeze a local pending receipt for
+  the completed prefix, next trial and time allowance. Exit the child,
+  releasing CUDA and the study locks. The supervisor stays up and checks
+  eligibility. Do not publish a partial comparison or infer a winner.
+- **At most one clean continuation per question.** Under the study locks,
+  claim the pending receipt once. Rebuild the plan, verify the same
+  source, replay the completed trials without training or rescoring,
+  verify the selection if already made and reject any extra or partial
+  trial directory. The second window gets only **four hours minus all
+  prior measured job-wall seconds**, rounded down, including its own
+  waits. Thus a long hold can span two admissions, not double the
+  training allowance. The completion includes the continuation receipt.
+  The normal CPU review and publication run only after completion.
+- **Do not retry actual failures.** In-flight timeouts, thermal or
+  memory safety failures, corruption, an exhausted reserve or an
+  interruption after consuming the receipt still stop for inspection.
+  A missing marker never authorizes resumption. The estimate is a
+  conservative guard, not a guarantee of future performance. A stop
+  still goes to [the operator thread](https://github.com/sidagarwal-labs/portfolio/issues/177).
