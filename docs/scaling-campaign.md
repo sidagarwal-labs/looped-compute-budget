@@ -216,3 +216,25 @@ pointing at the research checkout. Progress: [local dashboard](http://127.0.0.1:
 `runs/campaign-pipeline.log`. The local notebook `results/campaign/analysis.md`
 links each round's `plan.json`, `selection.json` and `complete.json`. Only
 verified compact evidence is eligible for publication; checkpoints remain local.
+
+### Reviewed timeout recovery: Round 34
+
+December 20, 2026, before any recovery training. The first window expired
+at a validation checkpoint during the final confirmation. It is not a
+scientific verdict. The [explicit one-time authorization](../results/campaign/round-34/recovery.json)
+binds the prior completion, original plan and rate selection, original log
+prefix and the 69 files from eight pilots and nine confirmations. The file
+digest is SHA-256 of the compact, sorted JSON map from each path relative
+to `runs/` (POSIX separators) to its SHA-256. The interrupted directory
+was empty: no saved model, metrics, timing or test score.
+
+After verifying the chain, preserve that empty directory outside the
+trial inventory. Only the missing eight-layer confirmation may be run
+once from initialization with **the original worker**, seed 10346, rate
+0.0003, 42,000 updates and test seed 30000034. Require the same source,
+runtime, exclusive locks and admission/validation checks. Allow at most
+30 minutes with at least 20 minutes still available at launch. Charge
+one additional start against 42; no new question, retuning or renewal.
+Recheck every retained file and independently reproduce the full decision
+before publishing. The interrupted 8,400 updates (93 seconds to the last
+checkpoint) are extra work, not one of the 18 scientific measurements.
