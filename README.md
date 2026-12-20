@@ -279,6 +279,12 @@ end time, pipeline ETAs, every run's accuracy by cascade and its curves, and the
 figures. The campaign panel separates the last decision from the current comparison,
 counts validation pilots and held-out tests separately and shows the reason for a wait
 or stop. **Round runs** filters to that comparison; past pipelines are collapsed.
+The browser waits for each refresh to finish before scheduling the next one.
+The factory reporter reads `GET /api/activity` on the same local port, independently
+of the full `/api/state` refresh. It reads at most the last 64 KiB of each registered
+pipeline log, preserves actual checkpoint times, and checks the campaign state
+when idle. It does not scan trial directories, query the GPU or return run names,
+scores or local paths. An incomplete or unreadable observation returns HTTP 503.
 
 ### Model and data scaling
 

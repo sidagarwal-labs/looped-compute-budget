@@ -729,11 +729,66 @@ class DashboardTests(unittest.TestCase):
             waiting = overview()
             self.assertEqual((waiting["status"], waiting["reason"], waiting["next_at"]),
                              ("waiting", "GPU busy with other work", None))
+            self.assertEqual(dashboard.activity(root, now)["campaign"], {"status": "waiting"})
             (runs / "research.pause").touch()
             self.assertEqual(overview()["status"], "paused")
+            self.assertEqual(dashboard.activity(root, now)["campaign"], {"status": "paused"})
             training.write_json(folder / "complete.json", {**receipt, "next": None, "lesson": "Plateau"})
             final = overview()
             self.assertEqual((final["status"], final["reason"], final["next"]), ("done", "Plateau", None))
+            log.write_text("2026-12-16 22:59:59 Done: Plateau\n", encoding="utf-8")
+            self.assertEqual(dashboard.activity(root, now)["campaign"], {"status": "done"})
+
+    def test_activity_serves_only_the_latest_real_checkpoint_during_a_full_refresh(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            stamp = datetime.now().replace(microsecond=0) - timedelta(seconds=30)
+            text = LOG + f"{stamp.isoformat(sep=' ')}   step= 30 loss=0.3 natural=0.5 c0=0.9\n"
+            log = runs / "campaign-pipeline.log"
+            log.write_text("old data\n" * 10000 + text, encoding="utf-8")
+            (runs / "other-pipeline.log").write_text(text, encoding="utf-8")
+            server = dashboard.DashboardServer(root, "127.0.0.1", 0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/api/activity"
+                with (server._lock, mock.patch.object(dashboard, "scan_runs") as scan,
+                      mock.patch.object(dashboard, "gpu_status") as gpu,
+                      urllib.request.urlopen(url, timeout=3) as response):
+                    sample = json.load(response)
+                    self.assertEqual(response.headers["Cache-Control"], "no-store")
+                    scan.assert_not_called()
+                    gpu.assert_not_called()
+                self.assertGreater(datetime.fromisoformat(sample["now"]), stamp)
+                self.assertEqual(sample["pipelines"], [{
+                    "name": "campaign", "status": "running", "updated": stamp.isoformat(),
+                    "active": [{"starting": False, "steps": 40, "validation_step": 30,
+                                "history": [{"step": 30, "time": stamp.isoformat()}]}],
+                }])
+                self.assertFalse({"root", "gpu", "runs", "files"} & sample.keys())
+                log.write_text(text + "2026-12-08 10:03:00   step=", encoding="utf-8")
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(url, timeout=3)
+                self.assertEqual(error.exception.code, 503)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_activity_never_renews_old_training_or_treats_a_finished_step_as_active(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            log = runs / "exp12-pipeline.log"
+            log.write_text(LOG, encoding="utf-8")
+            [stale] = dashboard.activity(root, datetime(2026, 12, 8, 10, 10))["pipelines"]
+            self.assertEqual(stale["updated"], "2026-12-08T10:01:20")
+            log.write_text(LOG + "2026-12-08 10:02:00   step= 40 loss=0.1 natural=0.9 c0=1.0\n",
+                           encoding="utf-8")
+            [scoring] = dashboard.activity(root, datetime(2026, 12, 8, 10, 2, 1))["pipelines"]
+            self.assertEqual((scoring["status"], scoring["active"]), ("running", []))
 
     def test_campaign_round_progress_uses_its_own_pilots_and_scored_confirmations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

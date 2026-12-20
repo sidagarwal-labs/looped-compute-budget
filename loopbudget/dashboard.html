@@ -663,13 +663,20 @@ async function refresh() {
   }
   renderChips(); renderOverview(); renderRuns(); renderResults();
   const r = selected && !selected.startsWith("arm:") && S.runs.find((x) => x.id === selected);
-  if (r && r.status === "training") showRun(selected, false);
+  if (r && r.status === "training") await showRun(selected, false);
+}
+
+async function poll() {
+  try {
+    await refresh();
+  } finally {
+    setTimeout(poll, 5000);
+  }
 }
 
 const start = location.hash.slice(1);
 if (start) document.querySelector(`nav button[data-tab="${start}"]`)?.click();
-refresh();
-setInterval(refresh, 5000);
+poll();
 </script>
 </body>
 </html>

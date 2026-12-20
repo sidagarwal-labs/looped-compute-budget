@@ -203,8 +203,28 @@ def _stage_eta(parsed: dict, active: list[dict]) -> float | None:
     return max(max(etas), (sum(etas) + waiting * mean) / len(etas))
 
 
-def pipeline_summary(log: Path, now: datetime) -> dict | None:
-    parsed = CACHE.get(log, parse_log)
+def _recent_log(log: Path) -> dict | None:
+    """Read enough for the current trial, independent of the accumulated run history."""
+    try:
+        with log.open("rb") as stream:
+            size = stream.seek(0, 2)
+            offset = max(0, size - 64 * 1024)
+            stream.seek(offset)
+            text = _decode(stream.read(size - offset))
+    except FileNotFoundError:
+        return None
+    if offset:
+        text = text.partition("\n")[2]
+    if not text.endswith("\n"):
+        raise ValueError("Incomplete pipeline observation")
+    parsed = parse_log(text)
+    if parsed["last"] is None:
+        raise ValueError("Missing pipeline timestamp")
+    return parsed
+
+
+def pipeline_summary(log: Path, now: datetime, *, recent_only: bool = False) -> dict | None:
+    parsed = _recent_log(log) if recent_only else CACHE.get(log, parse_log)
     if parsed is None:
         return None
     updated = parsed["last"] or datetime.fromtimestamp(log.stat().st_mtime)
@@ -511,6 +531,28 @@ def state(root: Path, now: datetime | None = None, gpu: bool = True) -> dict:
             "files": result_files(root)}
 
 
+def activity(root: Path, now: datetime | None = None) -> dict:
+    """The factory needs checkpoint evidence, not the dashboard's run inventory or device data."""
+    now = now or datetime.now()
+    pipelines = [p for name in ("exp12", "exp13", "campaign")
+                 if (p := pipeline_summary(root / "runs" / f"{name}-pipeline.log", now, recent_only=True))]
+    sample = {"now": _iso(now), "pipelines": []}
+    # Idle reports require the same campaign, lock and pause checks as the dashboard.
+    if not any(p["status"] == "running" for p in pipelines):
+        summary = campaign_summary(root, pipelines, [], now)
+        if summary:
+            sample["campaign"] = {"status": summary["status"]}
+    for pipeline in pipelines:
+        active = []
+        for run in pipeline["active"]:
+            trial = {k: run[k] for k in ("starting", "steps", "validation_step")}
+            trial["history"] = [{"step": p["step"], "time": p["time"]} for p in run["history"][-1:]]
+            active.append(trial)
+        sample["pipelines"].append({"name": pipeline["name"], "status": pipeline["status"],
+                                    "updated": pipeline["updated"], "active": active})
+    return sample
+
+
 class _Handler(BaseHTTPRequestHandler):
     server: "DashboardServer"
 
@@ -520,6 +562,13 @@ class _Handler(BaseHTTPRequestHandler):
         root = self.server.root
         if url.path == "/":
             self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif url.path == "/api/activity":
+            try:
+                sample = activity(root)
+            except (OSError, ValueError):
+                self._send(503, b"Research observation unavailable", "text/plain")
+            else:
+                self._json(sample)
         elif url.path == "/api/state":
             self._json(self.server.cached_state())
         elif url.path == "/api/run":
@@ -566,7 +615,8 @@ class DashboardServer(ThreadingHTTPServer):
     def cached_state(self) -> dict:
         with self._lock:
             if self._state is None or time.monotonic() - self._state[0] > self.refresh:
-                self._state = (time.monotonic(), state(self.root))
+                snapshot = state(self.root)
+                self._state = (time.monotonic(), snapshot)
             return self._state[1]
 
 
