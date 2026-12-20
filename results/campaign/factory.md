@@ -461,8 +461,25 @@ Selected validation rates: 0.0003 vs 0.0003. Training 2.419 h (21.16 estimated P
 
 [Plan](round-31/plan.json) / [Selection](round-31/selection.json) / [Evidence](round-31/complete.json)
 
-## Next decision
+## Round 32: width at 12 digits, 144,000 reference block-steps
 
 Previous verdict: reference. Test whether four shared passes win at 144,000 block-steps, the next unused budget.
 
-Next comparison: width, 12 digits, 144,000 reference block-steps.
+- Reference: 400,141 parameters, width 128, 2 blocks x 4 loops, 18,000 updates at batch 64.
+- Candidate: 1,586,701 parameters, width 256, 2 blocks x 1 loops, 18,000 updates at batch 64.
+- Prior direction: reference.
+
+Decision: **learning-limited**.
+Hard test accuracy: 18.31% vs 11.53%. Gap -6.79 points, paired 95% interval [-46.61, +33.04], 3/5 positive. Learned: 2/5 vs 3/5. Hard loss 0.7341 vs 0.8451; mean wall seconds 215.2 vs 140.2. Median speed ratio 1.54x.
+
+Selected validation rates: 0.001 vs 0.0003. Training 0.860 h (7.93 estimated PFLOPs); pilot / confirmation job time 0.383 / 0.494 h.
+
+**Decision for the next trial:** Retire width at 12 digits: no unused budget in the informative direction. Start the next independent comparison at 288,000 block-steps.
+
+[Plan](round-32/plan.json) / [Selection](round-32/selection.json) / [Evidence](round-32/complete.json)
+
+## Next decision
+
+Retire width at 12 digits: no unused budget in the informative direction. Start the next independent comparison at 288,000 block-steps.
+
+Next comparison: layers, 12 digits, 288,000 reference block-steps.
