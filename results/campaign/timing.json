@@ -1,0 +1,9 @@
+{
+  "policy": "reserved-windows-v1",
+  "order": 177,
+  "after_round": 34,
+  "recovery_sha256": "8ef3bb363ed9ce786082e6827cd3c6d2ab64d4643d4b400eda0a34380b00c340",
+  "parent_sha256": "f2c3c76b09010dc647acf04ba161df7644c186e4a82be38cb5f09ef725b68bd4",
+  "previous_revision": "7aca80609b08b25338eeab50fde4e4c2340b8ecc",
+  "controller_revision": "3118c9fbc1ec0129adb7cad506a5e01330e27bb3"
+}
