@@ -6,7 +6,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 Generated from replayed local evidence. Intervals are exploratory, not adjusted for multiple comparisons. Job time excludes admission waits and held-out scoring.
 
-[Window policy](timing.json): 39 of 42 starts used for 37 comparisons, including recovery and continuations.
+[Window policy](timing.json): 40 of 42 starts used for 38 comparisons, including recovery and continuations.
 
 ## Round 6: width at 8 digits, 288,000 reference block-steps
 
@@ -570,8 +570,23 @@ Selected validation rates: 0.001 vs 0.0003. Training 2.156 h (16.06 estimated PF
 
 [Plan](round-37/plan.json) / [Selection](round-37/selection.json) / [Evidence](round-37/complete.json)
 
-## Next decision
+## Round 38: loops at 12 digits, 336,000 reference block-steps
 
 Previous verdict: inconclusive. Test whether four shared passes win at 336,000 block-steps, the next unused budget.
 
-Next comparison: loops, 12 digits, 336,000 reference block-steps.
+- Reference: 400,141 parameters, width 128, 2 blocks x 2 loops, 84,000 updates at batch 64.
+- Candidate: 400,141 parameters, width 128, 2 blocks x 4 loops, 42,000 updates at batch 64.
+- Prior direction: reference.
+
+Decision: **inconclusive**.
+Hard test accuracy: 57.02% vs 60.73%. Gap +3.71 points, paired 95% interval [-18.24, +25.67], 3/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.2385 vs 0.1596; mean wall seconds 520.8 vs 488.9. Median speed ratio 1.06x.
+
+Selected validation rates: 0.001 vs 0.0003. Training 2.503 h (18.74 estimated PFLOPs); pilot / confirmation job time 1.115 / 1.402 h.
+
+**Decision for the next trial:** Retire loops at 12 digits: two consecutive non-decisions. No registered research lines remain. Stop for review.
+
+[Plan](round-38/plan.json) / [Selection](round-38/selection.json) / [Evidence](round-38/complete.json)
+
+## Next decision
+
+Retire loops at 12 digits: two consecutive non-decisions. No registered research lines remain. Stop for review.
