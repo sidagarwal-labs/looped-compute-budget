@@ -6,6 +6,8 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 Generated from replayed local evidence. Intervals are exploratory, not adjusted for multiple comparisons. Job time excludes admission waits and held-out scoring.
 
+[Window policy](timing.json): 37 of 42 starts used for 35 comparisons, including recovery and continuations.
+
 ## Round 6: width at 8 digits, 288,000 reference block-steps
 
 Round 3 favored shared depth, but both rates were at the bottom of their grids. Check the prediction with lower rate options and fresh seeds.
@@ -505,6 +507,8 @@ Previous verdict: inconclusive. Test whether four shared passes win at 336,000 b
 
 Decision: **candidate**.
 Hard test accuracy: 41.96% vs 50.25%. Gap +8.29 points, paired 95% interval [-18.63, +35.22], 4/5 positive. Learned: 4/5 vs 5/5. Hard loss 0.3501 vs 0.2029; mean wall seconds 482.4 vs 576.9. Median speed ratio 0.96x.
+
+[One-time recovery](round-34/recovery.json): 17 trials retained. The final seed restarted from initialization after a wall timeout. The original 8,400 interrupted updates are additional to the job totals below.
 The fresh comparison matched the predicted direction.
 
 Selected validation rates: 0.001 vs 0.0003. Training 2.836 h (18.73 estimated PFLOPs); pilot / confirmation job time 1.393 / 1.471 h.
@@ -513,8 +517,27 @@ Selected validation rates: 0.001 vs 0.0003. Training 2.836 h (18.73 estimated PF
 
 [Plan](round-34/plan.json) / [Selection](round-34/selection.json) / [Evidence](round-34/complete.json)
 
-## Next decision
+## Round 35: layers at 12 digits, 384,000 reference block-steps
 
 Previous verdict: candidate. Test whether four shared passes win at 384,000 block-steps, the next unused budget.
 
-Next comparison: layers, 12 digits, 384,000 reference block-steps.
+- Reference: 400,141 parameters, width 128, 2 blocks x 4 loops, 48,000 updates at batch 64.
+- Candidate: 1,589,773 parameters, width 128, 8 blocks x 1 loops, 48,000 updates at batch 64.
+- Prior direction: candidate.
+
+Decision: **inconclusive**.
+Hard test accuracy: 56.16% vs 67.89%. Gap +11.72 points, paired 95% interval [-21.35, +44.79], 3/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.2463 vs 0.1205; mean wall seconds 630.9 vs 716.4. Median speed ratio 0.93x.
+
+Deferred after 15 completed trials. A second admission verified the prefix and ran only unstarted work.
+
+Selected validation rates: 0.001 vs 0.0003. Training 3.223 h (21.41 estimated PFLOPs); pilot / confirmation job time 1.373 / 1.871 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Test whether four shared passes win at 240,000 block-steps, the next unused budget.
+
+[Plan](round-35/plan.json) / [Selection](round-35/selection.json) / [Evidence](round-35/complete.json)
+
+## Next decision
+
+Previous verdict: inconclusive. Test whether four shared passes win at 240,000 block-steps, the next unused budget.
+
+Next comparison: layers, 12 digits, 240,000 reference block-steps.
