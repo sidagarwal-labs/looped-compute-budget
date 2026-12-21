@@ -1,0 +1,130 @@
+{
+  "round": 37,
+  "slot": "2026-12-21T05:17:04.111747+00:00",
+  "parent_sha256": "4fbc8d9904f38bd07a6c28b15ac9fd60cc20f874e5ab16dd7dfcd1d81aee63a8",
+  "cadence": "continuous",
+  "start": 39,
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "3118c9fbc1ec0129adb7cad506a5e01330e27bb3",
+    "git_dirty": false
+  },
+  "question": {
+    "axis": "loops",
+    "digits": 12,
+    "budget": 288000,
+    "batch": 64,
+    "grid": "lower"
+  },
+  "why": "Retire layers at 12 digits: two consecutive non-decisions. Start the next independent comparison at 288,000 block-steps.",
+  "prediction": "reference",
+  "design": {
+    "smoke": false,
+    "arms": {
+      "reference": {
+        "config": {
+          "digits": 12,
+          "width": 128,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 2,
+          "budget": 288000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.0003,
+          0.001
+        ],
+        "steps": 72000,
+        "parameters": 400141,
+        "draws": 4608000,
+        "flops": 892843720704000.0
+      },
+      "candidate": {
+        "config": {
+          "digits": 12,
+          "width": 128,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 4,
+          "budget": 288000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.0003,
+          0.001
+        ],
+        "steps": 36000,
+        "parameters": 400141,
+        "draws": 2304000,
+        "flops": 891946598400000.0
+      }
+    },
+    "pilot_seeds": [
+      10370,
+      10371
+    ],
+    "confirmation_seeds": [
+      10372,
+      10373,
+      10374,
+      10375,
+      10376
+    ],
+    "test_seed": 30000037,
+    "test_per_bucket": 400,
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ]
+  }
+}

@@ -6,7 +6,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 Generated from replayed local evidence. Intervals are exploratory, not adjusted for multiple comparisons. Job time excludes admission waits and held-out scoring.
 
-[Window policy](timing.json): 38 of 42 starts used for 36 comparisons, including recovery and continuations.
+[Window policy](timing.json): 39 of 42 starts used for 37 comparisons, including recovery and continuations.
 
 ## Round 6: width at 8 digits, 288,000 reference block-steps
 
@@ -553,8 +553,25 @@ Selected validation rates: 0.0003 vs 0.0003. Training 2.104 h (13.38 estimated P
 
 [Plan](round-36/plan.json) / [Selection](round-36/selection.json) / [Evidence](round-36/complete.json)
 
-## Next decision
+## Round 37: loops at 12 digits, 288,000 reference block-steps
 
 Retire layers at 12 digits: two consecutive non-decisions. Start the next independent comparison at 288,000 block-steps.
 
-Next comparison: loops, 12 digits, 288,000 reference block-steps.
+- Reference: 400,141 parameters, width 128, 2 blocks x 2 loops, 72,000 updates at batch 64.
+- Candidate: 400,141 parameters, width 128, 2 blocks x 4 loops, 36,000 updates at batch 64.
+- Prior direction: reference.
+
+Decision: **inconclusive**.
+Hard test accuracy: 45.90% vs 45.83%. Gap -0.06 points, paired 95% interval [-24.09, +23.96], 3/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.2209 vs 0.2416; mean wall seconds 444.6 vs 418.7. Median speed ratio 1.07x.
+
+Selected validation rates: 0.001 vs 0.0003. Training 2.156 h (16.06 estimated PFLOPs); pilot / confirmation job time 0.971 / 1.199 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Test whether four shared passes win at 336,000 block-steps, the next unused budget.
+
+[Plan](round-37/plan.json) / [Selection](round-37/selection.json) / [Evidence](round-37/complete.json)
+
+## Next decision
+
+Previous verdict: inconclusive. Test whether four shared passes win at 336,000 block-steps, the next unused budget.
+
+Next comparison: loops, 12 digits, 336,000 reference block-steps.
