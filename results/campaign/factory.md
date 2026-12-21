@@ -6,7 +6,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 Generated from replayed local evidence. Intervals are exploratory, not adjusted for multiple comparisons. Job time excludes admission waits and held-out scoring.
 
-[Window policy](timing.json): 37 of 42 starts used for 35 comparisons, including recovery and continuations.
+[Window policy](timing.json): 38 of 42 starts used for 36 comparisons, including recovery and continuations.
 
 ## Round 6: width at 8 digits, 288,000 reference block-steps
 
@@ -536,8 +536,25 @@ Selected validation rates: 0.001 vs 0.0003. Training 3.223 h (21.41 estimated PF
 
 [Plan](round-35/plan.json) / [Selection](round-35/selection.json) / [Evidence](round-35/complete.json)
 
-## Next decision
+## Round 36: layers at 12 digits, 240,000 reference block-steps
 
 Previous verdict: inconclusive. Test whether four shared passes win at 240,000 block-steps, the next unused budget.
 
-Next comparison: layers, 12 digits, 240,000 reference block-steps.
+- Reference: 400,141 parameters, width 128, 2 blocks x 4 loops, 30,000 updates at batch 64.
+- Candidate: 1,589,773 parameters, width 128, 8 blocks x 1 loops, 30,000 updates at batch 64.
+- Prior direction: candidate.
+
+Decision: **inconclusive**.
+Hard test accuracy: 49.51% vs 45.38%. Gap -4.14 points, paired 95% interval [-28.34, +20.07], 3/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.2832 vs 0.3078; mean wall seconds 423.1 vs 431.6. Median speed ratio 0.97x.
+
+Selected validation rates: 0.0003 vs 0.0003. Training 2.104 h (13.38 estimated PFLOPs); pilot / confirmation job time 0.942 / 1.187 h.
+
+**Decision for the next trial:** Retire layers at 12 digits: two consecutive non-decisions. Start the next independent comparison at 288,000 block-steps.
+
+[Plan](round-36/plan.json) / [Selection](round-36/selection.json) / [Evidence](round-36/complete.json)
+
+## Next decision
+
+Retire layers at 12 digits: two consecutive non-decisions. Start the next independent comparison at 288,000 block-steps.
+
+Next comparison: loops, 12 digits, 288,000 reference block-steps.
