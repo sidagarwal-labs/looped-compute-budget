@@ -1,12 +1,10 @@
 # Research review: what we built, tested, and learned
 
-**As of 2026-12-14. Experiments 0-11 and a cross-experiment synthesis are complete. Experiment 11 gave the project's first supported scaling result.**
-
-**Now running:** [Experiment 12](protocol-12.md) broadens width to 512
-(6.32M parameters), stored blocks to 8, tasks to 16 digits, finite pools to
-1,048,576 pairs, and the recurrent-compute grid to 768,000 block-steps / 16 loops.
-It uses 17 controlled cells and five fresh confirmation seeds per cell. These are
-ongoing experiments, not additional findings; the stages do not combine every maximum.
+**Historical review, December 14, 2026.** Counts and proposed follow-ups below describe
+Experiments 0-11 at that date. For subsequent work, see the completed
+[scaling study](../results/experiment-12/analysis.md), [batch study](../results/experiment-13/analysis.md)
+and [factory comparisons](../results/campaign/scale.md). The [README](../README.md)
+summarizes the main findings and their limits.
 
 ## The short version
 

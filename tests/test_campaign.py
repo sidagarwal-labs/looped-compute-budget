@@ -513,6 +513,92 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual([c.args[1] for c in publish.call_args_list], [6, 7])
             self.assertEqual([c.args[0] for c in notify.call_args_list], ["publication", "finished"])
 
+    def test_readme_publishes_only_after_the_report_and_leaves_main_clean_on_failure(self):
+        publisher = runner.factory_review
+        source = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        with tempfile.TemporaryDirectory() as temp, patch.object(publisher, "REPO", str(Path(temp) / "remote")):
+            root = (Path(temp) / "study").resolve()
+            folder = root / "results" / "campaign"
+            (folder / "round-39").mkdir(parents=True)
+
+            def git(*args):
+                return publisher.command("git", "--no-pager", *args, cwd=root)
+
+            git("init", "--quiet", "--bare", publisher.REPO + ".git")
+            git("init", "--quiet", "-b", "main")
+            git("config", "user.name", "Test factory")
+            git("config", "user.email", "factory@example.invalid")
+            git("remote", "add", "origin", publisher.REPO + ".git")
+            page = root / "README.md"
+            original = "Human intro\n\n<!-- factory:latest -->\nOld\n<!-- /factory:latest -->\n\nManual notes\n"
+            page.write_text(original, encoding="utf-8")
+            (folder / "scale.json").write_bytes((source / "scale.json").read_bytes())
+            git("add", "--", "README.md", "results/campaign/scale.json")
+            git("commit", "-m", "Register the study", "-m", publisher.TRAILER)
+            git("push", "origin", "HEAD:refs/heads/main")
+            for name in ("plan.json", "selection.json", "complete.json"):
+                (folder / "round-39" / name).write_bytes((source / "round-39" / name).read_bytes())
+            (folder / "scale.md").write_text("## Round 39\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "published"):
+                publisher.published_scale(root)
+            publisher.publish(root, 39)
+            revision, number = publisher.published_scale(root)
+            (folder / "round-40").mkdir()
+            pending = folder / "round-40" / "plan.json"
+            pending.write_text("in progress", encoding="utf-8")
+            summary = runner.readme_summary(root, revision, number)
+            self.assertIn("**inconclusive**", summary)
+            self.assertIn("0.0307 vs. 0.1016", summary)
+            command = publisher.command
+
+            def offline(*args, **kwargs):
+                if "push" in args:
+                    raise OSError("offline")
+                return command(*args, **kwargs)
+
+            with patch.object(publisher, "command", side_effect=offline), self.assertRaisesRegex(OSError, "offline"):
+                publisher.publish_readme(root, revision, number, summary)
+            self.assertEqual(git("rev-parse", "HEAD"), revision)
+            self.assertFalse(git("status", "--porcelain", "--untracked-files=no"))
+            with patch.object(publisher, "notify") as notify:
+                runner.watch_readme(root, lambda _: None)
+                notify.assert_not_called()
+            self.assertEqual(git("diff", "--name-only", revision, "HEAD"), "README.md")
+            self.assertEqual(publisher.synced_main(root), git("rev-parse", "refs/remotes/origin/main"))
+            self.assertEqual(page.read_text(encoding="utf-8"), original.replace("Old", summary))
+            self.assertFalse(publisher.publish_readme(root, revision, number, summary))
+            self.assertEqual(pending.read_text(encoding="utf-8"), "in progress")
+
+    def test_readme_rejects_partial_tests_and_distinguishes_a_validation_only_stop(self):
+        folder = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        records = {name: runner.read(folder / "round-39" / name)
+                   for name in ("plan.json", "selection.json", "complete.json")}
+        records["scale.json"] = runner.read(folder / "scale.json")
+
+        def show(*args, **kwargs):
+            return json.dumps(records[args[-1].split("/")[-1]])
+
+        selection, complete = records["selection.json"], records["complete.json"]
+        with patch.object(runner.factory_review, "command", side_effect=show):
+            complete["tests"].pop()
+            with self.assertRaisesRegex(ValueError, "confirmation seeds"):
+                runner.readme_summary(folder, "revision", 39)
+            for pilot in selection["pilots"]:
+                pilot["wall_seconds"] = 1000
+            selection["selection"]["skip"] = "cost-limited"
+            complete.update(tests=[], outcome={"verdict": "cost-limited"}, next=None, lesson="private notes")
+            text = runner.readme_summary(folder, "revision", 39)
+            self.assertIn("Validation screen only", text)
+            self.assertNotIn("Hard loss", text)
+            self.assertNotIn("Next question", text)
+            self.assertNotIn("private notes", text)
+
+    def test_readme_does_not_guess_which_text_it_can_replace(self):
+        start, end = "<!-- factory:latest -->", "<!-- /factory:latest -->"
+        for text in ("no markers", start, end + start, start + end + start + end):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "markers"):
+                runner.factory_review.replace_latest(text, "new comparison")
+
     def test_replay_recomputes_measured_decision_and_rejects_rewritten_learning(self):
         device = torch.device("cpu")
         with tempfile.TemporaryDirectory() as temp:

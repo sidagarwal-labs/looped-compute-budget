@@ -1,10 +1,13 @@
 """Noninteractive publication for the local factory. Never read commands from GitHub."""
 
 from collections.abc import Callable
+from functools import partial
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import tempfile
 
 from loopbudget import campaign, factory, frontier
 
@@ -24,12 +27,16 @@ NOTICES = {
                "No partial trial will be retried automatically.",
     "publication": "Verified results are saved locally but publication could not be confirmed. "
                    "Please check the research branch and publishing access. Eligible local trials can continue.",
+    "readme": "The research README refresh is pending. Check the local publication log and the research "
+              "checkout. The verified campaign report remains the source of results.",
 }
 
 
-def command(*args: str, cwd: Path | None = None, payload: str | None = None) -> str:
+def command(*args: str, cwd: Path | None = None, payload: str | None = None, index: Path | None = None) -> str:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never",
            "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
     return subprocess.run(args, cwd=cwd, env=env, text=True, encoding="utf-8", input=payload,
                           stdin=subprocess.DEVNULL if payload is None else None,
                           stdout=subprocess.PIPE, check=True, timeout=45).stdout.strip()
@@ -60,17 +67,8 @@ def notify(event: str, log: Callable[[str], None]) -> None:
         log(f"Factory notice: {link}")
 
 
-def publish(root: Path, through: int) -> None:
-    """Publish only replayed receipts and the generated review, never an unrelated local commit."""
-    scale = (root / "results" / "campaign" / "scale.json").is_file()
-    first = frontier.AFTER + 1 if scale else campaign.REVIEWED_ROUNDS + 1
-    limit = frontier.AFTER + campaign.MAX_ROUNDS if scale else campaign.MAX_ROUNDS
-    if not first <= through <= limit:
-        raise ValueError("No registered factory results to publish")
-
-    def git(*args: str) -> str:
-        return command("git", "--no-pager", *args, cwd=root)
-
+def synced_main(root: Path) -> str:
+    git = partial(command, "git", "--no-pager", cwd=root)
     if (Path(git("rev-parse", "--show-toplevel")).resolve() != root
             or git("branch", "--show-current") != "main"
             or git("remote", "get-url", "--push", "--all", "origin") != REPO + ".git"
@@ -79,6 +77,19 @@ def publish(root: Path, through: int) -> None:
     parent = git("rev-parse", "HEAD")
     if git("ls-remote", "--exit-code", REPO + ".git", "refs/heads/main") != f"{parent}\trefs/heads/main":
         raise ValueError("Research main has unpublished or remote changes; never merge automatically")
+    return parent
+
+
+def publish(root: Path, through: int) -> None:
+    """Publish only replayed receipts and the generated review, never an unrelated local commit."""
+    scale = (root / "results" / "campaign" / "scale.json").is_file()
+    first = frontier.AFTER + 1 if scale else campaign.REVIEWED_ROUNDS + 1
+    limit = frontier.AFTER + campaign.MAX_ROUNDS if scale else campaign.MAX_ROUNDS
+    if not first <= through <= limit:
+        raise ValueError("No registered factory results to publish")
+
+    git = partial(command, "git", "--no-pager", cwd=root)
+    parent = synced_main(root)
     files = ["results/campaign/scale.md" if scale else "results/campaign/factory.md"]
     for number in range(first, through + 1):
         files.extend(f"results/campaign/round-{number:02}/{name}.json" for name in ("plan", "selection", "complete"))
@@ -94,3 +105,51 @@ def publish(root: Path, through: int) -> None:
             or set(git("diff", "--name-only", parent, head).splitlines()) - set(files)):
         raise ValueError("Unexpected commit or file outside reviewed evidence; refusing push")
     git("push", "origin", f"{head}:refs/heads/main")
+
+
+def published_scale(root: Path) -> tuple[str, int]:
+    """Follow successful pushes only, not the working copy or an unpushed result."""
+    release = command("git", "--no-pager", "log", "-1", "--format=%H %s", "refs/remotes/origin/main",
+                      "--", "results/campaign/scale.md", cwd=root)
+    match = re.fullmatch(r"([0-9a-f]{40}) Publish verified factory results through round (\d+)", release)
+    if not match or not frontier.AFTER < int(match[2]) <= frontier.AFTER + campaign.MAX_ROUNDS:
+        raise ValueError("Expected a published placement and scale report")
+    return match[1], int(match[2])
+
+
+def replace_latest(text: str, summary: str) -> str:
+    start, end = "<!-- factory:latest -->", "<!-- /factory:latest -->"
+    if text.count(start) != 1 or text.count(end) != 1 or text.index(start) >= text.index(end):
+        raise ValueError("Expected one ordered pair of README factory markers")
+    return text[:text.index(start) + len(start)] + "\n" + summary + "\n" + text[text.index(end):]
+
+
+def publish_readme(root: Path, revision: str, through: int, summary: str) -> bool:
+    """Prepare one README-only commit without touching the supervisor's index or advancing main offline."""
+    git = partial(command, "git", "--no-pager", cwd=root)
+    path = root / "README.md"
+    if path.resolve() != path or not path.is_file() or git("status", "--porcelain", "--", "README.md"):
+        raise ValueError("Expected a clean, regular README")
+    text = path.read_text(encoding="utf-8")
+    updated = replace_latest(text, summary)
+    if text == updated:
+        return False
+    parent = synced_main(root)
+    if (parent != revision or published_scale(root) != (revision, through)
+            or git("hash-object", "--path=README.md", "--stdin", payload=text) != git("rev-parse", f"{parent}:README.md")):
+        raise ValueError("Expected the published comparison and its original README at the tip of main")
+
+    blob = git("hash-object", "-w", "--path=README.md", "--stdin", payload=updated)
+    with tempfile.TemporaryDirectory(prefix="factory-readme-") as temp:
+        index = Path(temp) / "index"
+        git("read-tree", parent, index=index)
+        git("update-index", "--cacheinfo", f"100644,{blob},README.md", index=index)
+        tree = git("write-tree", index=index)
+    head = git("commit-tree", tree, "-p", parent, "-m", f"Refresh README from verified round {through}", "-m", TRAILER)
+    if git("diff", "--name-only", parent, head) != "README.md":
+        raise ValueError("Refusing to publish changes outside the README")
+    git("push", "origin", f"{head}:refs/heads/main")
+    if git("branch", "--show-current") != "main" or git("rev-parse", "HEAD") != parent:
+        raise ValueError("Checkout changed during README publication; inspect before advancing")
+    git("merge", "--ff-only", head)
+    return True

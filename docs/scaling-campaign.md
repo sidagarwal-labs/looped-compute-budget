@@ -208,8 +208,8 @@ comments cannot execute code, change the protocol or renew the budget.
 If GitHub is unreachable, the local pipeline records the undelivered
 notice. The PC and supervisor must be running: a powered-off host cannot
 send alerts or train. Inspect state before any restart. Status and
-`--audit` remain read-only; only the pinned `--watch` supervisor handles
-publication. The earlier twice-daily desktop review is retired.
+`--audit` remain read-only; only the pinned `--watch` supervisor publishes
+reports and receipts. The earlier twice-daily desktop review is retired.
 
 The operator starts `--watch` once from the pinned worktree with `--root`
 pointing at the research checkout. Progress: [local dashboard](http://127.0.0.1:8050/),
@@ -401,3 +401,29 @@ the campaign. Stop at exhaustion, the remaining admission or time limit,
 or a safety or evidence failure. Verified new results go to
 `results/campaign/scale.md` and their own round folders; the prior
 `factory.md` remains unchanged.
+
+#### Publishing the README
+
+The pinned supervisor still owns training, replay and the result push.
+Run this CPU-only companion once from the **output checkout** while the
+supervisor is running, and restart it with the supervisor after a reboot:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_campaign.py --watch-readme
+```
+
+It follows the last factory commit to [the scale report](../results/campaign/scale.md)
+on `origin/main`, not working files or the dashboard. It checks that commit's
+plan, validation selection and paired verdict before filling the marked
+comparison in the [README](../README.md). Pilot-only decisions carry no
+test claim. Only registered titles, numbers and fixed labels are rendered;
+the findings, limits and interpretation stay hand-written.
+
+An identical section needs no commit. A change requires a clean README,
+an empty staging area and synchronized `main` at the report commit.
+The companion builds a README-only commit in a temporary Git index and
+fast-forwards locally only after a successful push. It does not pull remote
+work, launch training or change the study budget. Errors go to
+`runs/factory-readme-console.log` and a fixed notice on the
+[work order](https://github.com/sidagarwal-labs/portfolio/issues/177).
+It checks once more when the supervisor exits or the campaign window ends.

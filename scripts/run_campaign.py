@@ -2,6 +2,7 @@
 
 Read-only by default. --watch is the single CPU supervisor; a short-lived child
 owns each GPU comparison. --audit replays verified records without training.
+--watch-readme follows published comparisons without controlling the study.
 """
 
 import argparse
@@ -548,6 +549,72 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
     path.with_suffix(".tmp").replace(path)
 
 
+def readme_summary(root: Path, revision: str, number: int) -> str:
+    """Check the compact receipts at the published revision, never an in-flight trial."""
+    def receipt(path: str) -> dict:
+        return json.loads(factory_review.command("git", "--no-pager", "show",
+                                                 f"{revision}:results/campaign/{path}", cwd=root))
+
+    def title(q: dict) -> str:
+        if q["grid"] != "scale" or q["digits"] not in frontier.STEPS:
+            raise ValueError("Unknown placement and scale question")
+        return f"{frontier.TITLES[q['axis']]} on {q['digits']:d} digits"
+
+    folder = f"round-{number:02}"
+    plan, selection, complete = (receipt(f"{folder}/{name}.json") for name in ("plan", "selection", "complete"))
+    q, design = plan["question"], plan["design"]
+    if (plan["round"] != number or plan["source"]["git_commit"] != receipt("scale.json")["controller_revision"]
+            or plan["source"]["git_dirty"] is not False or design != campaign.design(q, number)):
+        raise ValueError("Published plan does not match the registered comparison")
+    picked = campaign.select(design, selection["pilots"])
+    tests = complete["tests"]
+    if (picked != selection["selection"] or (picked["skip"] and tests)
+            or any(row["lr"] != picked["rates"][row["arm"]] for row in tests)):
+        raise ValueError("Published tests disagree with validation selection")
+    finding = ({"verdict": picked["skip"]} if picked["skip"] else
+               outcome(q, tests, design["confirmation_seeds"]))
+    if finding != complete["outcome"]:
+        raise ValueError("Published comparison does not reproduce")
+
+    labels = {"candidate": "candidate favored", "reference": "reference favored", "inconclusive": "inconclusive",
+              "cost-limited": "cost-limited", "learning-limited": "learning-limited", "ceiling": "both at ceiling"}
+    lines = [f"[Round {number}](results/campaign/{folder}/complete.json) \u00b7 {title(q)}: "
+             f"**{labels[finding['verdict']]}**."]
+    if tests:
+        a, b = finding["means"]
+        lines.append(f"Hard loss (reference vs. candidate): {a['test_loss']:.4f} vs. {b['test_loss']:.4f} nats/token.")
+    else:
+        lines.append("Validation screen only; no held-out result.")
+    if complete["next"] is not None:
+        lines += ["", f"[Next question](results/campaign/scale.md#next-decision): {title(complete['next'])}."]
+    return "\n".join(lines)
+
+
+def watch_readme(root: Path, log: efficiency.Log) -> None:
+    previous = None
+    blocked = False
+    while True:
+        running = (root / "runs" / "campaign-controller.lock").exists() and datetime.now(timezone.utc) < campaign.END
+        try:
+            revision, number = factory_review.published_scale(root)
+            if revision != previous:
+                summary = readme_summary(root, revision, number)
+                changed = factory_review.publish_readme(root, revision, number, summary)
+                log(f"README {'published' if changed else 'current'} through round {number}")
+                previous = revision
+            blocked = False
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+            log(f"README publication pending: {error}")
+            if not blocked:
+                factory_review.notify("readme", log)
+            blocked = True
+            if not running:
+                raise
+        if not running:
+            return
+        time.sleep(RECHECK_SECONDS)
+
+
 def execute(root: Path, registration: dict, history: list[dict], device: torch.device,
             deadline: float, log: efficiency.Log, *, resume: bool = False) -> None:
     folder = root / "results" / "campaign" / f"round-{registration['round']:02}"
@@ -738,12 +805,18 @@ def main() -> None:
     parser.add_argument("--root", type=Path, default=CODE_ROOT)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--watch", action="store_true")
+    action.add_argument("--watch-readme", action="store_true", help="refresh only the published README comparison")
     action.add_argument("--advance", action="store_true", help=argparse.SUPPRESS)
     action.add_argument("--audit", action="store_true")
     action.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(1)
     root = args.root.resolve()
+    if args.watch_readme:
+        log = timestamped_log(root / "runs" / "factory-readme-console.log")
+        with study_lock(root / "runs" / "factory-readme.lock"):
+            watch_readme(root, log)
+        return
     if args.smoke:
         with tempfile.TemporaryDirectory(prefix="campaign-smoke-") as tmp:
             origin = {"batch": 64, "loop_verdict": "inconclusive"}
