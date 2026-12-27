@@ -56,10 +56,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 40](results/campaign/round-40/complete.json) · Whole-stack vs. early reuse on 8 digits: **inconclusive**.
-Hard loss (reference vs. candidate): 0.1341 vs. 0.1352 nats/token.
+[Round 41](results/campaign/round-41/complete.json) · 262,144 vs. 1,048,576 unique training pairs on 8 digits: **inconclusive**.
+Hard loss (reference vs. candidate): 0.1025 vs. 0.1139 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): 262,144 vs. 1,048,576 unique training pairs on 8 digits.
+[Next question](results/campaign/scale.md#next-decision): Width 128 vs. 192 at equal updates on 8 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 <!-- /factory:latest -->
