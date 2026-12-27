@@ -599,6 +599,62 @@ class CampaignTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "markers"):
                 runner.factory_review.replace_latest(text, "new comparison")
 
+    def test_long_carry_forecast_requires_both_gains_in_the_same_learned_pairs(self):
+        plan = {"round": 52, "question": {"grid": "scale", "axis": "passes", "digits": 12, "layout": "middle"},
+                "design": {"confirmation_seeds": list(range(5))}}
+
+        def score(common, hard, misses=0):
+            # Six short buckets at 0.10 and four long at 0.20 give a reference hard loss of 0.14.
+            tests = [{"arm": arm, "seed": seed, "common_loss": s, "test_loss": h,
+                      "validation_c0": 89 if seed < misses and arm == "candidate" else 100}
+                     for seed in range(5) for arm, s, h in (("reference", 0.10, 0.14), ("candidate", common, hard))]
+            return runner.long_carry_score(plan, {"tests": tests, "outcome": {"verdict": "inconclusive"}})
+
+        self.assertEqual(score(0.10, 0.136, 1), "supported (4/5 pairs)")
+        self.assertIn("unscored", score(0.10, 0.136, 2))
+        self.assertIn("inconclusive", score(0.09, 0.126))  # Uniform 10% reduction.
+        self.assertIn("inconclusive", score(0.15, 0.17))  # Shorter cascades just got worse.
+        self.assertIn("opposed", score(0.08, 0.124))
+        with self.assertRaisesRegex(ValueError, "cascade loss"):
+            score(0.1, 0.05)
+
+    def test_readme_rechecks_prior_forecasts_without_counting_other_rounds_or_pilots(self):
+        pin = "a" * 40
+        records = {"scale.json": {"controller_revision": pin}}
+        for n, digits, axis in ((42, 8, "passes"), (43, 12, "passes"), (44, 16, "passes"), (45, 12, "mix")):
+            q = {"grid": "scale", "axis": axis, "digits": digits, "layout": "late",
+                 "batch": 64, "budget": 8 * frontier.STEPS[digits]}
+            design = campaign.design(q, n)
+            records[f"round-{n}/plan.json"] = {"round": n, "question": q, "design": design,
+                                              "source": {"git_commit": pin, "git_dirty": False}}
+            pilots = [{"arm": arm, "seed": s, "lr": lr, "validation_c0": 100, "validation_hard": 70,
+                       "validation_loss": lr * 100, "wall_seconds": 700 if n == 44 else 100}
+                      for arm, spec in design["arms"].items() for lr in spec["rates"] for s in design["pilot_seeds"]]
+            picked = campaign.select(design, pilots)
+            records[f"round-{n}/selection.json"] = {"pilots": pilots, "selection": picked}
+            tests = []
+            if not picked["skip"]:
+                for seed in design["confirmation_seeds"]:
+                    for arm, loss in (("reference", 0.14), ("candidate", 0.12)):
+                        tests.append({"seed": seed, "arm": arm, "lr": picked["rates"][arm], "test_loss": loss,
+                                      "common_loss": 0.1, "test_hard": 75, "validation_c0": 100, "wall_seconds": 90})
+            result = ({"verdict": picked["skip"]} if picked["skip"] else
+                      runner.outcome(q, tests, design["confirmation_seeds"]))
+            records[f"round-{n}/complete.json"] = {"outcome": result, "tests": tests, "next": None}
+
+        def show(*args, **kwargs):
+            return json.dumps(records[args[-1].split(":results/campaign/")[1]])
+
+        with patch.object(runner.factory_review, "command", side_effect=show):
+            first = runner.readme_summary(Path.cwd(), "revision", 42)
+            self.assertIn("12 digits untested; 16 digits untested", first)
+            later = runner.readme_summary(Path.cwd(), "revision", 45)
+            self.assertIn("[12 digits](results/campaign/round-43/complete.json) supported (5/5 pairs)", later)
+            self.assertIn("[16 digits](results/campaign/round-44/complete.json) unscored (cost-limited)", later)
+            records["round-43/complete.json"]["tests"].pop()
+            with self.assertRaisesRegex(ValueError, "confirmation seeds"):
+                runner.readme_summary(Path.cwd(), "revision", 45)
+
     def test_replay_recomputes_measured_decision_and_rejects_rewritten_learning(self):
         device = torch.device("cpu")
         with tempfile.TemporaryDirectory() as temp:

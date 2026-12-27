@@ -46,6 +46,8 @@ RECOVERED_SHA256 = "f2c3c76b09010dc647acf04ba161df7644c186e4a82be38cb5f09ef725b6
 WINDOW_CONTROLLER = "3118c9fbc1ec0129adb7cad506a5e01330e27bb3"
 FINAL_SHA256 = "cd61a6cf0f23fd59d4ee74fba57031b2ffea0cf0ec766b2e41e0f84f09281876"
 RECHECK_SECONDS = 30
+H19_AFTER = 41
+H19_DIGITS = (12, 16)
 
 
 def read(path: Path) -> dict:
@@ -549,6 +551,51 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
     path.with_suffix(".tmp").replace(path)
 
 
+def long_carry_score(plan: dict, complete: dict) -> str:
+    """H19 is a secondary prediction on verified pairs, never a training decision."""
+    q = plan["question"]
+    digits = q["digits"]
+    if (q["grid"] != "scale" or q["axis"] != "passes" or digits not in H19_DIGITS
+            or q["layout"] not in ("middle", "late") or plan["round"] <= H19_AFTER):
+        raise ValueError("Not a registered long-carry comparison")
+    verdict = complete["outcome"]["verdict"]
+    if verdict in ("cost-limited", "learning-limited", "ceiling"):
+        return f"unscored ({verdict})"
+
+    def bands(row: dict) -> tuple[float, float]:
+        short = row["common_loss"]
+        # The published hard mean covers d-2 equally weighted buckets, including the six short ones.
+        long = ((digits - 2) * row["test_loss"] - 6 * short) / (digits - 8)
+        if not all(math.isfinite(loss) and loss >= 0 for loss in (short, long)):
+            raise ValueError("Invalid held-out cascade loss")
+        return short, long
+
+    rows = {(t["arm"], t["seed"]): t for t in complete["tests"]}
+    learned = support = worse = shorter = 0
+    for seed in plan["design"]["confirmation_seeds"]:
+        a, b = rows["reference", seed], rows["candidate", seed]
+        if min(a["validation_c0"], b["validation_c0"]) < 90:
+            continue
+        learned += 1
+        s3, l3 = bands(a)
+        s5, l5 = bands(b)
+        if not max(s3, s5) or not max(l3, l5):
+            return "unscored (loss floor)"
+        short = round(100 * (s3 - s5) / max(s3, s5), 6)
+        long = round(100 * (l3 - l5) / max(l3, l5), 6)
+        extra = round(long - short, 6)
+        support += long >= 5 and extra >= 5
+        worse += long <= -5
+        shorter += extra <= -5
+    if learned < 4:
+        return "unscored (too few learned pairs)"
+    if support >= 4:
+        return f"supported ({support}/5 pairs)"
+    if max(worse, shorter) >= 4:
+        return f"opposed ({max(worse, shorter)}/5 pairs)"
+    return f"inconclusive ({support}/5 support)"
+
+
 def readme_summary(root: Path, revision: str, number: int) -> str:
     """Check the compact receipts at the published revision, never an in-flight trial."""
     def receipt(path: str) -> dict:
@@ -560,33 +607,56 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
             raise ValueError("Unknown placement and scale question")
         return f"{frontier.TITLES[q['axis']]} on {q['digits']:d} digits"
 
-    folder = f"round-{number:02}"
-    plan, selection, complete = (receipt(f"{folder}/{name}.json") for name in ("plan", "selection", "complete"))
-    q, design = plan["question"], plan["design"]
-    if (plan["round"] != number or plan["source"]["git_commit"] != receipt("scale.json")["controller_revision"]
-            or plan["source"]["git_dirty"] is not False or design != campaign.design(q, number)):
-        raise ValueError("Published plan does not match the registered comparison")
-    picked = campaign.select(design, selection["pilots"])
-    tests = complete["tests"]
-    if (picked != selection["selection"] or (picked["skip"] and tests)
-            or any(row["lr"] != picked["rates"][row["arm"]] for row in tests)):
-        raise ValueError("Published tests disagree with validation selection")
-    finding = ({"verdict": picked["skip"]} if picked["skip"] else
-               outcome(q, tests, design["confirmation_seeds"]))
-    if finding != complete["outcome"]:
-        raise ValueError("Published comparison does not reproduce")
+    pin = receipt("scale.json")["controller_revision"]
 
+    def verified(n: int, plan: dict) -> dict:
+        q, design = plan["question"], plan["design"]
+        if (plan["round"] != n or plan["source"]["git_commit"] != pin
+                or plan["source"]["git_dirty"] is not False or design != campaign.design(q, n)):
+            raise ValueError("Published plan does not match the registered comparison")
+        selection = receipt(f"round-{n:02}/selection.json")
+        complete = receipt(f"round-{n:02}/complete.json")
+        picked = campaign.select(design, selection["pilots"])
+        tests = complete["tests"]
+        if (picked != selection["selection"] or (picked["skip"] and tests)
+                or any(row["lr"] != picked["rates"][row["arm"]] for row in tests)):
+            raise ValueError("Published tests disagree with validation selection")
+        finding = ({"verdict": picked["skip"]} if picked["skip"] else
+                   outcome(q, tests, design["confirmation_seeds"]))
+        if finding != complete["outcome"]:
+            raise ValueError("Published comparison does not reproduce")
+        return complete
+
+    folder = f"round-{number:02}"
+    plan = receipt(f"{folder}/plan.json")
+    complete = verified(number, plan)
+    q, finding = plan["question"], complete["outcome"]
     labels = {"candidate": "candidate favored", "reference": "reference favored", "inconclusive": "inconclusive",
               "cost-limited": "cost-limited", "learning-limited": "learning-limited", "ceiling": "both at ceiling"}
     lines = [f"[Round {number}](results/campaign/{folder}/complete.json) \u00b7 {title(q)}: "
              f"**{labels[finding['verdict']]}**."]
-    if tests:
+    if complete["tests"]:
         a, b = finding["means"]
         lines.append(f"Hard loss (reference vs. candidate): {a['test_loss']:.4f} vs. {b['test_loss']:.4f} nats/token.")
     else:
         lines.append("Validation screen only; no held-out result.")
     if complete["next"] is not None:
         lines += ["", f"[Next question](results/campaign/scale.md#next-decision): {title(complete['next'])}."]
+
+    scores = {}
+    for n in range(H19_AFTER + 1, number + 1):
+        study = plan if n == number else receipt(f"round-{n:02}/plan.json")
+        question = study["question"]
+        digits = question["digits"]
+        if question["axis"] != "passes" or digits not in H19_DIGITS:
+            continue
+        if digits in scores:
+            raise ValueError("Duplicate long-carry comparison")
+        result = complete if n == number else verified(n, study)
+        link = f"results/campaign/round-{n:02}/complete.json"
+        scores[digits] = f"[{digits} digits]({link}) {long_carry_score(study, result)}"
+    progress = "; ".join(scores.get(d, f"{d} digits untested") for d in H19_DIGITS)
+    lines += ["", f"[Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): {progress}."]
     return "\n".join(lines)
 
 

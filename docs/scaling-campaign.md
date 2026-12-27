@@ -427,3 +427,78 @@ work, launch training or change the study budget. Errors go to
 `runs/factory-readme-console.log` and a fixed notice on the
 [work order](https://github.com/sidagarwal-labs/portfolio/issues/177).
 It checks once more when the supervisor exits or the campaign window ends.
+
+## Discovery priority
+
+**Predict when recurrent depth is worth more than extra optimizer updates.**
+Judge progress by predictions that distinguish competing explanations on
+unseen comparisons, not by runs, GPU hours or positive results. A clear
+miss rules out a prediction; an inconclusive test does not. Keep both.
+
+[Parcae](https://arxiv.org/html/2604.12946v1#S5.SS2) already studies how
+optimal recurrence grows with compute. Our candidate contribution is to
+predict how that trade-off changes with dependency length **at fixed input
+and answer length**. Check [related work](related-work.md) again before
+claiming novelty. An effect at one budget is not a scaling law.
+
+### H19: long-carry prediction
+
+**Prospective secondary test, December 27, 2026.** Registered during the
+unrelated Round 41 pool comparison, before either eligible experiment.
+This uses only the existing `passes` comparison at each of 12 and 16
+digits, if reached after Round 41. It changes no primary verdict, training
+choice, deadline or allowance. The [README publisher](#publishing-the-readme)
+scores the two lengths separately from verified receipts.
+
+**Prediction:** at the same training compute, five passes through the
+two-block core instead of three will reduce loss on longer cascades and
+reduce it proportionally more than on shorter ones. A uniform improvement
+does not count. Unlike [Experiment 1](experiment-1.md), the comparison
+excludes the easy and all-nines extremes, and both arms must learn.
+
+- Within each length, keep the registered layout, four stored blocks,
+  796,685 parameters and batch 64. Eight vs. twelve block applications
+  buy 30k vs. 20k updates at 12 digits and 36k vs. 24k at 16. This tests
+  the allocation of compute, not recurrence in isolation from data exposure.
+- For each paired seed use the unrounded held-out token losses. `S` is
+  `common_loss` (cascades 2-7). For `d` digits, `L` is the mean on cascades
+  8 through `d-1`: `((d-2) * test_loss - 6 * S) / (d-8)`. A cascade
+  measures possible propagation, not the number of actual carries.
+- For each band define gain as `100 * (loss3 - loss5) / max(loss3, loss5)`,
+  rounded to six decimal places. Positive favors five passes. A pair
+  supports H19 only if **long gain is at least 5% and exceeds short gain
+  by at least 5 percentage points**. This rules out a spurious win caused
+  solely by getting worse on short cascades.
+- Require both conditions in the same **4 of 5** fresh pairs or more.
+  Four pairs showing long gain at most -5%, or four showing long minus
+  short gain at most -5 points, oppose H19. Otherwise inconclusive.
+  A pair with either easy validation accuracy below 90% does not vote;
+  never replace it or shrink the denominator. Fewer than four learned
+  pairs, a zero denominator, saturation or a pilot-only stop leave the
+  length unscored. An unreached comparison stays untested.
+
+Both lengths must support the prediction to advance it to an independent
+replication. Do not pool lengths or call this directional screen a
+significance test. A reversal challenges the proposed benefit; mixed or
+missing evidence does not establish transfer.
+
+### First priority for a separate registration
+
+Try to break the [Experiment 11 fit](../results/experiment-11/analysis.md)
+before broadening it. With the original eight-digit, two-block, width-128
+model, choose the nearest tested pass count in log space to the frozen fit:
+
+| Block-steps | Whole-stack passes to compare | Predicted lowest geometric-mean hard loss |
+| ---: | --- | ---: |
+| 216,000 | 2, 4 | 2 |
+| 300,000 | 2, 3, 4 | 3 |
+| 360,000 | 2, 4 | 4 |
+
+The outer comparisons test a reversal against a fixed pass count. The
+middle one distinguishes a smooth optimum from a direct switch between
+two and four. Earlier comparisons informed these predictions and are
+not confirmation. Freeze the rate grid, fresh paired seeds, uncertainty
+rule, controls and resource limits before training. Require better
+held-out predictions than the simpler alternatives and replication at
+another width or task before proposing a law. These forecasts are **not
+queued or authorized as additional starts** by this document.

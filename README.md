@@ -1,6 +1,7 @@
 # Looped Compute Budget
 
-**With a fixed training budget, when should a Transformer reuse its layers instead of taking more optimizer steps?**
+**Goal: discover and test a scaling rule for looped Transformers.** Can the length of a
+carry chain predict when reusing layers beats taking more optimizer steps at fixed compute?
 
 I train small causal Transformers from scratch on one RTX 2070. Addition lets me compare
 **explicit steps** (writing carries as tokens) with **latent steps** (reusing layers).
@@ -59,6 +60,8 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 Hard loss (reference vs. candidate): 0.1341 vs. 0.1352 nats/token.
 
 [Next question](results/campaign/scale.md#next-decision): 262,144 vs. 1,048,576 unique training pairs on 8 digits.
+
+[Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
