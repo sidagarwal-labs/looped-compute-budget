@@ -1,0 +1,151 @@
+{
+  "round": 39,
+  "slot": "2026-12-27T19:58:56.718969+00:00",
+  "parent_sha256": "cd61a6cf0f23fd59d4ee74fba57031b2ffea0cf0ec766b2e41e0f84f09281876",
+  "cadence": "continuous",
+  "start": 1,
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "94037f2e549b7a686ad789341f002773b7aef442",
+    "git_dirty": false
+  },
+  "question": {
+    "grid": "scale",
+    "axis": "placement",
+    "digits": 8,
+    "batch": 64,
+    "layout": "middle",
+    "budget": 192000
+  },
+  "why": "Depth helped against width, but sharing alone was mixed. Isolate location. Late vs. middle reuse on 8 digits.",
+  "prediction": "candidate",
+  "design": {
+    "smoke": false,
+    "arms": {
+      "reference": {
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 4,
+          "loops": 3,
+          "budget": 192000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0,
+          "placement": "late"
+        },
+        "rates": [
+          0.0003,
+          0.001
+        ],
+        "steps": 24000,
+        "parameters": 796685,
+        "draws": 1536000,
+        "flops": 405552365568000.0,
+        "block_order": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ]
+      },
+      "candidate": {
+        "config": {
+          "digits": 8,
+          "width": 128,
+          "heads": 4,
+          "blocks": 4,
+          "loops": 3,
+          "budget": 192000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0,
+          "placement": "middle"
+        },
+        "rates": [
+          0.0003,
+          0.001
+        ],
+        "steps": 24000,
+        "parameters": 796685,
+        "draws": 1536000,
+        "flops": 405552365568000.0,
+        "block_order": [
+          0,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    "pilot_seeds": [
+      10390,
+      10391
+    ],
+    "confirmation_seeds": [
+      10392,
+      10393,
+      10394,
+      10395,
+      10396
+    ],
+    "test_seed": 30000039,
+    "test_per_bucket": 400,
+    "selection_metric": "validation_loss",
+    "matched_flops": true,
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  }
+}
