@@ -38,6 +38,7 @@ def collect(path: Path, split: str) -> list[dict]:
                     "parameters": metrics["parameters"],
                     "width": config["width"], "heads": config["heads"], "digits": config["digits"],
                     "train_pool_size": config.get("train_pool_size", 0),
+                    **{k: config[k] for k in ("placement", "hard_mix") if k in config},
                     "answer_format": config.get("answer_format", "plain"),
                     "cuda_graph": config.get("cuda_graph", False),
                     "sampled_examples": metrics.get(
@@ -52,20 +53,24 @@ def collect(path: Path, split: str) -> list[dict]:
 def write_csv(rows: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=FIELDS)
+        extra = [k for k in ("placement", "hard_mix") if any(k in row for row in rows)]
+        writer = csv.DictWriter(file, fieldnames=FIELDS + extra)
         writer.writeheader()
         writer.writerows(rows)
 
 
 def _setting(row: dict) -> tuple:
     return (row["width"], row["heads"], row["digits"], row.get("train_pool_size", 0),
-            row.get("answer_format", "plain"), row.get("cuda_graph", False))
+            row.get("answer_format", "plain"), row.get("cuda_graph", False),
+            row.get("placement", "whole"), row.get("hard_mix", False))
 
 
 def _setting_label(setting: tuple) -> str:
-    width, heads, digits, pool, answer_format, graph = setting
-    data = f"pool {pool:,}" if pool else "online"
-    return f"w{width} h{heads} d{digits}, {data}, {answer_format}, " + ("graph" if graph else "eager")
+    width, heads, digits, pool, answer_format, graph, placement, hard_mix = setting
+    data = f"pool {pool:,}" if pool else "25% hard mix" if hard_mix else "online"
+    mode = "graph" if graph else "eager"
+    suffix = "" if placement == "whole" else f", {placement} half"
+    return f"w{width} h{heads} d{digits}, {data}, {answer_format}, {mode}{suffix}"
 
 
 def _grouped(rows: list[dict]) -> dict[tuple, dict[int, list[float]]]:
@@ -120,7 +125,7 @@ def plot(rows: list[dict], output: Path) -> None:
             errors = [100 * statistics.stdev(by_cascade[c]) if len(by_cascade[c]) > 1 else 0
                       for c in cascades]
             label = f"{blocks} blocks x {loops} loop{'s' if loops != 1 else ''}" + (f", lr {lr:g}" if several_lrs else "")
-            if several_settings:
+            if several_settings or setting[-2:] != ("whole", False):
                 label += ", " + _setting_label(setting)
             axis.errorbar(cascades, means, yerr=errors, marker="o", capsize=3, label=label)
         axis.set_title(f"Budget {budget:,} block-steps")
@@ -170,7 +175,7 @@ def plot_curves(path: Path, output: Path) -> None:
                         statistics.mean(v for k, v in h[i]["validation"].items() if int(k) >= 2)
                         for h in histories) for i in points]
             label = f"{blocks}x{loops} ({len(histories)} seeds)" + (f", lr {lr:g}" if several_lrs else "")
-            if several_settings:
+            if several_settings or setting[-2:] != ("whole", False):
                 label += ", " + _setting_label(setting)
             style = {"color": colors[(blocks, loops, setting)], "linestyle": styles[lr],
                      "marker": "o", "markersize": 3, "label": label}

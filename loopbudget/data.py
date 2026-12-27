@@ -18,7 +18,7 @@ EVAL_SPLITS = ("validation", "test")
 ANSWER_FORMATS = ("plain", "reversed", "carries")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Problem:
     a: int
     b: int
@@ -126,10 +126,11 @@ def training_pool(digits: int, size: int, seed: int,
         raise ValueError("training pool size exceeds the possible unordered operand pairs")
     rng = random.Random(f"pool:{digits}:{seed}")
     chosen: list[Problem] = []
-    seen: set[tuple[int, int]] = set()
+    seen: set[int] = set()
     for _ in range(100 * size + 10_000):
         problem = sample_train(rng, digits, max_cascade)
-        key = (min(problem.a, problem.b), max(problem.a, problem.b))
+        # One collision-free integer per unordered pair keeps the large pools compact.
+        key = min(problem.a, problem.b) * operands + max(problem.a, problem.b)
         if key not in seen:
             seen.add(key)
             chosen.append(problem)
@@ -170,6 +171,15 @@ def sample_with_cascade(rng: random.Random, digits: int, cascade: int) -> Proble
         a += x * 10**column
         b += y * 10**column
     return Problem(a, b, digits)
+
+
+def sample_hard_train(rng: random.Random, digits: int) -> Problem:
+    """Choose a nontrivial cascade uniformly, then draw only from its training split."""
+    cascade = rng.randrange(2, digits)
+    while True:
+        problem = sample_with_cascade(rng, digits, cascade)
+        if split_of(problem.a, problem.b, digits) == "train":
+            return problem
 
 
 def evaluation_set(split: str, digits: int, per_bucket: int,

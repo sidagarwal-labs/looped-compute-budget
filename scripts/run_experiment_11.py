@@ -6,7 +6,7 @@ separate output names; --write only rebuilds the report from finished budgets.
 """
 
 import argparse
-from dataclasses import asdict, replace
+from dataclasses import replace
 import hashlib
 import json
 import math
@@ -60,7 +60,7 @@ def study_plan(smoke: bool = False) -> dict:
                           "updates": config.steps,
                           "example_draws": config.steps * config.batch_size,
                           "estimated_training_flops": training_flops(config)})
-    return {"version": 1, "smoke": smoke, "base": asdict(base), "loops": list(loops),
+    return {"version": 1, "smoke": smoke, "base": base.as_dict(), "loops": list(loops),
             "budgets": list(budgets), "grid": list(grid),
             "edge": {str(k): v for k, v in edge.items()}, "seeds": list(seeds),
             "validation_seed": EVAL_SEED, "test_seed": TEST_SEED,

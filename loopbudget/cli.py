@@ -7,6 +7,7 @@ import sys
 from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
 from loopbudget.data import ANSWER_FORMATS, EVAL_SEED, EVAL_SPLITS
 from loopbudget.explore import depth_table, onset_table, ripple_breakdown
+from loopbudget.model import PLACEMENTS
 from loopbudget.report import collect, plot, plot_curves, table, write_csv
 from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_device, sweep,
                               timestamped_log, train, write_json)
@@ -14,10 +15,12 @@ from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_devi
 
 SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
           "evaluations", "eval_per_bucket", "train_max_cascade", "answer_format", "cuda_graph",
-          "train_pool_size")
+          "train_pool_size", "placement", "hard_mix")
 PER_RUN = ("blocks", "loops", "budget", "lr", "init_seed", "data_seed")
-HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x loops "
+HELP = {"budget": "training compute in block-steps = optimizer steps x applied depth "
                   "(at the plain answer length)",
+        "placement": "repeat the entire stack or its early, middle or late half",
+        "hard_mix": "replace one quarter of each online batch with cascade-balanced training pairs",
         "final_lr": "learning rate at the last step, as a fraction of --lr",
         "warmup": "fraction of steps spent on linear warmup",
         "evaluations": "validation checkpoints spread evenly over training",
@@ -29,7 +32,7 @@ HELP = {"budget": "training compute in block-steps = optimizer steps x blocks x 
                       "uses capturable AdamW)",
         "train_pool_size": "unique unordered training pairs sampled with replacement; "
                            "0 keeps online sampling"}
-CHOICES = {"answer_format": ANSWER_FORMATS}
+CHOICES = {"answer_format": ANSWER_FORMATS, "placement": PLACEMENTS}
 
 
 def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...]) -> None:

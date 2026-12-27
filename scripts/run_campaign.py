@@ -24,7 +24,7 @@ CODE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_ROOT / "scripts"))
 
-from loopbudget import campaign, factory  # noqa: E402
+from loopbudget import campaign, factory, frontier  # noqa: E402
 from loopbudget.train import TrainConfig, environment, resolve_device, run_name, timestamped_log  # noqa: E402
 import factory_review  # noqa: E402
 from run_experiment_6 import interval  # noqa: E402
@@ -42,6 +42,8 @@ FACTORY_CONTROLLER = "7aca80609b08b25338eeab50fde4e4c2340b8ecc"
 RECOVERED_ROUND = 34
 RECOVERY_SHA256 = "8ef3bb363ed9ce786082e6827cd3c6d2ab64d4643d4b400eda0a34380b00c340"
 RECOVERED_SHA256 = "f2c3c76b09010dc647acf04ba161df7644c186e4a82be38cb5f09ef725b68bd4"
+WINDOW_CONTROLLER = "3118c9fbc1ec0129adb7cad506a5e01330e27bb3"
+FINAL_SHA256 = "cd61a6cf0f23fd59d4ee74fba57031b2ffea0cf0ec766b2e41e0f84f09281876"
 RECHECK_SECONDS = 30
 
 
@@ -55,6 +57,9 @@ def continuation(root: Path) -> dict | None:
     path = folder / "cadence.json"
     agenda = folder / "factory.json"
     timing = folder / "timing.json"
+    scale = folder / "scale.json"
+    if scale.exists() and not timing.exists():
+        raise ValueError("Missing timing policy for the scale handoff")
     if timing.exists() and not agenda.exists():
         raise ValueError("Missing factory policy for the timing handoff")
     if not path.exists():
@@ -63,7 +68,8 @@ def continuation(root: Path) -> dict | None:
         return None
     change = read(path)
     after = change["after_round"]
-    if ("factory_revision" in change or "timing_revision" in change or change["cadence"] != "continuous"
+    if (set(change) != {"cadence", "after_round", "previous_revision", "controller_revision", "parent_sha256"}
+            or change["cadence"] != "continuous"
             or type(after) is not int or not 1 <= after < campaign.MAX_ROUNDS
             or change["previous_revision"] != ORIGINAL_CONTROLLER
             or not re.fullmatch("[0-9a-f]{40}", change["controller_revision"])
@@ -98,11 +104,26 @@ def continuation(root: Path) -> dict | None:
                                "previous_revision": FACTORY_CONTROLLER, "controller_revision": revision}):
             raise ValueError("Invalid timing handoff after recovery")
         change["timing_revision"] = revision
+    if scale.exists():
+        receipt = read(scale)
+        revision = receipt["controller_revision"]
+        final = folder / f"round-{frontier.AFTER:02}" / "complete.json"
+        if (change["timing_revision"] != WINDOW_CONTROLLER
+                or not re.fullmatch("[0-9a-f]{40}", revision)
+                or revision in (ORIGINAL_CONTROLLER, CONTINUOUS_CONTROLLER, FACTORY_CONTROLLER, WINDOW_CONTROLLER)
+                or sha256(final) != FINAL_SHA256 or read(final)["next"] is not None
+                or receipt != {"policy": frontier.POLICY, "order": factory.ORDER["ticket"],
+                               "after_round": frontier.AFTER, "parent_sha256": FINAL_SHA256,
+                               "previous_revision": WINDOW_CONTROLLER, "controller_revision": revision,
+                               "max_starts": campaign.MAX_ROUNDS, "end": campaign.END.isoformat()}):
+            raise ValueError("Invalid scale handoff after the closed campaign")
+        change["scale_revision"] = revision
     return change
 
 
 def controller(change: dict) -> str:
-    return change.get("timing_revision") or change.get("factory_revision") or change["controller_revision"]
+    return (change.get("scale_revision") or change.get("timing_revision")
+            or change.get("factory_revision") or change["controller_revision"])
 
 
 def trial_directory(root: Path, group: str, plan: dict, config: TrainConfig, pilot: bool) -> Path:
@@ -198,11 +219,26 @@ def outcome(question: dict, rows: list[dict], seeds: list[int]) -> dict:
     if question["axis"] == "transfer":
         verdict = "candidate" if efficiency.compare(rows, seeds)["supported"] else "inconclusive"
     learned = [sum(r["validation_c0"] >= 90 for r in arm.values()) for arm in arms]
+    loss_stats = {}
+    scale = question.get("grid") == "scale"
+    if scale:
+        losses = [alternative[s]["test_loss"] - base[s]["test_loss"] for s in seeds]
+        gap = statistics.mean(losses)
+        margin = 0.05 * max(statistics.mean(r["test_loss"] for r in arm.values()) for arm in arms)
+        wins = sum(x < 0 for x in losses)
+        verdict = "inconclusive"
+        if gap <= -margin and wins >= 4:
+            verdict = "candidate"
+        elif gap >= margin and sum(x > 0 for x in losses) >= 4:
+            verdict = "reference"
+        loss_stats = {"loss_gap": gap, "loss_interval": list(interval(losses)), "lower_loss_pairs": wins}
+    saturated = (all(sum(r["test_hard"] >= 95 for r in arm.values()) >= 4 for arm in arms)
+                 if scale else all(r["test_hard"] >= 99 for r in rows))
     if min(learned) < 4:
         verdict = "learning-limited"
-    elif all(r["test_hard"] >= 99 for r in rows):
+    elif saturated:
         verdict = "ceiling"
-    return {"verdict": verdict, "gap": contrast["mean"], "interval": list(interval(contrast["gaps"])),
+    return {"verdict": verdict, **loss_stats, "gap": contrast["mean"], "interval": list(interval(contrast["gaps"])),
             "positive_pairs": contrast["positive"], "learned": learned,
             "median_speedup": statistics.median(base[s]["wall_seconds"] / alternative[s]["wall_seconds"]
                                                 for s in seeds),
@@ -305,18 +341,21 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
 
 def register(origin: dict, history: list[dict], source: dict, slot: datetime, parent: str | None,
              *, smoke: bool = False, continuous: bool = False, agenda: bool = False,
-             timed: bool = False) -> dict:
-    question, reason = campaign.next_question(origin, history, agenda=agenda)
+             timed: bool = False, scale: bool = False) -> dict:
+    question, reason = campaign.next_question(origin, history, agenda=agenda, scale=scale)
     if question is None:
         raise ValueError(reason)
     number = len(history) + 1
     # Freeze a prediction before looking at the new validation runs.
-    prior = [r["outcome"]["verdict"] for r in history
+    current = history[frontier.AFTER:] if scale else history
+    prior = [r["outcome"]["verdict"] for r in current
              if r["question"]["axis"] == question["axis"] and r["outcome"]["verdict"] in campaign.DECISIVE]
     prediction = prior[-1] if prior else origin["loop_verdict"] if question["axis"] == "loops" else None
+    if scale and not prior and question["axis"] != "edges":
+        prediction = "candidate"
     return {"round": number, "slot": slot.isoformat(), "parent_sha256": parent,
             **({"cadence": "continuous"} if continuous else {}),
-            **({"start": campaign.starts(history) + 1} if timed else {}),
+            **({"start": campaign.starts(current) + 1} if timed else {}),
             "origin": origin, "source": source, "question": question, "why": reason,
             "prediction": prediction if prediction in campaign.DECISIVE else None,
             "design": campaign.design(question, number, smoke=smoke)}
@@ -325,6 +364,13 @@ def register(origin: dict, history: list[dict], source: dict, slot: datetime, pa
 def summary(plan: dict, result: dict) -> dict:
     def label(arm: dict) -> str:
         c = arm["config"]
+        if "block_order" in arm:
+            layout = c.get("placement", "whole")
+            sequence = "".join(chr(65 + k) for k in arm["block_order"])
+            data = (f"pool of {c['train_pool_size']:,}" if c["train_pool_size"] else
+                    "25% hard mix" if c.get("hard_mix") else "online uniform")
+            return (f"{layout} `{sequence}`, width {c['width']}, {arm['parameters']:,} parameters, "
+                    f"{arm['steps']:,} updates, {arm['draws']:,} draws ({data}), {arm['flops'] / 1e15:.3f} PFLOPs")
         return (f"{arm['parameters']:,} parameters, width {c['width']}, {c['blocks']} blocks x "
                 f"{c['loops']} loops, {arm['steps']:,} updates at batch {c['batch_size']}")
 
@@ -343,6 +389,7 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
     folders = sorted((root / "results" / "campaign").glob("round-*"))
     for folder in folders:
         timed = bool(change and "timing_revision" in change and len(history) >= RECOVERED_ROUND)
+        scale = bool(change and "scale_revision" in change and len(history) >= frontier.AFTER)
         complete = (folder / "complete.json").is_file()
         if folder.name != f"round-{len(history) + 1:02}" or (
                 not complete and not (allow_deferred and timed and folder == folders[-1])):
@@ -360,6 +407,8 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
             source = {**source, "git_commit": change["factory_revision"]}
         if timed and len(history) == RECOVERED_ROUND:
             source = {**source, "git_commit": change["timing_revision"]}
+        if scale and len(history) == frontier.AFTER:
+            source = {**source, "git_commit": change["scale_revision"]}
         if not smoke and (not source["git_commit"] or source["git_dirty"] is not False or source["device"] != "cuda"):
             raise ValueError("Unregistered campaign source")
         slot = datetime.fromisoformat(plan["slot"])
@@ -367,7 +416,7 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         if (window is None or (not continuous and window != slot)
                 or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
                 or plan != register(origin, history, source, slot, parent, smoke=smoke,
-                                    continuous=continuous, agenda=agenda, timed=timed)):
+                                    continuous=continuous, agenda=agenda, timed=timed, scale=scale)):
             raise ValueError("Campaign order, predecessor or question changed")
         if not complete:
             require_deferred(root, folder, change)
@@ -376,19 +425,47 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         history.append(summary(plan, result))
         if change and "timing_revision" in change and len(history) == RECOVERED_ROUND:
             history[-1]["extra_starts"] = 1
-        question, lesson = campaign.next_question(origin, history, agenda=agenda)
+        question, lesson = campaign.next_question(origin, history, agenda=agenda, scale=scale)
         if read(folder / "complete.json") != {**result, "next": question, "lesson": lesson}:
             raise ValueError("Campaign evidence or conclusions do not reproduce")
         parent = sha256(folder / "complete.json")
     return history, parent
 
 
+def panel_contrasts(folder: Path, first: int, tests: list[dict]) -> list[str]:
+    """Secondary comparisons only, never used to select a rate or the next study."""
+    primary = read(folder / f"round-{first:02}" / "complete.json")["tests"]
+    if not primary or not tests:
+        return ["No full four-layout panel: at least one comparison stopped at validation.", ""]
+    middle = {t["seed"]: t["test_loss"] for t in primary if t["arm"] == "candidate"}
+    lines = [f"Exploratory paired loss differences vs. Round {first} (same seeds and test sample):"]
+    for arm, label in (("reference", "whole"), ("candidate", "early")):
+        other = {t["seed"]: t["test_loss"] for t in tests if t["arm"] == arm}
+        if middle.keys() != other.keys():
+            raise ValueError("Mismatched placement panel seeds")
+        gaps = [middle[s] - other[s] for s in middle]
+        low, high = interval(gaps)
+        lines.append(f"- Middle minus {label}: {statistics.mean(gaps):+.4f} [{low:+.4f}, {high:+.4f}].")
+    return [*lines, ""]
+
+
 def report(folder: Path, origin: dict, history: list[dict]) -> None:
-    agenda = history[-1]["question"].get("grid") == "lower"
+    scale = history[-1]["question"].get("grid") == "scale"
+    agenda = history[-1]["question"].get("grid") == "lower" or scale
+    offset = frontier.AFTER if scale else campaign.REVIEWED_ROUNDS if agenda else 0
     lines = ["# Local scaling campaign", "",
              "Each comparison was chosen from prior evidence. Results are conditional on the registered "
              "training recipes; no scaling law is assumed. Gaps are candidate minus reference.", ""]
-    if agenda:
+    if scale:
+        lines[0] = "# Loop placement and scale"
+        lines += ["[Prior results](factory.md) / [Registration](scale.json) / "
+                  "[Policy](../../docs/scaling-campaign.md#placement-and-scale) / "
+                  "[Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)", "",
+                  f"{campaign.starts(history[offset:])} of {campaign.MAX_ROUNDS} new starts used. "
+                  "Primary: lower held-out hard loss in nats per output token. "
+                  "Accuracy is secondary. Paired intervals are unadjusted. "
+                  "Wall time excludes resource waits and separate scoring.", ""]
+    elif agenda:
         lines[0] = "# Factory review: lower-rate controls"
         lines += ["[Prior stop](review-2026-12-17.md) / [Registration](factory.json) / "
                   "[Policy](../../docs/scaling-campaign.md#factory-queue) / "
@@ -402,15 +479,20 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
         lines += [f"Starting evidence: Experiment 12 four minus two loops at 768k: "
                   f"{origin['four_minus_two_points']:+.2f} points ({origin['loop_verdict']}). "
                   f"Experiment 13 retained batch {origin['batch']} for the transfer decision.", ""]
-    for r in history[campaign.REVIEWED_ROUNDS:] if agenda else history:
+    for r in history[offset:]:
         q, finding = r["question"], r["outcome"]
         label = f"round-{r['round']:02}"
-        lines += [f"## Round {r['round']}: {q['axis']} at {q['digits']} digits, {q['budget']:,} reference block-steps",
+        title = frontier.TITLES[q["axis"]] if scale else q["axis"]
+        lines += [f"## Round {r['round']}: {title} at {q['digits']} digits, {q['budget']:,} reference block-steps",
                   "", r["why"], "", f"- Reference: {r['arms']['reference']}.",
                   f"- Candidate: {r['arms']['candidate']}.",
                   f"- Prior direction: {r['prediction'] or 'no directional prediction'}.",
                   "", f"Decision: **{finding['verdict']}**."]
         if "gap" in finding:
+            if scale:
+                low, high = finding["loss_interval"]
+                lines.append(f"Loss gap {finding['loss_gap']:+.4f}, paired 95% interval [{low:+.4f}, {high:+.4f}], "
+                             f"candidate lower in {finding['lower_loss_pairs']}/5 pairs.")
             low, high = finding["interval"]
             left, right = finding["means"]
             lines.append(f"Hard test accuracy: {left['test_hard']:.2f}% vs {right['test_hard']:.2f}%. "
@@ -434,6 +516,14 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
                           "A second admission verified the prefix and ran only unstarted work."]
             rates = selection["selection"]["rates"]
             pilots, tests = selection["pilots"], complete["tests"]
+            if scale and tests:
+                for name in ("reference", "candidate"):
+                    arm = [t for t in tests if t["arm"] == name]
+                    coverage = (f"; mean distinct pairs seen {statistics.mean(t['pool_unique_seen'] for t in arm):,.0f}"
+                                if "pool_unique_seen" in arm[0] else "")
+                    lines.append(f"{name.title()}, common cascades 2-7: "
+                                 f"{statistics.mean(t['common_accuracy'] for t in arm):.2f}% accuracy, "
+                                 f"{statistics.mean(t['common_loss'] for t in arm):.4f} loss{coverage}.")
             train = sum(row["train_seconds"] for row in pilots + tests)
             pilot_wall, test_wall = [sum(row["wall_seconds"] for row in rows) for rows in (pilots, tests)]
             flops = sum(row["estimated_flops"] for row in pilots + tests)
@@ -444,14 +534,16 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
                       f"Training {train / 3600:.3f} h ({flops / 1e15:.2f} estimated PFLOPs); "
                       f"pilot / confirmation job time {pilot_wall / 3600:.3f} / {test_wall / 3600:.3f} h.",
                       "", f"**Decision for the next trial:** {complete['lesson']}", ""]
+            if "paired_with" in q:
+                lines += panel_contrasts(folder, q["paired_with"], tests)
         lines += [f"[Plan]({label}/plan.json) / [Selection]({label}/selection.json) / "
                   f"[Evidence]({label}/complete.json)", ""]
-    question, reason = campaign.next_question(origin, history, agenda=agenda)
+    question, reason = campaign.next_question(origin, history, agenda=agenda, scale=scale)
     lines += ["## Next decision", "", reason, ""]
     if question:
         lines += [f"Next comparison: {question['axis']}, {question['digits']} digits, "
                   f"{question['budget']:,} reference block-steps.", ""]
-    path = folder / ("factory.md" if agenda else "analysis.md")
+    path = folder / ("scale.md" if scale else "factory.md" if agenda else "analysis.md")
     path.with_suffix(".tmp").write_text("\n".join(lines), encoding="utf-8")
     path.with_suffix(".tmp").replace(path)
 
@@ -480,8 +572,9 @@ def execute(root: Path, registration: dict, history: list[dict], device: torch.d
     if result != compare_round(root, folder, registration, None, 0, log):
         raise ValueError("Fresh measurements failed independent file replay")
     history.append(summary(registration, result))
-    agenda = registration["question"].get("grid") == "lower"
-    question, lesson = campaign.next_question(registration["origin"], history, agenda=agenda)
+    scale = registration["question"].get("grid") == "scale"
+    agenda = registration["question"].get("grid") == "lower" or scale
+    question, lesson = campaign.next_question(registration["origin"], history, agenda=agenda, scale=scale)
     freeze(folder / "complete.json", {**result, "next": question, "lesson": lesson})
     if not agenda:
         report(folder.parent, registration["origin"], history)
@@ -524,10 +617,12 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
             require_deferred(root, latest, change)
         else:
             complete = read(latest / "complete.json")
-            handoff = change and "factory_revision" in change and len(rounds) == campaign.REVIEWED_ROUNDS
+            handoff = change and (("factory_revision" in change and len(rounds) == campaign.REVIEWED_ROUNDS)
+                                  or ("scale_revision" in change and len(rounds) == frontier.AFTER))
             if complete["next"] is None and not handoff:
                 return "done", complete["lesson"]
-        if len(rounds) >= campaign.MAX_ROUNDS:
+        offset = frontier.AFTER if change and "scale_revision" in change else 0
+        if len(rounds) - offset >= campaign.MAX_ROUNDS:
             return "done", "Registered campaign limit reached"
         last = read(latest / "plan.json")
         if last.get("cadence") == "continuous" and not change:
@@ -580,7 +675,8 @@ def advance(root: Path, log: efficiency.Log) -> None:
             slot = datetime.fromisoformat(read(folder / "plan.json")["slot"])
         registration = register(origin, history, source, slot, parent, continuous=change is not None,
                                 agenda=bool(change and "factory_revision" in change),
-                                timed=bool(change and "timing_revision" in change))
+                                timed=bool(change and "timing_revision" in change),
+                                scale=bool(change and "scale_revision" in change))
         if datetime.now(timezone.utc) + campaign.WINDOW > campaign.END:
             return
         execute(root, registration, history, device, deadline, log, resume=resume)
@@ -601,7 +697,7 @@ def watch(root: Path, pin: dict, log: efficiency.Log) -> None:
         if status == "done":
             if agenda:
                 event = ("window" if reason == "Campaign window closed" else
-                         "timing" if reason.startswith("Pilot timing") else "finished")
+                         "timing" if reason.startswith(("Pilot timing", "Two projected")) else "finished")
                 factory_review.notify(event, log)
             log(f"Done: {reason}")
             return
@@ -666,7 +762,8 @@ def main() -> None:
         change = continuation(root)
         print(json.dumps({"origin": origin, "verified_rounds": len(history), "last_sha256": parent,
                           "next": campaign.next_question(origin, history,
-                                                         agenda=bool(change and "factory_revision" in change))},
+                                                         agenda=bool(change and "factory_revision" in change),
+                                                         scale=bool(change and "scale_revision" in change))},
                          indent=2))
         return
     if not (args.watch or args.advance):

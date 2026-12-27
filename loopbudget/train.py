@@ -21,9 +21,9 @@ import torch
 from torch import nn
 
 from loopbudget.data import (ANSWER_FORMATS, EVAL_SEED, IGNORE, VOCAB, Problem,
-                             cascade_probabilities, evaluation_set, input_length, sample_train,
+                             cascade_probabilities, evaluation_set, input_length, sample_hard_train, sample_train,
                              to_tensors, training_pool)
-from loopbudget.model import LoopedTransformer, exact_match, loss_for
+from loopbudget.model import LoopedTransformer, block_order, exact_match, loss_for
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,8 @@ class TrainConfig:
     stop_accuracy: float | None = None
     cuda_graph: bool = False
     train_pool_size: int = 0
+    placement: str = "whole"
+    hard_mix: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= self.digits <= 20:
@@ -56,14 +58,17 @@ class TrainConfig:
             raise ValueError("train_max_cascade must be non-negative")
         if self.train_pool_size < 0:
             raise ValueError("train_pool_size must be non-negative (0 means online sampling)")
+        if self.hard_mix and (self.digits < 3 or self.batch_size % 4
+                              or self.train_pool_size or self.max_cascade is not None):
+            raise ValueError("Hard mix needs >=3 digits, a batch divisible by four and unrestricted online data")
         if self.answer_format not in ANSWER_FORMATS:
             raise ValueError(f"answer_format must be one of {ANSWER_FORMATS}")
         if min(self.blocks, self.loops, self.batch_size, self.evaluations,
                self.eval_per_bucket) < 1:
             raise ValueError("blocks, loops, batch size, and evaluation counts must be positive")
         if self.budget < 1 or (self.budget * self.plain_length) % (
-                self.blocks * self.loops * self.length):
-            raise ValueError("budget x plain length must be a multiple of blocks x loops x "
+                self.applications * self.length):
+            raise ValueError("budget x plain length must be a multiple of applied depth x "
                              "length, so every run gets exactly the same compute")
         if self.evaluations > self.steps:
             raise ValueError("evaluations cannot exceed the number of optimizer steps")
@@ -72,6 +77,19 @@ class TrainConfig:
             raise ValueError("Use lr > 0, 0 <= warmup < 1, 0 < final_lr <= 1, weight_decay >= 0")
         if self.stop_accuracy is not None and not 0 <= self.stop_accuracy <= 1:
             raise ValueError("stop_accuracy must be between 0 and 1, or None")
+
+    def as_dict(self) -> dict:
+        """Keep the original representation for frozen whole-stack, uniform-data studies."""
+        result = asdict(self)
+        if self.placement == "whole":
+            del result["placement"]
+        if not self.hard_mix:
+            del result["hard_mix"]
+        return result
+
+    @property
+    def applications(self) -> int:
+        return len(block_order(self.blocks, self.loops, self.placement))
 
     @property
     def length(self) -> int:
@@ -88,7 +106,7 @@ class TrainConfig:
 
         Budgets count block-steps at the plain answer length; a longer answer format gets
         proportionally fewer steps, so training FLOPs stay matched."""
-        return self.budget * self.plain_length // (self.blocks * self.loops * self.length)
+        return self.budget * self.plain_length // (self.applications * self.length)
 
     @property
     def max_cascade(self) -> int | None:
@@ -104,6 +122,10 @@ def run_name(config: TrainConfig) -> str:
         name += f"-n{config.digits}"
     if config.train_pool_size:
         name += f"-p{config.train_pool_size}"
+    if config.placement != "whole":
+        name += f"-{config.placement}"
+    if config.hard_mix:
+        name += "-hardmix"
     if config.data_seed != config.init_seed:
         name += f"-d{config.data_seed}"
     if config.max_cascade is not None:
@@ -125,7 +147,7 @@ def learning_rate(config: TrainConfig, step: int) -> float:
 def training_flops(config: TrainConfig) -> float:
     """Approximate: 3 x forward matmul FLOPs. Ignores norms, softmax, biases, embeddings."""
     length = config.length
-    applications = config.blocks * config.loops
+    applications = config.applications
     forward = (2 * (applications * 12 * config.width**2 + config.width * len(VOCAB))
                + applications * 4 * length * config.width)
     return 3.0 * forward * length * config.batch_size * config.steps
@@ -208,7 +230,7 @@ def initial_state(config: TrainConfig,
                   device: torch.device) -> tuple[LoopedTransformer, random.Random]:
     """Weights depend only on init_seed; the stream of training batches only on data_seed."""
     torch.manual_seed(config.init_seed)
-    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops)
+    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops, config.placement)
     return model.to(device), random.Random(f"train:{config.digits}:{config.data_seed}")
 
 
@@ -298,6 +320,7 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
            log: Callable[[str], None], *, prefix: int) -> dict:
     validation = evaluation_set("validation", config.digits, config.eval_per_bucket)
     model, rng = initial_state(config, device)
+    hard_rng = random.Random(f"hard:{config.digits}:{config.data_seed}") if config.hard_mix else None
     optimizer = (None if config.cuda_graph else torch.optim.AdamW(
         model.parameters(), lr=config.lr, weight_decay=config.weight_decay))
     parameters = sum(p.numel() for p in model.parameters())
@@ -305,7 +328,7 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
                    for i in range(1, config.evaluations + 1)}
     name = output.name if output is not None else "validation prefix"
     log(f"{name}: parameters={parameters:,} steps={config.steps:,} "
-        f"block_applications={config.blocks * config.loops} device={device}")
+        f"block_applications={config.applications} device={device}")
     pool, pool_used = None, bytearray()
     data_setup_seconds = 0.0
     pool_hash = None
@@ -347,6 +370,10 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
         if pool is None:
             problems = [sample_train(rng, config.digits, config.max_cascade)
                         for _ in range(config.batch_size)]
+            if hard_rng is not None:
+                # Keep the other 75% aligned with the paired uniform-data stream.
+                count = config.batch_size // 4
+                problems[-count:] = [sample_hard_train(hard_rng, config.digits) for _ in range(count)]
         else:
             indices = [rng.randrange(len(pool)) for _ in range(config.batch_size)]
             for index in indices:
@@ -376,7 +403,7 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
                                    answer_format=config.answer_format)
             history.append({
                 "step": step,
-                "block_steps": round(step * config.blocks * config.loops * config.length
+                "block_steps": round(step * config.applications * config.length
                                      / config.plain_length),
                 "lr": learning_rate(config, step), "train_loss": mean_loss,
                 "train_seconds": train_seconds,
@@ -395,11 +422,11 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
             synchronize(device)
             started = time.perf_counter()
     assert output is not None
-    torch.save({"version": 1, "config": asdict(config), "model": model.state_dict()},
+    torch.save({"version": 1, "config": config.as_dict(), "model": model.state_dict()},
                output / "checkpoint.pt")
     result = {
-        "config": asdict(config), "steps": config.steps, "parameters": parameters,
-        "block_applications": config.blocks * config.loops,
+        "config": config.as_dict(), "steps": config.steps, "parameters": parameters,
+        "block_applications": config.applications,
         "approx_training_flops": training_flops(config), "train_seconds": train_seconds,
         "peak_allocated_mib": torch.cuda.max_memory_allocated(device) / 2**20
         if device.type == "cuda" else None,
@@ -433,7 +460,7 @@ def load_run(run: Path, device: torch.device) -> tuple[TrainConfig, LoopedTransf
     if checkpoint.get("version") != 1:
         raise ValueError(f"Unsupported checkpoint version in {run}")
     config = TrainConfig(**checkpoint["config"])
-    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops)
+    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops, config.placement)
     model.load_state_dict(checkpoint["model"])
     return config, model.to(device)
 
@@ -525,7 +552,7 @@ def _train_or_record(label: str, config: TrainConfig, run: Path, device: torch.d
     try:
         train(config, run, device, log)
     except DivergedError as error:
-        write_json(run / "failed.json", {"config": asdict(config), "error": str(error),
+        write_json(run / "failed.json", {"config": config.as_dict(), "error": str(error),
                                         "environment": environment(device)})
         log(f"  diverged: {error}")
 

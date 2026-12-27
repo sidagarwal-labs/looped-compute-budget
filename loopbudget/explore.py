@@ -16,7 +16,12 @@ import torch
 from loopbudget.data import VOCAB, Problem, encode, evaluation_set, output_text
 from loopbudget.train import load_run
 
-Arm = tuple[int, int, int]  # (budget, blocks, trained loops)
+Arm = tuple[int, int, int, str, bool]
+
+
+def _arm(config: dict) -> Arm:
+    return (config["budget"], config["blocks"], config["loops"],
+            config.get("placement", "whole"), config.get("hard_mix", False))
 
 
 def _evaluations(runs: Path, name: str) -> Iterator[tuple[dict, dict]]:
@@ -27,7 +32,9 @@ def _evaluations(runs: Path, name: str) -> Iterator[tuple[dict, dict]]:
 
 
 def _arm_label(arm: Arm) -> str:
-    return f"{arm[0]:,} | {arm[1]}x{arm[2]}"
+    placement = "" if arm[3] == "whole" else f" {arm[3]} half"
+    mix = " hard mix" if arm[4] else ""
+    return f"{arm[0]:,} | {arm[1]}x{arm[2]}{placement}{mix}"
 
 
 def ripple_breakdown(runs: Path, split: str) -> str:
@@ -44,7 +51,7 @@ def ripple_breakdown(runs: Path, split: str) -> str:
         for cascade, problems in problem_sets[key].items():
             for problem, outcome in zip(problems, buckets[str(cascade)]["outcomes"], strict=True):
                 cells[(cascade, problem.ripple)].append(outcome == "1")
-        arm = (config["budget"], config["blocks"], config["loops"])
+        arm = _arm(config)
         for cell, outcomes in cells.items():
             counts[cell] = len(outcomes)
             accuracy[arm][cell].append(100 * sum(outcomes) / len(outcomes))
@@ -66,7 +73,7 @@ def depth_table(runs: Path, split: str) -> str:
     """Accuracy at cascade 0 and on cascades >= 2 for each test-time loop count."""
     scores: dict[Arm, dict[int, list[tuple[float, float]]]] = defaultdict(lambda: defaultdict(list))
     for config, report in _evaluations(runs, f"eval-{split}-depth.json"):
-        arm = (config["budget"], config["blocks"], config["loops"])
+        arm = _arm(config)
         for count, result in report["results"].items():
             buckets = {int(k): 100 * v["accuracy"] for k, v in result["buckets"].items()}
             hard = statistics.mean(v for k, v in buckets.items() if k >= 2)
@@ -156,7 +163,7 @@ def faithfulness_table(runs: Path, split: str, device: torch.device, per_bucket:
             continue
         config = json.loads((run / "metrics.json").read_text(encoding="utf-8"))["config"]
         if config.get("answer_format", "plain") == "carries":
-            arm = (config["budget"], config["blocks"], config["loops"])
+            arm = _arm(config)
             rows[arm].append(faithfulness(run, split, device, per_bucket))
     if not rows:
         return f"No written-carries runs in {runs}\n"
@@ -192,7 +199,7 @@ def onset_table(runs: Path, threshold: float = 0.9, cascade: int = 0) -> str:
         metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
         config, history = metrics["config"], metrics["history"]
         hit = next((h for h in history if h["validation"][str(cascade)] >= threshold), None)
-        arm = (config["budget"], config["blocks"], config["loops"], config["lr"])
+        arm = (_arm(config), config["lr"])
         found[arm].append((history[0]["step"], hit and hit["step"], hit and hit["block_steps"]))
     if not found:
         return f"No finished runs in {runs}\n"
@@ -205,7 +212,7 @@ def onset_table(runs: Path, threshold: float = 0.9, cascade: int = 0) -> str:
         rows = found[arm]
         reached = [row for row in rows if row[1] is not None]
         median = lambda index: f"{statistics.median(r[index] for r in reached):,.0f}" if reached else "-"
-        lines.append(f"| {_arm_label(arm[:3])} | {arm[3]:g} | {len(reached)}/{len(rows)} | {median(1)} | {median(2)} "
+        lines.append(f"| {_arm_label(arm[0])} | {arm[1]:g} | {len(reached)}/{len(rows)} | {median(1)} | {median(2)} "
                      f"| {rows[0][0]:,} | " + ", ".join("-" if r[1] is None else f"{r[1]:,}"
                                                          for r in rows) + " |")
     return "\n".join(lines) + "\n"

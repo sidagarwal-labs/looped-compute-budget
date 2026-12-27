@@ -251,12 +251,13 @@ function renderCampaign() {
   const status = {training: "Training", checking: "Checking", waiting: "Waiting", paused: "Paused",
     stopped: "Stopped", done: "Complete", unverified: "Check supervisor"}[c.status];
   const tone = {checking: "running", paused: "waiting", stopped: "failed", unverified: "failed"}[c.status] || c.status;
-  const title = c.factory ? "Factory · Lower-rate controls" : `Scaling campaign${c.continuous ? " · Continuous" : ""}`;
+  const title = c.scale ? "Factory · Placement and scale" : c.factory ? "Factory · Lower-rate controls"
+    : `Scaling campaign${c.continuous ? " · Continuous" : ""}`;
   let html = `<div class="campaign-head"><strong>${title}</strong>`
     + `<span class="badge ${esc(tone)}">${esc(status)}</span></div>`;
   if (q) {
     const label = round ? `Round ${round.number}` : `Up next: Round ${last.number + 1}`;
-    html += `<h2>${esc(label)} · ${esc(axes[q.axis] || q.axis)}</h2>`
+    html += `<h2>${esc(label)} · ${esc(c.title || axes[q.axis] || q.axis)}</h2>`
       + `<div class="muted">${esc(q.digits)}-digit addition · ${esc(q.budget.toLocaleString())} reference block-steps</div>`;
   }
   if (c.reason) html += `<p>${esc(c.reason)}</p>`;
@@ -264,9 +265,12 @@ function renderCampaign() {
     const job = S.pipelines.find(p => p.name === "campaign")?.active[0];
     const models = ["reference", "candidate"].map((key) => {
       const a = round.arms[key], active = round.active_arm === key;
+      const data = a.pool ? `${a.pool.toLocaleString()} pairs` : a.hard_mix ? "25% hard mix" : "Online uniform";
       return `<div class="model${active ? " active" : ""}"><span class="small muted">${key === "reference" ? "Reference" : "Candidate"}</span>`
         + (active ? ' <span class="small training">· training now</span>' : "")
-        + `<b>${esc(a.blocks)} blocks × ${esc(a.loops)} loop${a.loops === 1 ? "" : "s"}</b>`
+        + (a.order ? `<b>${esc(a.placement)} · <code>${esc(a.order)}</code></b>`
+          + `<div>${esc(a.blocks)} stored · ${esc(a.order.length)} applied · ${esc(data)}</div>`
+          : `<b>${esc(a.blocks)} blocks × ${esc(a.loops)} loop${a.loops === 1 ? "" : "s"}</b>`)
         + `<div>Width ${esc(a.width)} · ${esc((a.parameters / 1e6).toFixed(2))}M parameters</div>`
         + `<div class="muted small">${esc(a.steps.toLocaleString())} updates · batch ${esc(a.batch_size)}</div></div>`;
     });
@@ -285,8 +289,10 @@ function renderCampaign() {
   if (last) {
     const o = last.outcome;
     const verdict = {reference: "Reference selected", candidate: "Candidate selected", inconclusive: "Inconclusive",
-      "learning-limited": "Learning limited", ceiling: "Accuracy ceiling", "time limit": "Time limit"}[o.verdict];
-    html += `<div><b>Round ${esc(last.number)} · ${esc(axes[last.axis] || last.axis)}</b> — ${esc(verdict || o.verdict)}`
+      "learning-limited": "Learning limited", ceiling: "Accuracy ceiling", "time limit": "Time limit",
+      "cost-limited": "Cost limit"}[o.verdict];
+    html += `<div><b>Round ${esc(last.number)} · ${esc(last.title || axes[last.axis] || last.axis)}</b> — ${esc(verdict || o.verdict)}`
+      + (o.loss_gap != null ? ` · ${o.means.map(m => esc(m.test_loss.toFixed(4))).join(" vs. ")} hard loss` : "")
       + (o.means ? ` · ${o.means.map(m => esc(m.test_hard.toFixed(1)) + "%").join(" vs. ")} hard test accuracy` : " · pilots only")
       + "</div>";
     if (q) html += `<div class="muted">${esc(round?.why || last.lesson)}</div>`;
@@ -297,7 +303,7 @@ function renderCampaign() {
     html += `<p>Next window: <b>${esc(when(c.next_at))}</b>, subject to GPU availability.</p>`;
   }
   if (c.continuous && ["waiting", "training", "checking"].includes(c.status)) {
-    const limit = last && !["candidate", "reference"].includes(last.outcome.verdict)
+    const limit = !c.scale && last && !["candidate", "reference"].includes(last.outcome.verdict)
       && (!c.factory || (q && last.axis === q.axis && last.digits === q.digits));
     const warning = c.factory ? "Another non-decision retires this comparison at this task length. "
       : "Another inconclusive round stops the campaign for review. ";
@@ -307,16 +313,17 @@ function renderCampaign() {
       + (c.factory ? " Reviews run automatically. Decisions needing input go to GitHub." : "") + "</p>";
   }
   $("campaign-content").innerHTML = html;
-  const allowance = c.starts == null ? `${c.limit} maximum` : `${c.starts} / ${c.limit} starts used`;
+  const allowance = c.starts == null ? `${c.limit} maximum` : `${c.starts} / ${c.limit} ${c.scale ? "new " : ""}starts used`;
   $("campaign-limit").textContent = c.end
     ? `${last?.number || 0} rounds complete · ${allowance} · ends by ${when(c.end)}` : "";
   const available = round?.number || last?.number;
   $("campaign-runs").hidden = !available;
   $("campaign-runs").textContent = available ? `Round ${available} runs` : "Round runs";
   const reviewed = c.factory && S.files.results.includes("results/campaign/factory.md");
+  const scaled = c.scale && S.files.results.includes("results/campaign/scale.md");
   const report = $("campaign-report");
-  report.dataset.open = reviewed ? "results/campaign/factory.md" : "results/campaign/analysis.md";
-  report.textContent = reviewed ? "Factory review" : c.factory ? "Prior report" : "Campaign report";
+  report.dataset.open = scaled ? "results/campaign/scale.md" : reviewed ? "results/campaign/factory.md" : "results/campaign/analysis.md";
+  report.textContent = scaled ? "Scale review" : c.scale ? "Prior report" : reviewed ? "Factory review" : c.factory ? "Prior report" : "Campaign report";
   report.hidden = !S.files.results.includes(report.dataset.open);
 }
 
@@ -416,7 +423,7 @@ function armRows(rows) {
   const arms = new Map();
   for (const r of rows) {
     const key = [r.group, r.blocks, r.loops, r.budget, r.lr, r.format, r.train_max_cascade,
-      r.width, r.heads, r.digits, r.train_pool_size, r.cuda_graph].join("|");
+      r.width, r.heads, r.digits, r.train_pool_size, r.cuda_graph, r.placement, r.hard_mix].join("|");
     if (!arms.has(key)) arms.set(key, []);
     arms.get(key).push(r);
   }
@@ -433,7 +440,7 @@ function armRows(rows) {
 
 const COLUMNS = [
   ["group", "experiment"], ["name", "run"], ["width", "width", "num"], ["digits", "digits", "num"],
-  ["train_pool_size", "data pool", "num"], ["arm", "blocks × loops", "num"], ["budget", "budget", "num"],
+  ["train_pool_size", "training data", "num"], ["arm", "blocks / passes", "num"], ["budget", "budget", "num"],
   ["lr", "lr", "num"], ["format", "format"], ["seed", "seed", "num"], ["status", "status"],
   ["macro", "macro", "num"], ["train_seconds", "train time", "num"]];
 
@@ -476,13 +483,17 @@ function renderRuns() {
     const steps = r.status === "training" && r.step != null ? ` <span class="small">${Math.round(100 * r.step / r.steps)}%</span>` : "";
     return `<tr class="row ${selected === key ? "sel" : ""}" data-key="${esc(key)}">`
       + `<td>${esc(r.group)}</td><td>${esc(r.name)}</td><td class="num">${r.width}</td><td class="num">${r.digits}</td>`
-      + `<td class="num">${r.train_pool_size ? r.train_pool_size.toLocaleString() : "online"}</td><td class="num">${r.blocks} × ${r.loops}</td>`
+      + `<td class="num">${r.train_pool_size ? r.train_pool_size.toLocaleString() : r.hard_mix ? "25% hard" : "online"}</td><td class="num">${armLabel(r)}</td>`
       + `<td class="num">${r.budget.toLocaleString()}</td><td class="num">${r.lr}</td>`
       + `<td>${esc(r.format)}${r.train_max_cascade != null ? ` ≤c${r.train_max_cascade}` : ""}</td>`
       + `<td class="num">${esc(r.seed)}</td><td class="${r.status}">${r.status}${steps}</td>${cells}`
       + `<td class="num" style="${heat(r.macro)}">${pct(r.macro)}</td><td class="num">${dur(r.train_seconds)}</td></tr>`;
   }).join("");
   $("runtable").innerHTML = head + body;
+}
+
+function armLabel(r) {
+  return r.placement && r.placement !== "whole" ? `${r.blocks} / ${r.loops} ${esc(r.placement)}` : `${r.blocks} × ${r.loops}`;
 }
 
 async function showRun(key, switchTab = true) {
@@ -500,11 +511,11 @@ function runDetail(d) {
   const r = S.runs.find((x) => x.id === d.id) || {};
   const c = d.config || {};
   let html = `<h3>${esc(d.id)} <span class="badge ${r.status}">${r.status}</span></h3>`;
-  const facts = [["blocks × loops", `${r.blocks} × ${r.loops}`], ["budget (block-steps)", r.budget?.toLocaleString()],
+  const facts = [["blocks / passes", armLabel(r)], ["budget (block-steps)", r.budget?.toLocaleString()],
     ["optimizer steps", r.steps?.toLocaleString()], ["learning rate", r.lr], ["seed", r.seed],
     ["answer format", r.format], ["trained on cascades", r.train_max_cascade != null ? `0–${r.train_max_cascade}` : "all"],
     ["width / heads / digits", `${r.width} / ${r.heads} / ${r.digits}`],
-    ["training pool", r.train_pool_size ? r.train_pool_size.toLocaleString() : "online"],
+    ["training data", r.train_pool_size ? r.train_pool_size.toLocaleString() : r.hard_mix ? "25% hard mix" : "online"],
     ["sampled examples", r.sampled_examples?.toLocaleString()],
     ["estimated training FLOPs", r.approx_training_flops?.toExponential(3)],
     ["training mode", r.cuda_graph ? "CUDA graph" : "eager"],
@@ -526,7 +537,7 @@ function runDetail(d) {
 
 function armDetail(details) {
   const first = S.runs.find((x) => x.id === details[0]?.id) || {};
-  let html = `<h3>${esc(first.group)} · w${first.width} · ${first.digits} digits · pool ${first.train_pool_size || "online"} · ${first.blocks} × ${first.loops} · ${first.budget?.toLocaleString()} · lr ${first.lr} · ${esc(first.format)}</h3>`;
+  let html = `<h3>${esc(first.group)} · w${first.width} · ${first.digits} digits · ${first.hard_mix ? "25% hard mix" : first.train_pool_size || "online"} · ${armLabel(first)} · ${first.budget?.toLocaleString()} · lr ${first.lr} · ${esc(first.format)}</h3>`;
   html += chart(details.map((d, i) => ({name: d.id.split("-").find((p) => /^s\d+$/.test(p)) || d.id, color: COLORS[i % COLORS.length],
     points: d.history.map((h) => [h.step, mean(Object.values(h.validation))])})), {ymin: 0, ymax: 1, percent: true, title: "validation macro accuracy (%) by seed"});
   const finished = details.filter((d) => d.history.length);

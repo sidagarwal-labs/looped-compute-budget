@@ -9,7 +9,7 @@ import argparse
 from collections import defaultdict
 from contextlib import contextmanager
 import csv
-from dataclasses import asdict, replace
+from dataclasses import replace
 import hashlib
 import json
 import math
@@ -62,12 +62,12 @@ def study_plan(smoke: bool = False) -> dict:
                 config = matched_config(reference, width, loops)
                 cells.append({"id": f"w{width}-l{loops}-C{budget}-p0",
                               "reference_budget": budget, "target_flops": training_flops(reference),
-                              "parameters": parameters[width], "config": asdict(config)})
+                              "parameters": parameters[width], "config": config.as_dict()})
     online = cells[-1]
     for size in pools:
         config = replace(TrainConfig(**online["config"]), train_pool_size=size)
         cells.append({**online, "id": f"w{widths[-1]}-l3-C{budgets[-1]}-p{size}",
-                      "config": asdict(config)})
+                      "config": config.as_dict()})
     return {"version": 1, "smoke": smoke, "widths": list(widths),
             "reference_budgets": list(budgets), "pool_sizes": list(pools),
             "grid": list(GRID), "edge": {str(k): v for k, v in EDGE.items()},

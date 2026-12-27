@@ -141,7 +141,8 @@ Design, thresholds and commands are fixed in the protocols for [Experiment 1](do
 | [11. Compute-optimal loops](docs/protocol-11.md) | IsoFLOP curves: does the best loop count grow with compute, and do updates gate learning? | Done: H16 supported (fitted L* ∝ compute^0.48, 1 → 3.5 loops over 16× compute; best measured 1 → 2); H17 narrowly not supported (89.2% against a 90% bar) ([results](results/experiment-11/analysis.md)) |
 | [12. Broader scaling](docs/protocol-12.md) | Increase width, stored depth, task length, data diversity and recurrent compute with separate controls | Done: 209 runs. Eight loops led the largest matched grid at 95.25% hard test accuracy ([results](results/experiment-12/analysis.md)) |
 | [13. Batch efficiency](docs/protocol-13.md) | Can we finish the same training draws faster without losing hard-case accuracy? | Done: 20 runs. Batch 256 was 1.28x faster but did not pass the accuracy safeguard. Retained 64 ([results](results/experiment-13/analysis.md)) |
-| [Scaling campaign](docs/scaling-campaign.md) | When does width beat shared or separate layers at similar compute? | [Five rounds stopped for review](results/campaign/analysis.md). [Factory queue](docs/scaling-campaign.md#factory-queue): test lower learning rates with fresh seeds |
+| [Scaling campaign](docs/scaling-campaign.md) | When does width beat shared or separate layers at similar compute? | [Rounds 1-5](results/campaign/analysis.md) and [6-38](results/campaign/factory.md) complete. The 12-digit loop advantage was not resolved. |
+| [Placement and scale](docs/scaling-campaign.md#placement-and-scale) | Where should we reuse weights, and does the answer change as data or model size grows? | Separate registration from Round 39. [Evidence](results/campaign) and [local monitor](http://127.0.0.1:8050/) |
 | [Synthesis](results/scaling/analysis.md) | What do all finished runs show together across loops, parameters, compute and updates? | Done (descriptive, no curve fitted). Experiment 11 separately supports increasing optimal loops, with a candidate power-law fit |
 
 Start with the [research review: what we built, tested and learned](docs/research-summary.md).
@@ -401,17 +402,31 @@ Each cycle starts with the previous evidence and a question, freezes a bounded
 comparison, screens on validation, checks promising changes on fresh seeds,
 and records the lesson and next question with the [results](results/campaign).
 An inconclusive result is not a reason to keep searching the test set.
-The [original campaign](results/campaign/review-2026-12-17.md) ended after
-five rounds. Its separately registered [factory queue](docs/scaling-campaign.md#factory-queue)
-retires an inconclusive line of research and moves to another one. The
-local factory worker replays evidence on CPU and publishes the review after
-each comparison, not via scheduled editor chats. One GPU worker, **42 total
-starts including those five**, January 5, 2027 cutoff, no automatic renewal.
+The [first queue](results/campaign/factory.md) closed after 38 comparisons
+and 40 starts. Its two unused starts are not pending experiments. The
+[next queue](docs/scaling-campaign.md#placement-and-scale) has its own
+42-start ceiling through January 5, 2027, not an automatic renewal. The
+local factory runs one GPU worker and independently replays evidence on
+CPU before publishing each comparison, not via scheduled editor chats.
 After [Round 34's reviewed timeout](results/campaign/round-34/recovery.json),
 the [scheduler](docs/scaling-campaign.md#reserved-windows-for-subsequent-rounds)
 reserves time before each trial. If a resource wait consumes the window,
 one additional budgeted admission can continue at a verified boundary.
 It never automatically reruns a partially trained model.
+
+The next question is **where** to loop. With four stored blocks, middle
+reuse (`ABCBCBCD`), late reuse (`ABCDCDCD`), early reuse (`ABABABCD`) and
+two full passes (`ABCDABCD`) all apply eight layers. The `train` and
+`sweep` commands accept `--placement early|middle|late|whole`. For a
+partial layout, `--loops` counts passes through the chosen half, including
+the first pass. `--hard-mix` replaces a quarter of each online batch with
+training-only problems balanced across hard carry cascades.
+
+When both models saturate, prioritize longer dependencies. When learning
+is unstable, test more updates and better coverage before attributing
+failure to the architecture. Scale the training pool, exposure, sampling
+distribution, width, stored depth and core passes in separate comparisons.
+The next contrast and why it was chosen are saved with each result.
 
 **Leave feedback or discuss a stop on [the factory issue](https://github.com/sidagarwal-labs/portfolio/issues/177).**
 Replies are not commands. Close or lock the order, or create

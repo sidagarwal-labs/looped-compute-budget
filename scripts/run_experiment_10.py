@@ -9,7 +9,7 @@ import argparse
 from collections import defaultdict
 from contextlib import contextmanager
 import csv
-from dataclasses import asdict, replace
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -64,7 +64,7 @@ def study_plan(smoke: bool = False) -> dict:
         params = sum(p.numel() for p in LoopedTransformer(
             width, config.heads, config.blocks, 1).parameters())
         cells.append({"id": f"w{width}-l1-S{steps}", "width": width,
-                      "parameters": params, "config": asdict(config)})
+                      "parameters": params, "config": config.as_dict()})
     return {"version": 1, "smoke": smoke, "widths": list(widths), "steps": steps,
             "grid": list(grid),
             "edge": {str(k): v for k, v in ({} if smoke else EDGE).items()},

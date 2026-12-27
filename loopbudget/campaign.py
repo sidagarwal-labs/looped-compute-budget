@@ -1,6 +1,6 @@
 """Pre-registered transitions for the local width, depth and recurrence campaign."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import math
 from pathlib import Path
@@ -8,6 +8,7 @@ import statistics
 
 import torch
 
+from loopbudget import frontier
 from loopbudget.model import LoopedTransformer
 from loopbudget.train import TrainConfig, training_flops
 
@@ -92,10 +93,16 @@ def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
     return question, reason
 
 
-def next_question(origin: dict, history: list[dict], *, agenda: bool = False) -> tuple[dict | None, str]:
+def next_question(origin: dict, history: list[dict], *, agenda: bool = False,
+                  scale: bool = False) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
-    if starts(history) >= MAX_ROUNDS:
+    if scale and len(history) < frontier.AFTER:
+        raise ValueError("Scale policy requires the closed 38-round study")
+    current = history[frontier.AFTER:] if scale else history
+    if starts(current) >= MAX_ROUNDS:
         return None, "Registered campaign limit reached. Stop for review."
+    if scale:
+        return frontier.next_question(current)
     if (history and "slot" in history[-1] and not history[-1].get("continuous")
             and datetime.fromisoformat(history[-1]["slot"]) + SLOT + WINDOW > END):
         return None, "Last eligible campaign slot completed. Stop for review."
@@ -163,11 +170,15 @@ def next_question(origin: dict, history: list[dict], *, agenda: bool = False) ->
     return None, "All registered task and budget pairs were examined. Stop for review."
 
 
-def design(question: dict, number: int, *, smoke: bool = False) -> dict:
-    """Budget labels are width-128, batch-64 block-step equivalents."""
+def _models(question: dict) -> tuple[TrainConfig, TrainConfig]:
     axis = question["axis"]
     batch = 64 if axis == "transfer" else question["batch"]
     loops = question.get("loops", 2)
+    if question.get("grid") == "scale":
+        base, candidate = frontier.models(question)
+        if base.budget != question["budget"] or batch != base.batch_size:
+            raise ValueError("Scale question disagrees with the reference budget or batch")
+        return base, candidate
     base = TrainConfig(digits=question["digits"], loops=loops, batch_size=batch,
                        budget=question["budget"] * 64 // batch, cuda_graph=True)
     if axis == "loops":
@@ -182,30 +193,50 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
         candidate = replace(base, batch_size=question["batch"], budget=base.budget * 64 // question["batch"])
     else:
         raise ValueError(f"Unknown comparison: {axis}")
-    if abs(training_flops(candidate) / training_flops(base) - 1) > 0.025:
+    return base, candidate
+
+
+def design(question: dict, number: int, *, smoke: bool = False) -> dict:
+    """Freeze both arms, including the actual layer order for placement studies."""
+    base, candidate = _models(question)
+    axis = question["axis"]
+    scale = question.get("grid") == "scale"
+    matched = axis not in ("capacity", "wider", "largest", "exposure")
+    if matched and abs(training_flops(candidate) / training_flops(base) - 1) > 0.025:
         raise ValueError("Unmatched compute in architecture comparison")
 
     arms = {}
     for name, config in (("reference", base), ("candidate", candidate)):
         larger = config.width > 128 or config.blocks > 2
-        if question.get("grid") == "lower":
+        if scale:
+            rates = [0.0001, 0.0003] if config.width > 128 else [0.0003, 0.001]
+            if axis == "fixed-rate":
+                rates = [0.0003]
+        elif question.get("grid") == "lower":
             rates = [0.0001, 0.0003] if larger else [0.0003, 0.001]
         else:
             rates = [0.003] if axis == "transfer" else [0.0003, 0.001] if larger else [0.001, 0.003]
         if smoke:
-            config = replace(config, width=16 if config.width == 128 else 32, heads=2,
+            smoke_width = config.width // 8 if scale else (16 if config.width == 128 else 32)
+            smoke_budget = (config.budget // 1000 if scale else 32 * config.applications)
+            config = replace(config, width=smoke_width, heads=2,
                              digits=3, evaluations=2, eval_per_bucket=3, cuda_graph=False,
                              batch_size=8 if axis == "transfer" and name == "candidate" else 4,
-                             budget=32 * config.blocks * config.loops)
+                             train_pool_size=config.train_pool_size // 32_768,
+                             budget=smoke_budget)
         with torch.device("meta"):
-            model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops)
-        arms[name] = {"config": asdict(config), "rates": rates, "steps": config.steps,
+            model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops, config.placement)
+        arms[name] = {"config": config.as_dict(), "rates": rates, "steps": config.steps,
                       "parameters": sum(p.numel() for p in model.parameters()),
                       "draws": config.steps * config.batch_size, "flops": training_flops(config)}
-    start = 10_000 + number * 10
+        if scale:
+            arms[name]["block_order"] = list(model.order)
+    panel = question.get("paired_with", number) if scale else number
+    start = 10_000 + panel * 10
     return {"smoke": smoke, "arms": arms, "pilot_seeds": [start, start + 1],
             "confirmation_seeds": list(range(start + 2, start + 7)),
-            "test_seed": 30_000_000 + number, "test_per_bucket": 4 if smoke else 400,
+            "test_seed": 30_000_000 + panel, "test_per_bucket": 4 if smoke else 400,
+            **({"selection_metric": "validation_loss", "matched_flops": matched} if scale else {}),
             "primary_cascades": list(range(2, 3 if smoke else question["digits"]))}
 
 
@@ -220,7 +251,10 @@ def select(plan: dict, pilots: list[dict]) -> dict:
             if sorted(r["seed"] for r in rows) != plan["pilot_seeds"]:
                 raise ValueError("Incomplete or duplicate pilot evidence")
             grid[rate] = rows
-        rate = min(grid, key=lambda lr: (-statistics.mean(r["validation_hard"] for r in grid[lr]), lr))
+        if plan.get("selection_metric") == "validation_loss":
+            rate = min(grid, key=lambda lr: (statistics.mean(r["validation_loss"] for r in grid[lr]), lr))
+        else:
+            rate = min(grid, key=lambda lr: (-statistics.mean(r["validation_hard"] for r in grid[lr]), lr))
         selected[name] = rate
         winners.append(grid[rate])
     skip = None
@@ -230,6 +264,8 @@ def select(plan: dict, pilots: list[dict]) -> dict:
         skip = "ceiling"
     projected = sum(r["wall_seconds"] for r in pilots) + len(plan["confirmation_seeds"]) * sum(
         statistics.mean(r["wall_seconds"] for r in arm) for arm in winners)
-    if projected > WINDOW.total_seconds():
+    if plan.get("selection_metric") == "validation_loss" and projected > 0.75 * WINDOW.total_seconds():
+        skip = "cost-limited"
+    elif projected > WINDOW.total_seconds():
         skip = "time limit"
     return {"rates": selected, "skip": None if plan["smoke"] else skip}

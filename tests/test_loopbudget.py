@@ -197,6 +197,57 @@ class DataTests(unittest.TestCase):
 
 
 class ModelAndTrainingTests(unittest.TestCase):
+    def test_placement_changes_only_the_order_of_eight_applications(self) -> None:
+        base = TrainConfig(width=16, heads=2, blocks=4, loops=2, budget=192)
+        cpu = torch.device("cpu")
+        tokens = torch.tensor([[1, 2, 3]])
+        control, _ = initial_state(base, cpu)
+        for placement, sequence in [("early", "ABABABCD"), ("middle", "ABCBCBCD"),
+                                    ("late", "ABCDCDCD"), ("whole", "ABCDABCD")]:
+            config = replace(base, placement=placement, loops=2 if placement == "whole" else 3)
+            model, _ = initial_state(config, cpu)
+            self.assertEqual((config.steps, training_flops(config)), (24, training_flops(base)))
+            self.assertTrue(all(torch.equal(x, y) for x, y in zip(model.parameters(), control.parameters(), strict=True)))
+            seen = []
+            for name, block in zip("ABCD", model.blocks):
+                block.register_forward_hook(lambda _m, _x, _y, name=name: seen.append(name))
+            model(tokens).sum().backward()
+            self.assertEqual("".join(seen), sequence)
+            self.assertTrue(all(p.grad is not None for p in model.parameters()))
+            seen.clear()
+            torch.testing.assert_close(model(tokens, 1), control(tokens, 1))
+            self.assertEqual("".join(seen), "ABCD")
+        with self.assertRaisesRegex(ValueError, "multiple of four"):
+            replace(base, blocks=2, placement="middle")
+
+    def test_hard_mix_keeps_paired_examples_and_uses_only_training_cascades(self) -> None:
+        base = TrainConfig(digits=4, blocks=4, placement="middle", loops=3, width=16, heads=2,
+                           budget=64, batch_size=8, evaluations=2, eval_per_bucket=3)
+        batches = []
+
+        def capture(problems, device, answer_format):
+            batches.append(problems)
+            return to_tensors(problems, device, answer_format)
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(training, "to_tensors", side_effect=capture):
+            cpu = torch.device("cpu")
+            for config in (base, replace(base, hard_mix=True)):
+                path = Path(directory) / training.run_name(config)
+                result = training.train(config, path, cpu, lambda _: None)
+                self.assertEqual(result["history"][-1]["block_steps"], config.budget)
+                saved, model = training.load_run(path, cpu)
+                self.assertEqual(saved, config)
+                self.assertEqual(model.placement, "middle")
+            self.assertEqual(len(batches), 2 * base.steps)
+            for uniform, mixed in zip(batches[:base.steps], batches[base.steps:], strict=True):
+                self.assertEqual(uniform[:6], mixed[:6])
+                for p in mixed[6:]:
+                    self.assertTrue(2 <= p.cascade < p.digits)
+                    self.assertEqual(split_of(p.a, p.b, p.digits), "train")
+            self.assertEqual(len(table(collect(Path(directory), "validation")).splitlines()), 4)
+        with self.assertRaisesRegex(ValueError, "Hard mix"):
+            replace(base, hard_mix=True, train_pool_size=5)
+
     def test_one_pass_exact_match_equals_greedy_generation(self) -> None:
         device = torch.device("cpu")
         for answer_format in ("plain", "carries"):

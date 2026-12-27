@@ -5,7 +5,7 @@ See docs/protocol-12.md. Research runs require a clean pinned CUDA worktree.
 """
 
 import argparse
-from dataclasses import asdict, replace
+from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -49,7 +49,7 @@ def study_plan(smoke: bool = False, smoke_cuda: bool = False) -> dict:
                 [3e-4, 1e-3, 3e-3] if config.width > base.width or config.blocks > 2
                 else [1e-3, 3e-3, 6e-3])
         model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops)
-        cells.append({"id": name, "stage": stage, "config": asdict(config), "grid": grid,
+        cells.append({"id": name, "stage": stage, "config": config.as_dict(), "grid": grid,
                       "edge": {str(grid[0]): grid[0] / 2, str(grid[-1]): grid[-1] * 2},
                       "parameters": sum(p.numel() for p in model.parameters())})
 

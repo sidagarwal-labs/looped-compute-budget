@@ -6,7 +6,7 @@ Read-only by default. --watch waits for Experiment 12 and an eligible local slot
 
 import argparse
 import csv
-from dataclasses import asdict, replace
+from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -24,6 +24,7 @@ sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_ROOT / "scripts"))
 
 from loopbudget import factory  # noqa: E402
+from loopbudget.data import EVAL_SEED  # noqa: E402
 from loopbudget.train import (TrainConfig, environment, evaluate_losses, evaluate_run,  # noqa: E402
                               resolve_device, run_name, sweep, timestamped_log, training_flops)
 from run_experiment_6 import interval  # noqa: E402
@@ -45,7 +46,7 @@ def study_plan(smoke: bool = False) -> dict:
             TrainConfig(digits=8, loops=2, budget=192_000, lr=0.003, cuda_graph=True))
     configs = [replace(base, batch_size=batch, budget=base.budget * base.batch_size // batch)
                for batch in ([4, 8] if smoke else [64, 128, 256, 512, 1024])]
-    return {"smoke": smoke, "configs": [asdict(c) for c in configs],
+    return {"smoke": smoke, "configs": [c.as_dict() for c in configs],
             "draws": base.steps * base.batch_size, "estimated_flops": training_flops(base),
             "pilot_seeds": [801, 802], "confirmation_seeds": [901, 902] if smoke else list(range(901, 906)),
             "test_seed": 20261216, "test_per_bucket": 4 if smoke else 400,
@@ -161,6 +162,22 @@ def measured_row(run: Path, plan: dict, config: TrainConfig, record: dict, *, pi
            "peak_allocated_mib": record["peak_allocated_mib"],
            "validation_c0": validation[0], "validation_hard": statistics.mean(validation[k] for k in hard),
            "record_sha256": sha256(record["record_path"])}
+    scale = plan.get("selection_metric") == "validation_loss"
+    if scale:
+        if record["block_applications"] != config.applications:
+            raise ValueError("Measured depth disagrees with the frozen layout")
+        if config.train_pool_size:
+            seen = record["data_pool_unique_seen"]
+            if not 0 < seen <= min(config.train_pool_size, row["draws"]):
+                raise ValueError("Invalid measured training pool exposure")
+            row.update(pool_unique_seen=seen, pool_sha256=record["data_pool_sha256"])
+        if pilot:
+            path = run / "eval-validation-loss.json"
+            if score_on is not None and not path.exists():
+                evaluate_losses(run, "validation", score_on, config.eval_per_bucket, EVAL_SEED)
+            losses = loss_score(run, config, "validation", config.eval_per_bucket, EVAL_SEED)
+            row.update(validation_loss=statistics.mean(losses[k] for k in hard),
+                       validation_loss_sha256=sha256(path))
     if not pilot:
         count, seed = plan["test_per_bucket"], plan["test_seed"]
         if score_on is not None and not (run / "eval-test.json").exists():
@@ -173,6 +190,10 @@ def measured_row(run: Path, plan: dict, config: TrainConfig, record: dict, *, pi
                    test_loss=statistics.mean(losses[k] for k in hard),
                    test_sha256=sha256(run / "eval-test.json"),
                    loss_sha256=sha256(run / "eval-test-loss.json"))
+        if scale:
+            common = [k for k in hard if k <= 7]
+            row.update(common_loss=statistics.mean(losses[k] for k in common),
+                       common_accuracy=statistics.mean(accuracy[k] for k in common))
     return row
 
 

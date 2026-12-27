@@ -7,7 +7,7 @@ for a standalone screen on an idle GPU; its outputs never enter the registered s
 """
 
 import argparse
-from dataclasses import asdict, replace
+from dataclasses import replace
 import json
 from pathlib import Path
 import statistics
@@ -85,7 +85,7 @@ def scale_point(design: dict, width: int, blocks: int, loops: int, digits: int,
             or activation_units(config) > max(map(activation_units, configs))):
         raise ValueError("Point exceeds a measured parameter, FLOP or activation envelope; reduce one dimension")
     return {"id": f"point-w{width}-b{blocks}-l{loops}-d{digits}-p{pool}-u{updates}",
-            "stage": "preview", "config": asdict(config), "parameters": parameters, "grid": template["grid"]}
+            "stage": "preview", "config": config.as_dict(), "parameters": parameters, "grid": template["grid"]}
 
 
 def quick_cell(root: Path, cell: dict, design: dict, source: dict, *, percent: int = 10,
@@ -168,14 +168,14 @@ def standalone_prefixes(root: Path, cell: dict, design: dict, seeds: list[int],
                 point = validation_prefix(config, device, checkpoint, log)
                 elapsed = time.perf_counter() - started
                 verify_source(source, device)
-                freeze(paths[key], {"config": asdict(config), "checkpoint": point, "wall_seconds": elapsed})
+                freeze(paths[key], {"config": config.as_dict(), "checkpoint": point, "wall_seconds": elapsed})
     frozen = json.loads((output / "plan.json").read_text(encoding="utf-8"))
     if frozen != {**plan, "source": frozen["source"]}:
         raise ValueError("Standalone screen does not match the requested plan")
     points = {}
     for key, path in paths.items():
         saved = json.loads(path.read_text(encoding="utf-8"))
-        if saved["config"] != asdict(configs[key]):
+        if saved["config"] != configs[key].as_dict():
             raise ValueError(f"Changed scout configuration: {path}")
         points[key] = saved["checkpoint"]
     return points
@@ -195,7 +195,7 @@ def train_screen(root: Path, design: dict) -> list[dict]:
             raise ValueError("Run the standalone screen from a clean Git worktree")
         output.mkdir(exist_ok=True)
         freeze(output / "plan.json", {"source": source, "common_cascades": design["common_cascades"],
-                                      "configs": {k: asdict(v) for k, v in configs.items()}})
+                                      "configs": {k: v.as_dict() for k, v in configs.items()}})
         log = timestamped_log(runs / f"{name}-screen-pipeline.log")
         log(f"Stage 1: validation screen only, {len(configs)} cells")
         rows = []

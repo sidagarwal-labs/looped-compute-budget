@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import torch
 
-from loopbudget import campaign, dashboard
+from loopbudget import campaign, dashboard, frontier
 from scripts import run_campaign as runner
 
 
@@ -40,6 +40,80 @@ class CampaignTests(unittest.TestCase):
         for verdict, expected in (("candidate", 128), ("inconclusive", 64)):
             follow, _ = campaign.next_question(start, history_for(start, [verdict]))
             self.assertEqual((follow["axis"], follow["batch"]), ("loops", expected))
+
+    def test_scale_panel_pairs_seeds_and_preserves_old_stop_and_new_limit(self):
+        closed = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        old = []
+        for n in range(1, frontier.AFTER + 1):
+            folder = closed / f"round-{n:02}"
+            old.append(runner.summary(runner.read(folder / "plan.json"), runner.read(folder / "complete.json")))
+        self.assertIsNone(campaign.next_question(origin(), old, agenda=True)[0])
+        plan = runner.register(origin(), old, {}, campaign.START, "parent", timed=True, scale=True)
+        self.assertEqual((plan["round"], plan["start"]), (39, 1))
+        first = plan["design"]
+        following = old + [runner.summary(plan, {"outcome": {"verdict": "inconclusive"}})]
+        second = runner.register(origin(), following, {}, campaign.START, "next", timed=True, scale=True)["design"]
+        for key in ("pilot_seeds", "confirmation_seeds", "test_seed"):
+            self.assertEqual(first[key], second[key])
+        arms = list(first["arms"].values()) + list(second["arms"].values())
+        self.assertEqual(len({tuple(a["block_order"]) for a in arms}), 4)
+        for key in ("steps", "draws", "parameters", "flops"):
+            self.assertEqual(len({a[key] for a in arms}), 1)
+        exhausted = old + [{"extra_starts": 1}] * (campaign.MAX_ROUNDS // 2)
+        self.assertIsNone(campaign.next_question(origin(), exhausted, scale=True)[0])
+
+    def test_scale_saturation_increases_length_and_underlearning_prioritizes_data(self):
+        def path(verdicts):
+            rounds = []
+            for v in verdicts:
+                q, _ = frontier.next_question(rounds)
+                rounds.append({"round": frontier.AFTER + len(rounds) + 1, "question": q, "outcome": {"verdict": v}})
+            return frontier.next_question(rounds)[0]
+
+        hard = path(["ceiling", "inconclusive"])
+        self.assertEqual((hard["axis"], hard["digits"]), ("placement", 12))
+        more = path(["learning-limited", "inconclusive"])
+        a, b = frontier.models(more)
+        self.assertEqual(more["axis"], "exposure")
+        self.assertGreater(b.steps, a.steps)
+        self.assertEqual(a.placement, b.placement)
+        pool = path(["reference", "inconclusive"])
+        self.assertEqual((pool["layout"], pool["axis"]), ("late", "pool"))
+        a, b = frontier.models(pool)
+        self.assertEqual(a.steps, b.steps)
+        self.assertGreater(b.train_pool_size, a.train_pool_size)
+        bigger = path(["reference", "inconclusive", "candidate"])
+        self.assertEqual(bigger["axis"], "double-pool")
+        larger_base, enlarged = frontier.models(bigger)
+        self.assertEqual(b, larger_base)
+        self.assertGreater(enlarged.train_pool_size, larger_base.train_pool_size)
+        self.assertEqual(path(["reference", "inconclusive", "candidate", "candidate"])["axis"], "stream")
+        wide = path(["candidate", "inconclusive", "inconclusive", "candidate"])
+        self.assertEqual(wide["axis"], "wider")
+        a, b = frontier.models(wide)
+        self.assertGreater(b.width, a.width)
+        self.assertEqual(a.steps, b.steps)
+        self.assertIsNone(path(["cost-limited", "cost-limited"]))
+
+    def test_scale_selects_on_validation_loss_and_separates_accuracy_from_loss(self):
+        q, _ = frontier.next_question([])
+        plan = campaign.design(q, 39)
+        rows = [{"arm": name, "seed": seed, "lr": rate, "validation_c0": 100, "wall_seconds": 100,
+                 "validation_hard": 75 if rate == min(arm["rates"]) else 85, "validation_loss": rate * 100}
+                for name, arm in plan["arms"].items() for rate in arm["rates"] for seed in plan["pilot_seeds"]]
+        self.assertEqual(campaign.select(plan, rows)["rates"]["reference"], min(plan["arms"]["reference"]["rates"]))
+        tests = [{"arm": arm, "seed": s, "test_hard": acc, "test_loss": loss, "validation_c0": 100,
+                  "wall_seconds": 50} for s in plan["confirmation_seeds"]
+                 for arm, acc, loss in (("reference", 88, 0.14), ("candidate", 80, 0.10))]
+        result = runner.outcome(q, tests, plan["confirmation_seeds"])
+        self.assertEqual((result["verdict"], result["lower_loss_pairs"], result["positive_pairs"]),
+                         ("candidate", 5, 0))
+        for row in tests:
+            row["test_hard"] = 96
+        self.assertEqual(runner.outcome(q, tests, plan["confirmation_seeds"])["verdict"], "ceiling")
+        for row in rows:
+            row["wall_seconds"] = 620
+        self.assertEqual(campaign.select(plan, rows)["skip"], "cost-limited")
 
     def test_loop_outcome_changes_shared_depth_and_layer_outcome_changes_width_control(self):
         for result, loops in (("candidate", 4), ("reference", 2), ("inconclusive", 2)):

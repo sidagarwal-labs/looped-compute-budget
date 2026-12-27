@@ -1,5 +1,6 @@
 """A small causal Transformer whose stored blocks can be applied several times."""
 
+from functools import lru_cache
 import math
 
 import torch
@@ -10,6 +11,22 @@ from loopbudget.data import IGNORE, VOCAB, Problem, encode, output_text, to_tens
 
 
 CONTEXT = 64
+PLACEMENTS = ("whole", "early", "middle", "late")
+
+
+@lru_cache(maxsize=128)
+def block_order(blocks: int, loops: int, placement: str) -> tuple[int, ...]:
+    """Indices of stored blocks in execution order; loops includes the first pass."""
+    if blocks < 1 or loops < 1 or placement not in PLACEMENTS:
+        raise ValueError("Use positive blocks and loops and a known loop placement")
+    indices = tuple(range(blocks))
+    if placement == "whole":
+        return indices * loops
+    if blocks % 4:
+        raise ValueError("Partial looping needs a multiple of four stored blocks")
+    start = {"early": 0, "middle": blocks // 4, "late": blocks // 2}[placement]
+    end = start + blocks // 2
+    return indices[:start] + indices[start:end] * loops + indices[end:]
 
 
 class Block(nn.Module):
@@ -35,13 +52,15 @@ class Block(nn.Module):
 
 
 class LoopedTransformer(nn.Module):
-    """`blocks` stored blocks applied `loops` times; loops=1 is an ordinary Transformer."""
+    """Repeat the full stack or a contiguous half; one pass is an ordinary Transformer."""
 
-    def __init__(self, width: int, heads: int, blocks: int, loops: int) -> None:
+    def __init__(self, width: int, heads: int, blocks: int, loops: int, placement: str = "whole") -> None:
         super().__init__()
         if min(width, heads, blocks, loops) < 1 or width % heads or width % 2:
             raise ValueError("Use positive sizes with an even width divisible by heads")
         self.loops = loops
+        self.placement = placement
+        self.order = block_order(blocks, loops, placement)
         self.embedding = nn.Embedding(len(VOCAB), width)
         self.blocks = nn.ModuleList(Block(width, heads) for _ in range(blocks))
         self.norm = nn.LayerNorm(width)
@@ -54,15 +73,12 @@ class LoopedTransformer(nn.Module):
         self.register_buffer("positional", positional)
 
     def forward(self, tokens: torch.Tensor, loops: int | None = None) -> torch.Tensor:
-        loops = self.loops if loops is None else loops
-        if loops < 1:
-            raise ValueError("loops must be positive")
+        order = self.order if loops is None else block_order(len(self.blocks), loops, self.placement)
         if tokens.shape[1] > CONTEXT:
             raise ValueError(f"Sequence exceeds context limit {CONTEXT}")
         hidden = self.embedding(tokens) + self.positional[:tokens.shape[1]]
-        for _ in range(loops):
-            for block in self.blocks:
-                hidden = block(hidden)
+        for index in order:
+            hidden = self.blocks[index](hidden)
         return self.head(self.norm(hidden))
 
 

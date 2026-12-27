@@ -996,3 +996,22 @@ launched alongside the registered study.
   tied vs untied at 384k, followed by the registered budget policy and
   12-digit loop/update allocation if eligible. A matched placement test
   (early, middle, late and full-stack reuse) needs separate registration.
+
+## 2026-12-27: scaling after the completed architecture queue
+
+- [Round 38](../results/campaign/round-38/complete.json) ended the old
+  queue on December 21 after 38 comparisons, 40 starts and 684 completed
+  trials. Its full CPU replay passed, including the verified continuation
+  after the first 15 trials of Round 35. The old `next: null` is final.
+- With the lower rate options and sufficient learning, the four-loop
+  reference beat the wider two-layer model on 24/25 eight-digit and
+  15/15 twelve-digit accuracy pairs. Against eight distinct layers it
+  won only 18/35 and 8/20 respectively. This motivates a placement test,
+  not a conclusion that sharing always helps. The 12-digit loop-count
+  comparisons were inconclusive. No data from new training is used here.
+- [New policy](scaling-campaign.md#placement-and-scale): the first
+  prediction is lower hard loss for middle vs late reuse. Then complete
+  the matched panel and scale the data, model and task separately. A
+  ceiling promotes a harder task; a learning floor redirects to training
+  controls. The policy keeps the local safety checks and the January 5
+  cutoff. Its 42 admissions are a new budget, not additions to old results.

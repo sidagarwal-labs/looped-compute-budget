@@ -280,3 +280,124 @@ order, quality thresholds and four-hour pilot projection rule apply.
   A missing marker never authorizes resumption. The estimate is a
   conservative guard, not a guarantee of future performance. A stop
   still goes to [the operator thread](https://github.com/sidagarwal-labs/portfolio/issues/177).
+
+### Placement and scale
+
+**New registration, December 27, 2026, before research training.** The
+[previous campaign](../results/campaign/factory.md) ended normally at
+[Round 38](../results/campaign/round-38/complete.json) with `next: null`.
+The owner requested continued, evidence-guided scaling. The two unused
+starts expire with that campaign. A separate `results/campaign/scale.json`
+must bind the exact Round 38 digest, original controller, new code pin,
+order 177, policy `placement-scale-v1`, cutoff and start limit. Replay the
+old choices and training evidence unchanged before admitting anything.
+Round numbers continue at 39; the new start counter begins at one.
+
+**Limits.** Up to 42 fresh admissions, including continuations, through
+January 5, 2027 at 17:00 Eastern. No automatic extension. One local RTX
+2070, the [same safety checks](protocol-13.md#admission-and-provenance),
+four-hour windows, at most 18 trials per comparison, the same
+[reserved-window rules](#reserved-windows-for-subsequent-rounds) and
+no retries of incomplete trials. A factory or local pause blocks new
+work. The CPU supervisor, not issue text, chooses from the finite
+[designs](../loopbudget/frontier.py). It must be running on the desktop.
+The dashboard and separate phase reporter do not launch experiments.
+
+#### First test: loop location
+
+The earlier comparison favored depth over width, but not consistently
+over equally deep untied layers. Inspired by the [Inkling 2 Mini
+placement comparison](https://thinkingmachines.ai/news/inkling-2-mini/),
+test whether **middle reuse lowers hard held-out token loss relative
+to late reuse** in small dense models trained from scratch. This is not
+a reproduction of that model, its data or its attention residuals.
+
+Each letter is a distinct set of learned weights. Match initialization
+by stored index, minibatch order, training draws, width, updates, test
+examples and applied depth across all four layouts:
+
+| Layout | Execution | Passes through repeated region |
+| --- | --- | ---: |
+| Late (Round 39 reference) | `ABCDCDCD` | 3 |
+| Middle (Round 39 candidate) | `ABCBCBCD` | 3 |
+| Whole (Round 40 reference) | `ABCDABCD` | 2 |
+| Early (Round 40 candidate) | `ABABABCD` | 3 |
+
+Use eight digits, width 128, four heads, 796,685 parameters, batch 64,
+24,000 updates / 1,536,000 draws and 192,000 block-steps per trial.
+One pass is included in the loop count. For a partial layout with B
+stored blocks, applied depth is `B/2 + (B/2) * passes`. FLOPs and
+updates use applied depth, not `B * passes`. The whole-stack comparator
+changes the fraction reused as well as position. It is not untied.
+
+Freeze both pair designs in advance: the second pair always completes
+the panel before branching, subject to resource limits. At each new
+length use the same two-pair design, starting with the late/middle pair.
+Round n uses training seeds `10000 + 10n` and the next integer for pilots,
+then the next five for confirmation. Its test seed is `30000000 + n`.
+The second pair uses the first pair's seeds **only for this matched
+panel**, not as an independent replication. Compare middle with early
+and whole descriptively if all four arms reach confirmation. Never call
+the lowest of four observed losses an independently confirmed optimum.
+
+#### Decision and measurement
+
+- Train FP32 CUDA graphs, the original schedule, plain sums and the same
+  unordered-pair hash split. Each arm independently minimizes mean
+  validation hard loss on two pilot seeds at 0.0003 and 0.001, or 0.0001
+  and 0.0003 above width 128. Tie: lower rate. The fixed-rate check uses
+  0.0003 only. No rate extension or test-scored pilots. The small grids
+  do not establish fully tuned optima.
+- Use 200 validation problems and 400 test problems per cascade. Hard
+  means equally weight cascades 2 through digits minus one. Report exact
+  accuracy, teacher-forced loss, common cascades 2-7, easy-bucket learning,
+  cost, speed and unadjusted paired 95% t intervals. The approval rule for
+  subsequent exploration is **at least 5% lower mean hard loss relative to
+  the higher mean and lower loss in at least four of five pairs**.
+  Neither direction meeting the rule means inconclusive, not equivalence.
+- Keep the previous pilot floor and ceiling screens. If the projected
+  jobs exceed three hours, skip confirmation to leave a one-hour allowance
+  for contention and other overhead. Two consecutive such screens stop
+  for resource review. A skip is not a held-out finding. In confirmation,
+  fewer than four seeds learning on either arm overrides direction. If
+  both arms reach at least 95% hard accuracy on at least four seeds each,
+  classify the comparison as saturated rather than chasing marginal gains.
+- Each axis predicts its previous decisive direction, defaulting to the
+  candidate except for the secondary early/whole control with no prior.
+  Future data and capacity comparisons use middle reuse unless late
+  reuse won the primary comparison at that length. No changes to an
+  in-flight design. Every new contrast uses fresh seeds outside its panel.
+
+#### What scales next
+
+At 8, 12 and 16 digits use 24k, 30k and 36k baseline updates respectively.
+These are separately trained tasks, not zero-shot length transfer.
+After the placement pairs, cover these distinct controls at each length:
+
+| Question | Single change and control |
+| --- | --- |
+| Dataset diversity | 262,144 vs 1,048,576 nested unique unordered training pairs at equal draws. A larger-pool win triggers 1,048,576 vs 2,097,152. Record actual distinct pairs visited, not just pool size. |
+| Capacity | Width 128 vs 192 at 24k updates. A win advances to 192 vs 256 at 24k / 20k / 16k updates by length. On eight digits a width-256 win enables 256 vs 384 at 16k (up to 7,108,621 parameters). Four heads throughout; head width changes. |
+| Exposure | Baseline vs 48k / 42k / 39k updates by length, holding model and online sampling fixed. Changing updates also changes FLOPs and the schedule duration. |
+| Training distribution | Uniform vs replacing the last 16 of 64 examples with a uniformly chosen hard cascade per replacement. Draw only from the training split, preserving the other 48 examples and the unmodified evaluation sets. |
+| Stored depth | Four stored blocks with partial reuse vs eight distinct blocks at equal applications and updates. |
+| Recurrent depth | Three vs five passes through the same two-block core, eight vs twelve applied layers. Match block-steps, so five passes get two-thirds as many updates. |
+
+Width and exposure deliberately change compute; **do not pool them into
+an equal-FLOP claim**. The other contrasts match estimated training
+matmul FLOPs within 2.5%. Never combine all maxima in a single model.
+
+After saturation prioritize the next longer untested panel. If learning
+is unstable, prioritize unused exposure, distribution and common-rate
+controls at the same length. Positive pool, width, exposure and mixture
+results prioritize their registered follow-ups. Otherwise move to the next
+unused control. After core coverage, examine late vs middle with one common
+rate after an unresolved primary, 1M vs online diversity, further width,
+and placement under larger width, enriched data, eight stored blocks,
+finite data or longer training. Skip costly or redundant follow-ups at
+learning floors, time limits and ceilings per the deterministic policy.
+No axis/length pair repeats. Inconclusive outcomes alone do not close
+the campaign. Stop at exhaustion, the remaining admission or time limit,
+or a safety or evidence failure. Verified new results go to
+`results/campaign/scale.md` and their own round folders; the prior
+`factory.md` remains unchanged.

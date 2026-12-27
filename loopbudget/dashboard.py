@@ -266,6 +266,7 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
     blocks, loops, budget, lr, seed = RUN_NAME.match(directory.name).groups()
     held_out = re.search(r"-c(\d+)(?:-|$)", directory.name)
     answer_format = re.search(r"-(carries|reversed)(?:-|$)", directory.name)
+    placement = re.search(r"-(early|middle|late)(?:-|$)", directory.name)
 
     def dimension(flag: str, default: int) -> int:
         match = re.search(rf"-{flag}(\d+)(?:-|$)", directory.name)
@@ -276,6 +277,7 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
            "name": directory.name, "blocks": int(blocks), "loops": int(loops),
            "budget": int(budget), "lr": float(lr), "seed": int(seed),
            "format": answer_format[1] if answer_format else "plain",
+           "placement": placement[1] if placement else "whole", "hard_mix": "-hardmix" in directory.name,
            "width": dimension("w", 128), "heads": dimension("h", 4),
            "digits": dimension("n", 4), "train_pool_size": dimension("p", 0),
            "cuda_graph": directory.name.endswith("-graph"),
@@ -289,7 +291,8 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
         final = metrics.get("validation") or {}
         config = metrics["config"]
         row.update({name: config.get(name, row[name])
-                    for name in ("width", "heads", "digits", "train_pool_size", "cuda_graph")})
+                    for name in ("width", "heads", "digits", "train_pool_size", "cuda_graph",
+                                 "placement", "hard_mix")})
         row["format"] = config.get("answer_format", row["format"])
         row.update(status="done", steps=metrics["steps"],
                    step=metrics["history"][-1]["step"] if metrics["history"] else None,
@@ -409,7 +412,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     pipeline = next((p for p in pipelines if p["name"] == "campaign"), None)
     if pipeline is None and not folder.is_dir():
         return None
-    from loopbudget import campaign
+    from loopbudget import campaign, frontier
 
     def record(path: Path) -> dict:
         value = CACHE.get(path, json.loads)
@@ -421,6 +424,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     cadence_path = folder / "cadence.json"
     continuous = cadence_path.is_file()
     agenda = (folder / "factory.json").is_file()
+    scale = (folder / "scale.json").is_file()
     controller = (root / "runs" / "campaign-controller.lock").is_file()
     paused = (root / "runs" / "research.pause").exists()
     starts = None
@@ -434,6 +438,10 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
             if not agenda or timing["policy"] != "reserved-windows-v1":
                 raise ValueError("Unknown admission policy")
             starts = timing["after_round"] + 1  # The separately authorized recovery used a start.
+        if scale:
+            handoff = record(folder / "scale.json")
+            if starts is None or handoff["policy"] != frontier.POLICY or handoff["after_round"] != frontier.AFTER:
+                raise ValueError("Unknown scale handoff")
         for number, directory in enumerate(sorted(folder.glob("round-*")), 1):
             plan = record(directory / "plan.json")
             if current or directory.name != f"round-{number:02}" or plan["round"] != number:
@@ -449,6 +457,8 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
                     starts = result["continuation"]["start"]
                 last = {"number": number, "axis": question["axis"], "outcome": result["outcome"],
                         "digits": question.get("digits"), "lesson": result["lesson"], "slot": plan["slot"]}
+                if question.get("grid") == "scale":
+                    last["title"] = frontier.TITLES[question["axis"]]
                 upcoming = result["next"]
                 continue
             design = plan["design"]
@@ -463,6 +473,10 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
             current = {
                 "number": number, "question": question, "why": plan["why"],
                 "arms": {key: {**{k: arm["config"][k] for k in ("width", "blocks", "loops", "batch_size")},
+                               "placement": arm["config"].get("placement", "whole"),
+                               "pool": arm["config"].get("train_pool_size", 0),
+                               "hard_mix": arm["config"].get("hard_mix", False),
+                               "order": "".join(chr(65 + i) for i in arm.get("block_order", [])),
                                "parameters": arm["parameters"], "steps": arm["steps"]}
                          for key, arm in arms.items()},
                 "pilot_total": len(design["pilot_seeds"]) * sum(len(a["rates"]) for a in arms.values()),
@@ -476,6 +490,11 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
         next_at = None
         if agenda and not current and last and last["number"] == campaign.REVIEWED_ROUNDS:
             upcoming, last["lesson"] = campaign.factory_question([])
+        if scale and not current and last and last["number"] == frontier.AFTER:
+            starts = 0
+            upcoming, last["lesson"] = frontier.next_question([])
+        question = current["question"] if current else upcoming
+        title = frontier.TITLES[question["axis"]] if scale and question else None
         if upcoming and last and not continuous:
             next_at = (datetime.fromisoformat(last["slot"]) + campaign.SLOT).isoformat()
     except (KeyError, TypeError, ValueError) as error:
@@ -484,7 +503,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     event = (pipeline or {}).get("event") or ""
     if event.startswith("Stopped:"):
         status, reason = "stopped", event.removeprefix("Stopped: ")
-    elif agenda and upcoming and pipeline and pipeline["status"] == "done" and last["number"] == campaign.REVIEWED_ROUNDS:
+    elif agenda and upcoming and pipeline and pipeline["status"] == "done":
         status, reason = "unverified", "Factory handoff registered. No new supervisor activity yet."
     elif pipeline and pipeline["status"] == "done":
         status, reason = "done", event.removeprefix("Done: ")
@@ -510,7 +529,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     else:
         status, reason = "checking", "Checking results and eligibility for the next trial."
     return {"status": status, "reason": reason, "continuous": continuous, "factory": agenda, "current": current,
-            "starts": starts,
+            "starts": starts, "scale": scale, "title": title,
             "last": last, "next": upcoming if status not in ("done", "stopped") else None,
             "next_at": next_at, "end": campaign.END.isoformat(), "limit": campaign.MAX_ROUNDS}
 

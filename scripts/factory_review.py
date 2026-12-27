@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from loopbudget import campaign, factory
+from loopbudget import campaign, factory, frontier
 
 
 REPO = f"https://github.com/{factory.ORDER['repository']}"
@@ -17,7 +17,7 @@ NOTICES = {
                 "Should the next registration prioritize more paired seeds, a different task, or finish here?",
     "window": "There is no longer room for a full comparison before the January 5 cutoff. "
               "The window does not renew. Leave any proposed new scope and budget here.",
-    "timing": "The validation pilots project more than four hours. Confirmation was not started. "
+    "timing": "The validation pilots exceeded the registered time projection. Confirmation was not started. "
               "Should a new registration use smaller budgets or a cheaper comparison?",
     "stopped": "The local controller stopped on an execution, safety or evidence check. "
                "Inspect the local dashboard before deciding whether to retire this comparison. "
@@ -62,7 +62,10 @@ def notify(event: str, log: Callable[[str], None]) -> None:
 
 def publish(root: Path, through: int) -> None:
     """Publish only replayed receipts and the generated review, never an unrelated local commit."""
-    if not campaign.REVIEWED_ROUNDS < through <= campaign.MAX_ROUNDS:
+    scale = (root / "results" / "campaign" / "scale.json").is_file()
+    first = frontier.AFTER + 1 if scale else campaign.REVIEWED_ROUNDS + 1
+    limit = frontier.AFTER + campaign.MAX_ROUNDS if scale else campaign.MAX_ROUNDS
+    if not first <= through <= limit:
         raise ValueError("No registered factory results to publish")
 
     def git(*args: str) -> str:
@@ -76,8 +79,8 @@ def publish(root: Path, through: int) -> None:
     parent = git("rev-parse", "HEAD")
     if git("ls-remote", "--exit-code", REPO + ".git", "refs/heads/main") != f"{parent}\trefs/heads/main":
         raise ValueError("Research main has unpublished or remote changes; never merge automatically")
-    files = ["results/campaign/factory.md"]
-    for number in range(campaign.REVIEWED_ROUNDS + 1, through + 1):
+    files = ["results/campaign/scale.md" if scale else "results/campaign/factory.md"]
+    for number in range(first, through + 1):
         files.extend(f"results/campaign/round-{number:02}/{name}.json" for name in ("plan", "selection", "complete"))
     if any(not (root / path).is_file() or (root / path).resolve() != root / path for path in files):
         raise ValueError("Expected regular, local factory evidence files")

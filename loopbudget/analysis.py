@@ -38,10 +38,10 @@ def final_scores(runs: Path, split: str) -> tuple[Scores, list[str]]:
             continue
         settings.add((config["width"], config["heads"], config["digits"],
                       config.get("train_pool_size", 0), config.get("answer_format", "plain"),
-                      config.get("cuda_graph", False)))
+                      config.get("cuda_graph", False), config.get("placement", "whole"), config.get("hard_mix", False)))
         if len(settings) > 1:
             raise ValueError("Legacy arm analysis requires one width/head/digit/pool/format/"
-                             "training-mode setting; split runs or use the study report")
+                             "training-mode/placement/data setting; split runs or use the study report")
         key = (config["budget"], config["blocks"], config["loops"], config["lr"])
         scores[key][config["init_seed"]] = accuracy
     return dict(scores), failed
