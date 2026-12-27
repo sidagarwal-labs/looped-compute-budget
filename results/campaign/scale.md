@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-1 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+2 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 ## Round 39: Late vs. middle reuse at 8 digits, 192,000 reference block-steps
 
@@ -26,8 +26,32 @@ Selected validation rates: 0.0003 vs 0.0003. Training 1.109 h (7.30 estimated PF
 
 [Plan](round-39/plan.json) / [Selection](round-39/selection.json) / [Evidence](round-39/complete.json)
 
-## Next decision
+## Round 40: Whole-stack vs. early reuse at 8 digits, 192,000 reference block-steps
 
 Finish the four-layout panel on the same seeds before adapting. Whole-stack vs. early reuse on 8 digits.
 
-Next comparison: edges, 8 digits, 192,000 reference block-steps.
+- Reference: whole `ABCDABCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (online uniform), 0.406 PFLOPs.
+- Candidate: early `ABABABCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (online uniform), 0.406 PFLOPs.
+- Prior direction: no directional prediction.
+
+Decision: **inconclusive**.
+Loss gap +0.0012, paired 95% interval [-0.1186, +0.1210], candidate lower in 3/5 pairs.
+Hard test accuracy: 74.66% vs 66.67%. Gap -7.98 points, paired 95% interval [-34.76, +18.80], 2/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.1341 vs 0.1352; mean wall seconds 223.9 vs 224.6. Median speed ratio 1.00x.
+Reference, common cascades 2-7: 74.66% accuracy, 0.1341 loss.
+Candidate, common cascades 2-7: 66.67% accuracy, 0.1352 loss.
+
+Selected validation rates: 0.001 vs 0.0003. Training 1.108 h (7.30 estimated PFLOPs); pilot / confirmation job time 0.498 / 0.623 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Move to an unused control. 262,144 vs. 1,048,576 unique training pairs on 8 digits.
+
+Exploratory paired loss differences vs. Round 39 (same seeds and test sample):
+- Middle minus whole: -0.0325 [-0.1479, +0.0830].
+- Middle minus early: -0.0336 [-0.2234, +0.1561].
+
+[Plan](round-40/plan.json) / [Selection](round-40/selection.json) / [Evidence](round-40/complete.json)
+
+## Next decision
+
+Previous verdict: inconclusive. Move to an unused control. 262,144 vs. 1,048,576 unique training pairs on 8 digits.
+
+Next comparison: pool, 8 digits, 192,000 reference block-steps.
