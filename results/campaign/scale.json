@@ -1,0 +1,10 @@
+{
+  "policy": "placement-scale-v1",
+  "order": 177,
+  "after_round": 38,
+  "parent_sha256": "cd61a6cf0f23fd59d4ee74fba57031b2ffea0cf0ec766b2e41e0f84f09281876",
+  "previous_revision": "3118c9fbc1ec0129adb7cad506a5e01330e27bb3",
+  "controller_revision": "94037f2e549b7a686ad789341f002773b7aef442",
+  "max_starts": 42,
+  "end": "2027-01-05T22:00:00+00:00"
+}
