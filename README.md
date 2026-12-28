@@ -60,10 +60,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 54](results/campaign/round-54/complete.json) · Four shared vs. eight distinct blocks on 8 digits: **learning-limited**.
-Hard loss (reference vs. candidate): 0.4282 vs. 0.0742 nats/token.
+[Round 55](results/campaign/round-55/complete.json) · Late vs. middle at one common rate on 8 digits: **inconclusive**.
+Hard loss (reference vs. candidate): 0.1766 vs. 0.1338 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): Late vs. middle at one common rate on 8 digits.
+[Next question](results/campaign/scale.md#next-decision): Three vs. five core passes at matched compute on 8 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 
