@@ -1,0 +1,163 @@
+{
+  "round": 50,
+  "slot": "2026-12-28T09:31:18.807232+00:00",
+  "parent_sha256": "0cb233d06236f511092c738ff3026d246fcc7f31629d328617874d80f4dbaf80",
+  "policy": "compute95-v1",
+  "cadence": "continuous",
+  "start": 12,
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "eedb3ce6dd25fb655290202e98562cf1d81d94d5",
+    "git_dirty": false
+  },
+  "question": {
+    "grid": "scale",
+    "axis": "c95-deep",
+    "digits": 12,
+    "batch": 64,
+    "layout": "middle",
+    "budget": 240000
+  },
+  "why": "Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: three vs. five middle passes on 12 digits.",
+  "prediction": "candidate",
+  "design": {
+    "smoke": false,
+    "arms": {
+      "reference": {
+        "config": {
+          "digits": 12,
+          "width": 128,
+          "heads": 4,
+          "blocks": 4,
+          "loops": 3,
+          "budget": 240000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 50,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0,
+          "placement": "middle",
+          "hard_mix": true,
+          "record_validation_outcomes": true
+        },
+        "rates": [
+          0.001
+        ],
+        "steps": 30000,
+        "parameters": 796685,
+        "draws": 1920000,
+        "flops": 743288832000000.0,
+        "block_order": [
+          0,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          3
+        ]
+      },
+      "candidate": {
+        "config": {
+          "digits": 12,
+          "width": 128,
+          "heads": 4,
+          "blocks": 4,
+          "loops": 5,
+          "budget": 240000,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 50,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0,
+          "placement": "middle",
+          "hard_mix": true,
+          "record_validation_outcomes": true
+        },
+        "rates": [
+          0.001
+        ],
+        "steps": 20000,
+        "parameters": 796685,
+        "draws": 1280000,
+        "flops": 743039631360000.0,
+        "block_order": [
+          0,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    "pilot_seeds": [
+      10500,
+      10501
+    ],
+    "confirmation_seeds": [
+      10502,
+      10503,
+      10504,
+      10505,
+      10506
+    ],
+    "test_seed": 30000050,
+    "test_per_bucket": 400,
+    "selection_metric": "validation_loss",
+    "matched_flops": true,
+    "compute95": true,
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ]
+  }
+}
