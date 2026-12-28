@@ -4,7 +4,9 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-8 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+9 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+
+[Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
 ## Round 39: Late vs. middle reuse at 8 digits, 192,000 reference block-steps
 
@@ -169,8 +171,32 @@ Selected validation rates: 0.001 vs 0.001. Training 1.667 h (13.38 estimated PFL
 
 [Plan](round-46/plan.json) / [Selection](round-46/selection.json) / [Evidence](round-46/complete.json)
 
-## Next decision
+## Round 47: Whole-stack vs. early reuse at 12 digits, 240,000 reference block-steps
 
 Finish the four-layout panel on the same seeds before adapting. Whole-stack vs. early reuse on 12 digits.
 
-Next comparison: edges, 12 digits, 240,000 reference block-steps.
+- Reference: whole `ABCDABCD`, width 128, 796,685 parameters, 30,000 updates, 1,920,000 draws (online uniform), 0.743 PFLOPs.
+- Candidate: early `ABABABCD`, width 128, 796,685 parameters, 30,000 updates, 1,920,000 draws (online uniform), 0.743 PFLOPs.
+- Prior direction: no directional prediction.
+
+Decision: **inconclusive**.
+Loss gap -0.0125, paired 95% interval [-0.2133, +0.1883], candidate lower in 3/5 pairs.
+Hard test accuracy: 38.24% vs 41.12%. Gap +2.88 points, paired 95% interval [-32.93, +38.69], 3/5 positive. Learned: 5/5 vs 4/5. Hard loss 0.3231 vs 0.3106; mean wall seconds 342.4 vs 339.5. Median speed ratio 1.00x.
+Reference, common cascades 2-7: 57.07% accuracy, 0.1414 loss.
+Candidate, common cascades 2-7: 57.46% accuracy, 0.1409 loss.
+
+Selected validation rates: 0.001 vs 0.001. Training 1.679 h (13.38 estimated PFLOPs); pilot / confirmation job time 0.748 / 0.947 h.
+
+**Decision for the next trial:** Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: three vs. five middle passes on 8 digits.
+
+Exploratory paired loss differences vs. Round 46 (same seeds and test sample):
+- Middle minus whole: -0.0862 [-0.1682, -0.0043].
+- Middle minus early: -0.0737 [-0.2987, +0.1512].
+
+[Plan](round-47/plan.json) / [Selection](round-47/selection.json) / [Evidence](round-47/complete.json)
+
+## Next decision
+
+Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: three vs. five middle passes on 8 digits.
+
+Next comparison: c95-deep, 8 digits, 192,000 reference block-steps.
