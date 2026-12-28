@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-14 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+15 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 [Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
@@ -427,8 +427,64 @@ Selected validation rates: 0.001 vs 0.001. Training 1.861 h (16.57 estimated PFL
 
 [Plan](round-52/plan.json) / [Selection](round-52/selection.json) / [Evidence](round-52/complete.json)
 
-## Next decision
+## Round 53: Compute to 95%: one vs. two middle passes at 16 digits, 288,000 reference block-steps
 
 Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: one vs. two middle passes on 16 digits.
 
-Next comparison: c95-control, 16 digits, 288,000 reference block-steps.
+- Reference: middle `ABCD`, width 128, 796,685 parameters, 72,000 updates, 4,608,000 draws (25% hard mix), 1.185 PFLOPs.
+- Candidate: middle `ABCBCD`, width 128, 796,685 parameters, 48,000 updates, 3,072,000 draws (25% hard mix), 1.184 PFLOPs.
+- Prior direction: no directional prediction.
+
+Decision: **inconclusive**.
+Loss gap -0.0000, paired 95% interval [-0.0002, +0.0001], candidate lower in 2/5 pairs.
+Hard test accuracy: 99.89% vs 99.97%. Gap +0.08 points, paired 95% interval [-0.13, +0.30], 2/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.0002 vs 0.0001; mean wall seconds 522.9 vs 511.1. Median speed ratio 1.02x.
+
+C95: median estimated training TFLOPs (seeds reaching / 5). Repeat requires two consecutive checks; `>` means the median was not reached.
+
+| Carry length (active n) | Passes | Active C95 | Active repeat | All possible C95 |
+| --- | --- | --- | --- | --- |
+| 2 (95) | 1 | 217.2 (5/5) | 217.2 (5/5) | 237.0 (5/5) |
+| 2 (95) | 2 | 335.5 (5/5) | 355.2 (5/5) | 375.0 (5/5) |
+| 3 (97) | 1 | 256.7 (5/5) | 256.7 (5/5) | 217.2 (5/5) |
+| 3 (97) | 2 | 453.9 (5/5) | 493.4 (5/5) | 453.9 (5/5) |
+| 4 (92) | 1 | 197.5 (5/5) | 237.0 (5/5) | 237.0 (5/5) |
+| 4 (92) | 2 | 453.9 (5/5) | 453.9 (5/5) | 473.6 (5/5) |
+| 5 (83) | 1 | 237.0 (5/5) | 237.0 (5/5) | 237.0 (5/5) |
+| 5 (83) | 2 | 453.9 (5/5) | 493.4 (5/5) | 453.9 (5/5) |
+| 6 (99) | 1 | 197.5 (5/5) | 256.7 (5/5) | 237.0 (5/5) |
+| 6 (99) | 2 | 453.9 (5/5) | 493.4 (5/5) | 453.9 (5/5) |
+| 7 (85) | 1 | 237.0 (5/5) | 237.0 (5/5) | 197.5 (5/5) |
+| 7 (85) | 2 | 434.2 (5/5) | 493.4 (5/5) | 434.2 (5/5) |
+| 8 (75) | 1 | 197.5 (5/5) | 237.0 (5/5) | 177.7 (5/5) |
+| 8 (75) | 2 | 453.9 (5/5) | 493.4 (5/5) | 434.2 (5/5) |
+| 9 (89) | 1 | 197.5 (5/5) | 197.5 (5/5) | 177.7 (5/5) |
+| 9 (89) | 2 | 414.4 (5/5) | 453.9 (5/5) | 414.4 (5/5) |
+| 10 (90) | 1 | 197.5 (5/5) | 197.5 (5/5) | 177.7 (5/5) |
+| 10 (90) | 2 | 434.2 (5/5) | 434.2 (5/5) | 414.4 (5/5) |
+| 11 (97) | 1 | 177.7 (5/5) | 177.7 (5/5) | 177.7 (5/5) |
+| 11 (97) | 2 | 414.4 (5/5) | 414.4 (5/5) | 394.7 (5/5) |
+| 12 (73) | 1 | 197.5 (5/5) | 237.0 (5/5) | 177.7 (5/5) |
+| 12 (73) | 2 | 414.4 (5/5) | 434.2 (5/5) | 414.4 (5/5) |
+| 13 (82) | 1 | 197.5 (5/5) | 237.0 (5/5) | 177.7 (5/5) |
+| 13 (82) | 2 | 414.4 (5/5) | 414.4 (5/5) | 414.4 (5/5) |
+| 14 (48) | 1 | 177.7 (5/5) | 177.7 (5/5) | 177.7 (5/5) |
+| 14 (48) | 2 | 414.4 (5/5) | 414.4 (5/5) | 375.0 (5/5) |
+| 15 (54) | 1 | 158.0 (5/5) | 177.7 (5/5) | 177.7 (5/5) |
+| 15 (54) | 2 | 236.8 (5/5) | 355.2 (5/5) | 355.2 (5/5) |
+
+Paired C95 rule: 5/5 eligible; 2/5 favor fewer and 0/5 favor more passes.
+
+Reference, common cascades 2-7: 99.83% accuracy, 0.0002 loss.
+Candidate, common cascades 2-7: 99.97% accuracy, 0.0001 loss.
+
+Selected validation rates: 0.001 vs 0.001. Training 1.946 h (16.58 estimated PFLOPs); pilot / confirmation job time 0.574 / 1.436 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Move to an unused control. Four shared vs. eight distinct blocks on 8 digits.
+
+[Plan](round-53/plan.json) / [Selection](round-53/selection.json) / [Evidence](round-53/complete.json)
+
+## Next decision
+
+Previous verdict: inconclusive. Move to an unused control. Four shared vs. eight distinct blocks on 8 digits.
+
+Next comparison: storage, 8 digits, 192,000 reference block-steps.
