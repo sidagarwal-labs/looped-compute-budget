@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-9 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+10 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 [Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
@@ -195,8 +195,48 @@ Exploratory paired loss differences vs. Round 46 (same seeds and test sample):
 
 [Plan](round-47/plan.json) / [Selection](round-47/selection.json) / [Evidence](round-47/complete.json)
 
-## Next decision
+## Round 48: Compute to 95%: three vs. five middle passes at 8 digits, 192,000 reference block-steps
 
 Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: three vs. five middle passes on 8 digits.
 
-Next comparison: c95-deep, 8 digits, 192,000 reference block-steps.
+- Reference: middle `ABCBCBCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (25% hard mix), 0.406 PFLOPs.
+- Candidate: middle `ABCBCBCBCBCD`, width 128, 796,685 parameters, 16,000 updates, 1,024,000 draws (25% hard mix), 0.405 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **inconclusive**.
+Loss gap +0.0001, paired 95% interval [+0.0000, +0.0001], candidate lower in 0/5 pairs.
+Hard test accuracy: 99.99% vs 99.99%. Gap +0.00 points, paired 95% interval [+0.00, +0.00], 0/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.0000 vs 0.0001; mean wall seconds 217.7 vs 211.1. Median speed ratio 1.03x.
+
+C95: median estimated training TFLOPs (seeds reaching / 5). Repeat requires two consecutive checks; `>` means the median was not reached.
+
+| Carry length (active n) | Passes | Active C95 | Active repeat | All possible C95 |
+| --- | --- | --- | --- | --- |
+| 2 (93) | 3 | 111.5 (5/5) | 111.5 (5/5) | 111.5 (5/5) |
+| 2 (93) | 5 | 152.0 (5/5) | 172.3 (5/5) | 152.0 (5/5) |
+| 3 (79) | 3 | 101.4 (5/5) | 131.8 (5/5) | 141.9 (5/5) |
+| 3 (79) | 5 | 141.9 (5/5) | 182.4 (5/5) | 152.0 (5/5) |
+| 4 (92) | 3 | 111.5 (5/5) | 131.8 (5/5) | 131.8 (5/5) |
+| 4 (92) | 5 | 152.0 (5/5) | 182.4 (5/5) | 172.3 (5/5) |
+| 5 (74) | 3 | 111.5 (5/5) | 131.8 (5/5) | 111.5 (5/5) |
+| 5 (74) | 5 | 141.9 (5/5) | 182.4 (5/5) | 152.0 (5/5) |
+| 6 (71) | 3 | 101.4 (5/5) | 101.4 (5/5) | 91.2 (5/5) |
+| 6 (71) | 5 | 141.9 (5/5) | 152.0 (5/5) | 131.8 (5/5) |
+| 7 (63) | 3 | 81.1 (5/5) | 91.2 (5/5) | 91.2 (5/5) |
+| 7 (63) | 5 | 91.2 (5/5) | 101.4 (5/5) | 111.5 (5/5) |
+
+Paired C95 rule: 5/5 eligible; 1/5 favor fewer and 0/5 favor more passes.
+
+Reference, common cascades 2-7: 99.99% accuracy, 0.0000 loss.
+Candidate, common cascades 2-7: 99.99% accuracy, 0.0001 loss.
+
+Selected validation rates: 0.001 vs 0.001. Training 0.797 h (5.68 estimated PFLOPs); pilot / confirmation job time 0.235 / 0.596 h.
+
+**Decision for the next trial:** Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: one vs. two middle passes on 8 digits.
+
+[Plan](round-48/plan.json) / [Selection](round-48/selection.json) / [Evidence](round-48/complete.json)
+
+## Next decision
+
+Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: one vs. two middle passes on 8 digits.
+
+Next comparison: c95-control, 8 digits, 192,000 reference block-steps.

@@ -1,0 +1,713 @@
+{
+  "plan_sha256": "b858036583781a113a2607cb425dffb3288e2232e7e19eccaa52354257c4b7c4",
+  "selection_sha256": "82b248254dbd36993d7c537b65408f416bc4002af40193cfd2cc92b198e96a07",
+  "tests": [
+    {
+      "arm": "reference",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10482,
+      "updates": 24000,
+      "draws": 1536000,
+      "estimated_flops": 405552365568000.0,
+      "wall_seconds": 214.9207710999981,
+      "train_seconds": 207.54654110001866,
+      "examples_per_second": 7146.819696107137,
+      "peak_allocated_mib": 155.8857421875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "e36e0d78d66e37999548b8217fdaf0b522e0a0ca85016d8d349974674648632c",
+      "test_hard": 100.0,
+      "test_loss": 1.2516047184665997e-06,
+      "test_sha256": "e71433d28c6cbc91552688996f4cbaf3909cf6420b26edbc494b1fa55eeb8484",
+      "loss_sha256": "72929fd9e67f3930292a892ab0a2a53a11195f1f7316163a5554683e14216a77",
+      "common_loss": 1.2516047184665997e-06,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 48000,
+          "cascade_repeat": 48000,
+          "ripple_n": 93,
+          "ripple_first": 48000,
+          "ripple_repeat": 48000
+        },
+        "3": {
+          "cascade_first": 52800,
+          "cascade_repeat": 52800,
+          "ripple_n": 79,
+          "ripple_first": 43200,
+          "ripple_repeat": 52800
+        },
+        "4": {
+          "cascade_first": 48000,
+          "cascade_repeat": 48000,
+          "ripple_n": 92,
+          "ripple_first": 48000,
+          "ripple_repeat": 48000
+        },
+        "5": {
+          "cascade_first": 38400,
+          "cascade_repeat": 38400,
+          "ripple_n": 74,
+          "ripple_first": 38400,
+          "ripple_repeat": 38400
+        },
+        "6": {
+          "cascade_first": 38400,
+          "cascade_repeat": 38400,
+          "ripple_n": 71,
+          "ripple_first": 48000,
+          "ripple_repeat": 48000
+        },
+        "7": {
+          "cascade_first": 28800,
+          "cascade_repeat": 28800,
+          "ripple_n": 63,
+          "ripple_first": 28800,
+          "ripple_repeat": 38400
+        }
+      }
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10482,
+      "updates": 16000,
+      "draws": 1024000,
+      "estimated_flops": 405414346752000.0,
+      "wall_seconds": 208.94933859999583,
+      "train_seconds": 200.33820709999418,
+      "examples_per_second": 4900.709458383614,
+      "peak_allocated_mib": 207.04931640625,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "d862b47c19b67f4b44f5e76d7ef262d9e882f19821b787855e732c461aba7bfb",
+      "test_hard": 100.0,
+      "test_loss": 7.341391189644733e-05,
+      "test_sha256": "6e16958ae29b4ccf0de2387606176c9c82a91665c021c38220ad9a44310d1663",
+      "loss_sha256": "535c0f4af1c25c273355f8bac35f7a5aa58bae47492ac6a4c0e9cec70a0e1ec4",
+      "common_loss": 7.341391189644733e-05,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 62400,
+          "cascade_repeat": 62400,
+          "ripple_n": 93,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "3": {
+          "cascade_first": 52800,
+          "cascade_repeat": 76800,
+          "ripple_n": 79,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "4": {
+          "cascade_first": 62400,
+          "cascade_repeat": 76800,
+          "ripple_n": 92,
+          "ripple_first": 62400,
+          "ripple_repeat": 76800
+        },
+        "5": {
+          "cascade_first": 57600,
+          "cascade_repeat": 57600,
+          "ripple_n": 74,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "6": {
+          "cascade_first": 48000,
+          "cascade_repeat": 57600,
+          "ripple_n": 71,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "7": {
+          "cascade_first": 43200,
+          "cascade_repeat": 43200,
+          "ripple_n": 63,
+          "ripple_first": 33600,
+          "ripple_repeat": 33600
+        }
+      }
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10483,
+      "updates": 16000,
+      "draws": 1024000,
+      "estimated_flops": 405414346752000.0,
+      "wall_seconds": 209.68299359999946,
+      "train_seconds": 200.80492259998573,
+      "examples_per_second": 4883.562478860005,
+      "peak_allocated_mib": 210.1201171875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "1648b0baf287683ac08b5c5b1141da1e903e79050e663e6861fb4b029f84fc4e",
+      "test_hard": 99.95833333333333,
+      "test_loss": 0.00018388963863253595,
+      "test_sha256": "5f31700a597a5556218fc1dbfae4b1cee412385cdec6ed5682b2a3bba77d4fde",
+      "loss_sha256": "280df80280de7611fd331523a14ced29741ddaba27dd516d4ef76dd03bd04dee",
+      "common_loss": 0.00018388963863253595,
+      "common_accuracy": 99.95833333333333,
+      "c95": {
+        "2": {
+          "cascade_first": 86400,
+          "cascade_repeat": 96000,
+          "ripple_n": 93,
+          "ripple_first": 86400,
+          "ripple_repeat": 86400
+        },
+        "3": {
+          "cascade_first": 100800,
+          "cascade_repeat": 100800,
+          "ripple_n": 79,
+          "ripple_first": 91200,
+          "ripple_repeat": 105600
+        },
+        "4": {
+          "cascade_first": 100800,
+          "cascade_repeat": 100800,
+          "ripple_n": 92,
+          "ripple_first": 91200,
+          "ripple_repeat": 105600
+        },
+        "5": {
+          "cascade_first": 96000,
+          "cascade_repeat": 96000,
+          "ripple_n": 74,
+          "ripple_first": 91200,
+          "ripple_repeat": 91200
+        },
+        "6": {
+          "cascade_first": 96000,
+          "cascade_repeat": 96000,
+          "ripple_n": 71,
+          "ripple_first": 91200,
+          "ripple_repeat": 91200
+        },
+        "7": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 63,
+          "ripple_first": 57600,
+          "ripple_repeat": 57600
+        }
+      }
+    },
+    {
+      "arm": "reference",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10483,
+      "updates": 24000,
+      "draws": 1536000,
+      "estimated_flops": 405552365568000.0,
+      "wall_seconds": 217.00595369999792,
+      "train_seconds": 209.24086159998114,
+      "examples_per_second": 7078.146814918538,
+      "peak_allocated_mib": 155.8857421875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "a43d38b850799fe635d2e73bbbae0442131d2e3f3588f396bd6e5ce80b0ba5cc",
+      "test_hard": 99.95833333333333,
+      "test_loss": 6.10434627548481e-05,
+      "test_sha256": "4be8767433b56aa552d599e8b653adb285f84afc628946098842f9f062b17e1f",
+      "loss_sha256": "fa8d3e1a8ca808ca0bdcad56ec065235629e72b341d2258643b23abd3f3ee3aa",
+      "common_loss": 6.10434627548481e-05,
+      "common_accuracy": 99.95833333333333,
+      "c95": {
+        "2": {
+          "cascade_first": 52800,
+          "cascade_repeat": 52800,
+          "ripple_n": 93,
+          "ripple_first": 52800,
+          "ripple_repeat": 52800
+        },
+        "3": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 79,
+          "ripple_first": 48000,
+          "ripple_repeat": 76800
+        },
+        "4": {
+          "cascade_first": 67200,
+          "cascade_repeat": 67200,
+          "ripple_n": 92,
+          "ripple_first": 67200,
+          "ripple_repeat": 67200
+        },
+        "5": {
+          "cascade_first": 52800,
+          "cascade_repeat": 67200,
+          "ripple_n": 74,
+          "ripple_first": 67200,
+          "ripple_repeat": 67200
+        },
+        "6": {
+          "cascade_first": 43200,
+          "cascade_repeat": 43200,
+          "ripple_n": 71,
+          "ripple_first": 48000,
+          "ripple_repeat": 48000
+        },
+        "7": {
+          "cascade_first": 38400,
+          "cascade_repeat": 38400,
+          "ripple_n": 63,
+          "ripple_first": 19200,
+          "ripple_repeat": 43200
+        }
+      }
+    },
+    {
+      "arm": "reference",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10484,
+      "updates": 24000,
+      "draws": 1536000,
+      "estimated_flops": 405552365568000.0,
+      "wall_seconds": 217.09745660000044,
+      "train_seconds": 209.1840397000051,
+      "examples_per_second": 7075.163495950403,
+      "peak_allocated_mib": 155.8857421875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "ba50b92ff7f3020bf2175bd2305b424452603c3d4ae46c50dcbfc46180b0b249",
+      "test_hard": 100.0,
+      "test_loss": 1.827147149015218e-06,
+      "test_sha256": "117d7495f2ed38723ab91d6f4a910c63ab00f0e48e4fa9bfeb1b867b11eabfdd",
+      "loss_sha256": "966d6384bc2a5bba84fdae5a936fc5dfe0c4548d0510b87cf0c3977ed268c048",
+      "common_loss": 1.827147149015218e-06,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 57600,
+          "cascade_repeat": 57600,
+          "ripple_n": 93,
+          "ripple_first": 52800,
+          "ripple_repeat": 52800
+        },
+        "3": {
+          "cascade_first": 67200,
+          "cascade_repeat": 76800,
+          "ripple_n": 79,
+          "ripple_first": 52800,
+          "ripple_repeat": 62400
+        },
+        "4": {
+          "cascade_first": 62400,
+          "cascade_repeat": 62400,
+          "ripple_n": 92,
+          "ripple_first": 52800,
+          "ripple_repeat": 62400
+        },
+        "5": {
+          "cascade_first": 52800,
+          "cascade_repeat": 62400,
+          "ripple_n": 74,
+          "ripple_first": 52800,
+          "ripple_repeat": 62400
+        },
+        "6": {
+          "cascade_first": 52800,
+          "cascade_repeat": 52800,
+          "ripple_n": 71,
+          "ripple_first": 52800,
+          "ripple_repeat": 62400
+        },
+        "7": {
+          "cascade_first": 43200,
+          "cascade_repeat": 52800,
+          "ripple_n": 63,
+          "ripple_first": 38400,
+          "ripple_repeat": 62400
+        }
+      }
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10484,
+      "updates": 16000,
+      "draws": 1024000,
+      "estimated_flops": 405414346752000.0,
+      "wall_seconds": 211.71142970000074,
+      "train_seconds": 201.3595537999572,
+      "examples_per_second": 4836.772400295195,
+      "peak_allocated_mib": 210.1201171875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "4cc21440d7dd385f774c4c09bc2321a9e0a726dda7551bd337f287e95913dfa9",
+      "test_hard": 100.0,
+      "test_loss": 2.8401201125234365e-05,
+      "test_sha256": "8a271d875440af96b44b9218197150c6609444cb740da8cbebdb5b7e1ce7d48e",
+      "loss_sha256": "16c5d505abad467e14f7b37715ccbd1190eabe8fe8158d5d52869aa22ab693e8",
+      "common_loss": 2.8401201125234365e-05,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 67200,
+          "cascade_repeat": 76800,
+          "ripple_n": 93,
+          "ripple_first": 67200,
+          "ripple_repeat": 81600
+        },
+        "3": {
+          "cascade_first": 91200,
+          "cascade_repeat": 91200,
+          "ripple_n": 79,
+          "ripple_first": 67200,
+          "ripple_repeat": 91200
+        },
+        "4": {
+          "cascade_first": 96000,
+          "cascade_repeat": 96000,
+          "ripple_n": 92,
+          "ripple_first": 81600,
+          "ripple_repeat": 105600
+        },
+        "5": {
+          "cascade_first": 91200,
+          "cascade_repeat": 91200,
+          "ripple_n": 74,
+          "ripple_first": 67200,
+          "ripple_repeat": 91200
+        },
+        "6": {
+          "cascade_first": 62400,
+          "cascade_repeat": 62400,
+          "ripple_n": 71,
+          "ripple_first": 72000,
+          "ripple_repeat": 91200
+        },
+        "7": {
+          "cascade_first": 52800,
+          "cascade_repeat": 62400,
+          "ripple_n": 63,
+          "ripple_first": 28800,
+          "ripple_repeat": 48000
+        }
+      }
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10485,
+      "updates": 16000,
+      "draws": 1024000,
+      "estimated_flops": 405414346752000.0,
+      "wall_seconds": 211.96240740000212,
+      "train_seconds": 202.02420509998774,
+      "examples_per_second": 4831.045337523326,
+      "peak_allocated_mib": 210.1201171875,
+      "validation_c0": 100.0,
+      "validation_hard": 99.91666666666667,
+      "record_sha256": "e13218afcf613f9016e6edab5760340b9ab786c574839890eb74592630641c66",
+      "test_hard": 100.0,
+      "test_loss": 3.31161681873103e-05,
+      "test_sha256": "93ec9aad8c5c3f7cf3656cf49d528c7b92298fba7c395c617e7b7e9e9eb89cf6",
+      "loss_sha256": "f923d4591516f05db19660802c118261c76036b0adaffec35180359a88c80f69",
+      "common_loss": 3.31161681873103e-05,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 93,
+          "ripple_first": 72000,
+          "ripple_repeat": 72000
+        },
+        "3": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 79,
+          "ripple_first": 72000,
+          "ripple_repeat": 72000
+        },
+        "4": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 92,
+          "ripple_first": 72000,
+          "ripple_repeat": 72000
+        },
+        "5": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 74,
+          "ripple_first": 57600,
+          "ripple_repeat": 72000
+        },
+        "6": {
+          "cascade_first": 62400,
+          "cascade_repeat": 62400,
+          "ripple_n": 71,
+          "ripple_first": 57600,
+          "ripple_repeat": 72000
+        },
+        "7": {
+          "cascade_first": 62400,
+          "cascade_repeat": 62400,
+          "ripple_n": 63,
+          "ripple_first": 43200,
+          "ripple_repeat": 43200
+        }
+      }
+    },
+    {
+      "arm": "reference",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10485,
+      "updates": 24000,
+      "draws": 1536000,
+      "estimated_flops": 405552365568000.0,
+      "wall_seconds": 219.66949490000115,
+      "train_seconds": 210.76632490000338,
+      "examples_per_second": 6992.322719634896,
+      "peak_allocated_mib": 155.8857421875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "9e018038b8df95105a464121cba3855672d6d50c0c03bde3a4d62136747156cc",
+      "test_hard": 100.0,
+      "test_loss": 4.226397548336535e-06,
+      "test_sha256": "41f105c5c0a79468fc1e66b9a28460c245cf3f74b95a10c1598a9917390b4165",
+      "loss_sha256": "95cf151a3fe753dd50ebcf0c40e20eac496d9f389e99950e52978a47440a4abb",
+      "common_loss": 4.226397548336535e-06,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 52800,
+          "cascade_repeat": 72000,
+          "ripple_n": 93,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "3": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 79,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "4": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 92,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "5": {
+          "cascade_first": 62400,
+          "cascade_repeat": 72000,
+          "ripple_n": 74,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "6": {
+          "cascade_first": 57600,
+          "cascade_repeat": 57600,
+          "ripple_n": 71,
+          "ripple_first": 62400,
+          "ripple_repeat": 62400
+        },
+        "7": {
+          "cascade_first": 43200,
+          "cascade_repeat": 57600,
+          "ripple_n": 63,
+          "ripple_first": 43200,
+          "ripple_repeat": 57600
+        }
+      }
+    },
+    {
+      "arm": "reference",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10486,
+      "updates": 24000,
+      "draws": 1536000,
+      "estimated_flops": 405552365568000.0,
+      "wall_seconds": 219.93269149999833,
+      "train_seconds": 211.03507730003184,
+      "examples_per_second": 6983.954906949391,
+      "peak_allocated_mib": 155.8857421875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "641f683c05a588e6b732b89cfdd99178ba3474d3943c986ade39cbeb6957fc44",
+      "test_hard": 100.0,
+      "test_loss": 1.0100937991713483e-06,
+      "test_sha256": "efafdb25f77ff6b321ebed8f50844677975a3a20db7887f1f3b9c7580f7c3333",
+      "loss_sha256": "9b76ab5f1ec9d0157a850290ea73c725341b953616f650c2eb669e9fef530630",
+      "common_loss": 1.0100937991713483e-06,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 57600,
+          "cascade_repeat": 57600,
+          "ripple_n": 93,
+          "ripple_first": 57600,
+          "ripple_repeat": 57600
+        },
+        "3": {
+          "cascade_first": 48000,
+          "cascade_repeat": 57600,
+          "ripple_n": 79,
+          "ripple_first": 48000,
+          "ripple_repeat": 57600
+        },
+        "4": {
+          "cascade_first": 48000,
+          "cascade_repeat": 57600,
+          "ripple_n": 92,
+          "ripple_first": 48000,
+          "ripple_repeat": 57600
+        },
+        "5": {
+          "cascade_first": 48000,
+          "cascade_repeat": 67200,
+          "ripple_n": 74,
+          "ripple_first": 48000,
+          "ripple_repeat": 57600
+        },
+        "6": {
+          "cascade_first": 43200,
+          "cascade_repeat": 43200,
+          "ripple_n": 71,
+          "ripple_first": 43200,
+          "ripple_repeat": 43200
+        },
+        "7": {
+          "cascade_first": 43200,
+          "cascade_repeat": 43200,
+          "ripple_n": 63,
+          "ripple_first": 43200,
+          "ripple_repeat": 43200
+        }
+      }
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10486,
+      "updates": 16000,
+      "draws": 1024000,
+      "estimated_flops": 405414346752000.0,
+      "wall_seconds": 213.12725620000128,
+      "train_seconds": 202.73185519999242,
+      "examples_per_second": 4804.641218855018,
+      "peak_allocated_mib": 210.1201171875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "cc0912943523f66acc1cb73aa290aeb7f5be2f0f1c16ddd21e48ac458ad5c3f4",
+      "test_hard": 100.0,
+      "test_loss": 2.56353336541603e-05,
+      "test_sha256": "a526553f5234ce1e5f5f1544c3470dec63955787e4b33964bc34f6674528b525",
+      "loss_sha256": "675e8a719ddb2e1d2cec1d74acb0237fc89fa4fc9201f3a677fb48adb1f3e9ab",
+      "common_loss": 2.56353336541603e-05,
+      "common_accuracy": 100.0,
+      "c95": {
+        "2": {
+          "cascade_first": 72000,
+          "cascade_repeat": 86400,
+          "ripple_n": 93,
+          "ripple_first": 86400,
+          "ripple_repeat": 86400
+        },
+        "3": {
+          "cascade_first": 72000,
+          "cascade_repeat": 72000,
+          "ripple_n": 79,
+          "ripple_first": 67200,
+          "ripple_repeat": 86400
+        },
+        "4": {
+          "cascade_first": 81600,
+          "cascade_repeat": 81600,
+          "ripple_n": 92,
+          "ripple_first": 67200,
+          "ripple_repeat": 86400
+        },
+        "5": {
+          "cascade_first": 72000,
+          "cascade_repeat": 81600,
+          "ripple_n": 74,
+          "ripple_first": 67200,
+          "ripple_repeat": 86400
+        },
+        "6": {
+          "cascade_first": 67200,
+          "cascade_repeat": 67200,
+          "ripple_n": 71,
+          "ripple_first": 67200,
+          "ripple_repeat": 67200
+        },
+        "7": {
+          "cascade_first": 52800,
+          "cascade_repeat": 52800,
+          "ripple_n": 63,
+          "ripple_first": 52800,
+          "ripple_repeat": 52800
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "verdict": "inconclusive",
+    "loss_gap": 5.5019509505170086e-05,
+    "loss_interval": [
+      1.9476056350161843e-06,
+      0.00010809141337532398
+    ],
+    "lower_loss_pairs": 0,
+    "c95": {
+      "eligible": 5,
+      "candidate": 0,
+      "reference": 1
+    },
+    "gap": 0.0,
+    "interval": [
+      0.0,
+      0.0
+    ],
+    "positive_pairs": 0,
+    "learned": [
+      5,
+      5
+    ],
+    "median_speedup": 1.031931323197868,
+    "means": [
+      {
+        "test_hard": 99.99166666666666,
+        "test_loss": 1.3871741193967562e-05,
+        "wall_seconds": 217.72527355999918
+      },
+      {
+        "test_hard": 99.99166666666666,
+        "test_loss": 6.889125069913765e-05,
+        "wall_seconds": 211.0866850999999
+      }
+    ]
+  },
+  "next": {
+    "grid": "scale",
+    "axis": "c95-control",
+    "digits": 8,
+    "batch": 64,
+    "layout": "middle",
+    "seed_panel": 48,
+    "budget": 192000
+  },
+  "lesson": "Measure carry-chain efficiency at fixed 25% hard sampling. Compute to 95%: one vs. two middle passes on 8 digits."
+}
