@@ -1,0 +1,10 @@
+{
+  "policy": "compute95-v1",
+  "order": 177,
+  "after_round": 46,
+  "parent_sha256": "c65d36b3e899c063db7581c9bc3a609bd97a70a5ca95a9211511fbb0561c6dfa",
+  "previous_revision": "94037f2e549b7a686ad789341f002773b7aef442",
+  "controller_revision": "eedb3ce6dd25fb655290202e98562cf1d81d94d5",
+  "max_starts": 42,
+  "end": "2027-01-05T22:00:00+00:00"
+}
