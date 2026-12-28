@@ -60,11 +60,11 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 48](results/campaign/round-48/complete.json) · Compute to 95%: three vs. five middle passes on 8 digits: **inconclusive**.
-[C95](results/campaign/scale.md): 5/5 eligible pairs, 0/5 favor more passes, 1/5 favor fewer.
-Hard loss (reference vs. candidate): 0.0000 vs. 0.0001 nats/token.
+[Round 49](results/campaign/round-49/complete.json) · Compute to 95%: one vs. two middle passes on 8 digits: **inconclusive**.
+[C95](results/campaign/scale.md): 5/5 eligible pairs, 0/5 favor more passes, 0/5 favor fewer.
+Hard loss (reference vs. candidate): 0.0011 vs. 0.0000 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): Compute to 95%: one vs. two middle passes on 8 digits.
+[Next question](results/campaign/scale.md#next-decision): Compute to 95%: three vs. five middle passes on 12 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 
