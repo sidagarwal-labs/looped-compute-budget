@@ -9,6 +9,10 @@ Hard cases allow carries to travel across several columns. Accuracy requires the
 
 [Latest factory report](results/campaign/scale.md) · [Research log](docs/log.md) · [Run a model](#quick-start)
 
+**When accuracy saturates:** [compute to 95%](docs/scaling-campaign.md#h20-compute-to-95)
+compares 1, 2, 3 and 5 passes on 8-, 12- and 16-digit sums at the same training mix.
+It separates possible carry chains from those a carry actually traverses.
+
 ## Does the best loop count grow with compute?
 
 On eight-digit addition, **one pass minimized hard-case loss at the two smallest budgets**.

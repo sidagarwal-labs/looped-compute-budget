@@ -292,7 +292,8 @@ function renderCampaign() {
       "learning-limited": "Learning limited", ceiling: "Accuracy ceiling", "time limit": "Time limit",
       "cost-limited": "Cost limit"}[o.verdict];
     html += `<div><b>Round ${esc(last.number)} · ${esc(last.title || axes[last.axis] || last.axis)}</b> — ${esc(verdict || o.verdict)}`
-      + (o.loss_gap != null ? ` · ${o.means.map(m => esc(m.test_loss.toFixed(4))).join(" vs. ")} hard loss` : "")
+      + (o.c95 ? ` · C95: ${esc(o.c95.eligible)}/5 eligible pairs, ${esc(o.c95.candidate)} favor more passes, ${esc(o.c95.reference)} favor fewer`
+        : o.loss_gap != null ? ` · ${o.means.map(m => esc(m.test_loss.toFixed(4))).join(" vs. ")} hard loss` : "")
       + (o.means ? ` · ${o.means.map(m => esc(m.test_hard.toFixed(1)) + "%").join(" vs. ")} hard test accuracy` : " · pilots only")
       + "</div>";
     if (q) html += `<div class="muted">${esc(round?.why || last.lesson)}</div>`;

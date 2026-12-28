@@ -50,6 +50,7 @@ class TrainConfig:
     train_pool_size: int = 0
     placement: str = "whole"
     hard_mix: bool = False
+    record_validation_outcomes: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= self.digits <= 20:
@@ -85,6 +86,8 @@ class TrainConfig:
             del result["placement"]
         if not self.hard_mix:
             del result["hard_mix"]
+        if not self.record_validation_outcomes:
+            del result["record_validation_outcomes"]
         return result
 
     @property
@@ -126,6 +129,8 @@ def run_name(config: TrainConfig) -> str:
         name += f"-{config.placement}"
     if config.hard_mix:
         name += "-hardmix"
+    if config.record_validation_outcomes:
+        name += "-cost95"
     if config.data_seed != config.init_seed:
         name += f"-d{config.data_seed}"
     if config.max_cascade is not None:
@@ -409,6 +414,8 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
                 "train_seconds": train_seconds,
                 "validation": {k: s["accuracy"] for k, s in scores["buckets"].items()},
                 **scores["summary"]})
+            if config.record_validation_outcomes:
+                history[-1]["outcomes"] = {k: s["outcomes"] for k, s in scores["buckets"].items()}
             log(f"  step={step:>6} loss={mean_loss:.4f} "
                 f"natural={scores['summary']['natural']:.3f} "
                 + " ".join(f"c{k}={s['accuracy']:.2f}" for k, s in scores["buckets"].items()))

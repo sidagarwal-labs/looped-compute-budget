@@ -482,7 +482,110 @@ replication. Do not pool lengths or call this directional screen a
 significance test. A reversal challenges the proposed benefit; mixed or
 missing evidence does not establish transfer.
 
-### First priority for a separate registration
+### H20: compute to 95%
+
+**Designed December 27, registered December 28, 2026.** The hard-example mix in
+[Round 44](../results/campaign/round-44/complete.json) solved every hard test
+problem, and both layouts in Round 45 reached the pilot ceiling. Instead of
+ranking ties, measure the training cost of reaching 95% exact-answer accuracy
+at each carry length. Round 46 was already running when this was designed.
+No C95 trial, pilot or checkpoint was used to choose these rules.
+
+#### Frozen design
+
+Finish the 12-digit placement panel first. The `compute95-v1` handoff
+binds the existing Round 46 plan, its verified completion and the old and
+new controller commits. Round 47 keeps the original paired design. The six
+following comparisons spend **existing** starts, not a new allocation.
+Then resume the previous queue using its original evidence, not C95 verdicts.
+
+| Digits | Role | Block-step cap | Optimizer updates for 1 / 2 / 3 / 5 passes | Checks |
+| ---: | --- | ---: | --- | ---: |
+| 8 | Control | 192,000 | 48,000 / 32,000 / 24,000 / 16,000 | 40 |
+| 12 | Longer | 240,000 | 60,000 / 40,000 / 30,000 / 20,000 | 50 |
+| 16 | Transfer | 288,000 | 72,000 / 48,000 / 36,000 / 24,000 | 60 |
+
+- At each length compare **3 vs. 5** passes, then **1 vs. 2**. All four
+  models run `A (BC)^L D`: four stored blocks, 796,685 parameters, width 128,
+  four heads and 4, 6, 8 or 12 applications. One pass is the untied baseline.
+  Each length is trained separately. Compare within a length, not by pooling.
+- Same paired initializations, training streams and test examples across
+  the four arms at a length. Use the first round's seed formula for both
+  pairs, with fresh seeds at the next length. Every batch has 48 uniform
+  pairs and 16 training-only pairs balanced in expectation over possible
+  cascades 2 through digits minus one. This fixes the mix, not the number
+  of draws: more passes buy fewer updates. Keep FP32 graph AdamW, peak
+  rate **0.001** for every arm and the original 5% warm-up/cosine schedule.
+- Two validation pilots per arm for learning and timing only, then five
+  separate paired confirmation seeds. Do not skip because of the accuracy
+  ceiling or stop at a crossing. Keep the learning floor, three-hour
+  projection gate, one worker, four-hour windows, limited continuation,
+  safety checks, two-overrun stop, 42-start cap and January 5 cutoff.
+  A skipped pair is not a measured failure to reach 95%.
+
+#### What counts as reaching 95%
+
+At every **4,800 block-steps**, score the same 200 validation problems per
+cascade. For each `k` from 2 through digits minus one, report the full bucket
+and, primarily, the subset where a carry **actually traverses** all `k`
+columns (`ripple == cascade == k`). The latter contains 48-99 examples per
+bucket. Exclude the all-nines bucket. Keep the checkpoint correctness bits
+locally so the factory can reproduce the counts without evaluating weights again.
+
+**C95** is the first observed checkpoint with `20 * correct >= 19 * n`.
+Also report the first of two consecutive qualifying checkpoints (repeat
+C95), so a transient spike need not decide the result. Do not interpolate.
+The unit in the receipts is block-steps. For a hit at `b`, updates are
+`b / (2 + 2L)` and estimated training FLOPs are `arm.flops * b / arm.budget`,
+excluding validation, pilot and setup cost. End-of-run test scores are
+descriptive checks only; C95 is **not** repeated test-set measurement.
+
+Missing hits are right-censored at the cap, never scored as if they hit at
+the last check. Report hits out of five and the third observed hit as the
+five-seed median; fewer than three hits means the median was not reached.
+The [factory report](../results/campaign/scale.md) will show these tables
+for completed comparisons. Each `complete.json` contains per-seed values.
+
+**Prediction:** five passes lower repeat C95 more on long active chains
+(`digits - 2`) than on short ones (`2`). Per seed compute savings as
+`100 * (FLOPs3 - FLOPs5) / max(FLOPs3, FLOPs5)` separately for each chain.
+Require at least 10% long-chain savings and at least 5 points more savings
+than on short chains, together in at least 4/5 pairs. The reverse rule
+favors three; otherwise inconclusive. Require all four repeat hits and
+both models to have learned for a pair to vote. Never shrink the denominator.
+Use the same rule descriptively for one vs. two. Require support separately
+at 12 and 16 digits before claiming transfer; eight is the control.
+This is a directional test, not a fitted law. [H19](#h19-long-carry-prediction)
+continues to use only the original uniform-data comparisons.
+
+#### Historical calibration, not confirmation
+
+[55 archived runs](../results/scaling/compute95.csv) have ten validation
+checkpoints each, but no per-problem history. These are **possible** cascades,
+not measured carry traversals. Below are first-hit medians in thousands of
+block-steps (number of seeds reaching / 5) in the uniform eight-digit
+[Experiment 12 grid](../results/experiment-12/analysis.md). Same 768k budget,
+two stored blocks and 76.8k checkpoint spacing; rates were tuned separately.
+
+| Whole-stack passes | Cascade 2 | Cascade 3 | Cascade 5 |
+| ---: | ---: | ---: | ---: |
+| 1 | 307.2 (5/5) | 691.2 (4/5) | >768 (0/5) |
+| 2 | 230.4 (5/5) | 460.8 (4/5) | >768 (2/5) |
+| 3 | 153.6 (5/5) | 614.4 (4/5) | >768 (1/5) |
+| 4 | 153.6 (5/5) | 307.2 (5/5) | 768 (3/5) |
+| 6 | 230.4 (5/5) | 537.6 (5/5) | >768 (2/5) |
+| 8 | 230.4 (5/5) | 307.2 (5/5) | 307.2 (5/5) |
+| 16 | >768 (1/5) | >768 (0/5) | >768 (0/5) |
+
+For cascade 5 the eight-pass median rises to 460.8k with the repeat rule;
+four passes no longer reach a median. No arm reached a median for cascades
+6 or 7. Separately, the three-pass **middle**, 25% hard-mix arm in Round 44
+reached all six cascade targets in all seeds, with first-hit medians of
+57.6k-76.8k at 19.2k spacing. Do not pool these studies. To replay all
+lengths and counts, run `python scripts\analyze_compute95.py` from the
+repository root. `--collect` rebuilds the CSV from verified local histories.
+
+### Separate whole-stack forecasts
 
 Try to break the [Experiment 11 fit](../results/experiment-11/analysis.md)
 before broadening it. With the original eight-digit, two-block, width-128

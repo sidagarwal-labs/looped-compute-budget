@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 import torch
 
-from loopbudget import campaign, dashboard, frontier
+from loopbudget import campaign, compute95, dashboard, frontier
+from loopbudget.data import evaluation_set
 from scripts import run_campaign as runner
 
 
@@ -114,6 +115,115 @@ class CampaignTests(unittest.TestCase):
         for row in rows:
             row["wall_seconds"] = 620
         self.assertEqual(campaign.select(plan, rows)["skip"], "cost-limited")
+
+    def test_c95_preserves_the_panel_and_resumes_the_original_queue_within_budget(self):
+        rounds = [{"round": 46, "question": {"axis": "placement", "digits": 12},
+                   "outcome": {"verdict": "inconclusive"}}]
+        self.assertEqual(frontier.next_question(rounds, c95=True), frontier.next_question(rounds))
+        second, _ = frontier.next_question(rounds)
+        rounds.append({"round": 47, "question": second, "outcome": {"verdict": "inconclusive"}})
+        deferred = frontier.next_question(rounds)
+        for digits in (8, 12, 16):
+            plans = []
+            for _ in range(2):
+                q, _ = frontier.next_question(rounds, c95=True)
+                number = rounds[-1]["round"] + 1
+                self.assertEqual(q["digits"], digits)
+                plans.append(campaign.design(q, number))
+                rounds.append({"round": number, "question": q, "outcome": {"verdict": "inconclusive"}})
+            for key in ("pilot_seeds", "confirmation_seeds", "test_seed"):
+                self.assertEqual(plans[0][key], plans[1][key])
+            arms = [arm for plan in plans for arm in plan["arms"].values()]
+            self.assertEqual({a["config"]["loops"] for a in arms}, {1, 2, 3, 5})
+            self.assertEqual(len({a["parameters"] for a in arms}), 1)
+            for a in arms:
+                c = runner.TrainConfig(**a["config"])
+                self.assertTrue(c.hard_mix and c.record_validation_outcomes)
+                self.assertEqual((c.placement, a["rates"]), ("middle", [0.001]))
+                self.assertEqual(c.steps * c.applications, c.evaluations * frontier.C95_INTERVAL)
+        self.assertEqual(frontier.next_question(rounds, c95=True), deferred)
+        for r in rounds[-2:]:
+            r["outcome"]["verdict"] = "cost-limited"
+        self.assertIsNone(frontier.next_question(rounds, c95=True)[0])
+        exhausted = [{}] * frontier.AFTER + [{"extra_starts": 1}] * (campaign.MAX_ROUNDS // 2)
+        self.assertIsNone(campaign.next_question(origin(), exhausted, scale=True, c95=True)[0])
+
+    def test_c95_handoff_must_preserve_the_predecessor_and_allowance(self):
+        source = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "results" / "campaign"
+            for name in ("cadence.json", "factory.json", "timing.json", "scale.json", "round-02/complete.json",
+                         "round-05/complete.json", "round-34/recovery.json", "round-34/complete.json",
+                         "round-38/complete.json"):
+                target = folder / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # Legacy handoffs sign the Windows worker's original bytes, not Git's normalized blobs.
+                target.write_text((source / name).read_text(encoding="utf-8"), encoding="utf-8", newline="\r\n")
+            previous = folder / "round-46"
+            previous.mkdir()
+            runner.freeze(previous / "plan.json", {"round": 46})
+            runner.freeze(previous / "complete.json", {"next": {"axis": "edges"}})
+            handoff = {"order": 177, "policy": frontier.C95_POLICY, "after_round": 46,
+                       "previous_revision": runner.SCALE_CONTROLLER, "controller_revision": "e" * 40,
+                       "parent_sha256": runner.sha256(previous / "complete.json"),
+                       "max_starts": campaign.MAX_ROUNDS, "end": campaign.END.isoformat()}
+            path = folder / "c95.json"
+            runner.freeze(path, handoff)
+            with patch.object(runner, "PLACEMENT_PLAN_SHA256", runner.sha256(previous / "plan.json")):
+                self.assertEqual(runner.controller(runner.continuation(root)), handoff["controller_revision"])
+                for changed in ({"parent_sha256": "0" * 64}, {"max_starts": campaign.MAX_ROUNDS + 1}):
+                    path.write_text(json.dumps({**handoff, **changed}), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "Invalid C95 handoff"):
+                        runner.continuation(root)
+
+    def test_c95_measures_real_carries_and_does_not_impute_or_count_transient_hits_twice(self):
+        config = runner.TrainConfig(digits=3, blocks=4, placement="middle", loops=3, budget=19_200,
+                                    evaluations=4, eval_per_bucket=20, record_validation_outcomes=True)
+        problems = evaluation_set("validation", 3, config.eval_per_bucket)[2]
+        miss = next(i for i, p in enumerate(problems) if p.ripple == 2)
+        nearly = "".join("0" if i == miss else "1" for i in range(len(problems)))
+        perfect = "1" * len(problems)
+        history = [{"step": 600 * i, "block_steps": 4800 * i,
+                    "validation": {"2": bits.count("1") / len(problems)}, "outcomes": {"2": bits}}
+                   for i, bits in enumerate((nearly, perfect, nearly, perfect), 1)]
+        record = {"history": history, "validation": {"buckets": {"2": {"correct": len(problems), "outcomes": perfect}}}}
+        row = compute95.profile(config, record)["2"]
+        self.assertEqual((row["cascade_first"], row["ripple_first"], row["ripple_repeat"]), (4800, 9600, None))
+        self.assertEqual(compute95.median_hit([None, 9600, None, 4800, 14400]), 14400)
+        self.assertIsNone(compute95.median_hit([None, 9600, None, 4800, None]))
+        history[0]["outcomes"]["2"] = perfect
+        with self.assertRaisesRegex(ValueError, "outcomes"):
+            compute95.profile(config, record)
+        history.pop(0)
+        with self.assertRaisesRegex(ValueError, "checkpoints"):
+            compute95.profile(config, record)
+
+    def test_c95_can_distinguish_two_perfect_endpoints_but_never_declares_censored_pairs_wins(self):
+        q = {"grid": "scale", "axis": "c95-deep", "layout": "middle",
+             "batch": 64, "digits": 8, "budget": 192_000}
+        plan = campaign.design(q, 48)
+        pilots = [{"arm": arm, "seed": seed, "lr": 0.001, "validation_c0": 100, "wall_seconds": 200,
+                   "validation_hard": 100, "validation_loss": 0.001}
+                  for arm in plan["arms"] for seed in plan["pilot_seeds"]]
+        self.assertIsNone(campaign.select(plan, pilots)["skip"])
+        for p in pilots:
+            p["wall_seconds"] = 1000
+        self.assertEqual(campaign.select(plan, pilots)["skip"], "cost-limited")
+        seeds = plan["confirmation_seeds"]
+        rows = [{"arm": arm, "seed": seed, "test_hard": 100, "test_loss": 0.00001, "validation_c0": 100,
+                 "estimated_flops": plan["arms"][arm]["flops"], "wall_seconds": 200,
+                 "c95": {str(k): {"ripple_n": 80, "ripple_repeat": long if k == 6 else 48000}
+                         for k in plan["primary_cascades"]}}
+                for seed in seeds for arm, long in (("reference", 96000), ("candidate", 48000))]
+        rows[0]["c95"]["6"]["ripple_repeat"] = None
+        finding = runner.outcome(q, rows, seeds)
+        self.assertEqual((finding["verdict"], finding["c95"]["candidate"]), ("candidate", 4))
+        rows[3]["c95"]["6"]["ripple_repeat"] = None
+        self.assertEqual(runner.outcome(q, rows, seeds)["verdict"], "inconclusive")
+        for row in rows:
+            row["c95"]["6"]["ripple_repeat"] = 48000 if row["arm"] == "reference" else 96000
+        self.assertEqual(runner.outcome(q, rows, seeds)["verdict"], "reference")
 
     def test_loop_outcome_changes_shared_depth_and_layer_outcome_changes_width_control(self):
         for result, loops in (("candidate", 4), ("reference", 2), ("inconclusive", 2)):

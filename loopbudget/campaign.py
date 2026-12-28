@@ -94,7 +94,7 @@ def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
 
 
 def next_question(origin: dict, history: list[dict], *, agenda: bool = False,
-                  scale: bool = False) -> tuple[dict | None, str]:
+                  scale: bool = False, c95: bool = False) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
     if scale and len(history) < frontier.AFTER:
         raise ValueError("Scale policy requires the closed 38-round study")
@@ -102,7 +102,7 @@ def next_question(origin: dict, history: list[dict], *, agenda: bool = False,
     if starts(current) >= MAX_ROUNDS:
         return None, "Registered campaign limit reached. Stop for review."
     if scale:
-        return frontier.next_question(current)
+        return frontier.next_question(current, c95=c95)
     if (history and "slot" in history[-1] and not history[-1].get("continuous")
             and datetime.fromisoformat(history[-1]["slot"]) + SLOT + WINDOW > END):
         return None, "Last eligible campaign slot completed. Stop for review."
@@ -201,6 +201,7 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
     base, candidate = _models(question)
     axis = question["axis"]
     scale = question.get("grid") == "scale"
+    c95 = scale and axis in frontier.C95_PAIRS
     matched = axis not in ("capacity", "wider", "largest", "exposure")
     if matched and abs(training_flops(candidate) / training_flops(base) - 1) > 0.025:
         raise ValueError("Unmatched compute in architecture comparison")
@@ -212,6 +213,8 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
             rates = [0.0001, 0.0003] if config.width > 128 else [0.0003, 0.001]
             if axis == "fixed-rate":
                 rates = [0.0003]
+            elif c95:
+                rates = [0.001]
         elif question.get("grid") == "lower":
             rates = [0.0001, 0.0003] if larger else [0.0003, 0.001]
         else:
@@ -220,7 +223,8 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
             smoke_width = config.width // 8 if scale else (16 if config.width == 128 else 32)
             smoke_budget = (config.budget // 1000 if scale else 32 * config.applications)
             config = replace(config, width=smoke_width, heads=2,
-                             digits=3, evaluations=2, eval_per_bucket=3, cuda_graph=False,
+                             digits=config.digits if c95 else 3, evaluations=2,
+                             eval_per_bucket=24 if c95 else 3, cuda_graph=False,
                              batch_size=8 if axis == "transfer" and name == "candidate" else 4,
                              train_pool_size=config.train_pool_size // 32_768,
                              budget=smoke_budget)
@@ -231,13 +235,14 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
                       "draws": config.steps * config.batch_size, "flops": training_flops(config)}
         if scale:
             arms[name]["block_order"] = list(model.order)
-    panel = question.get("paired_with", number) if scale else number
+    panel = question.get("seed_panel", question.get("paired_with", number)) if scale else number
     start = 10_000 + panel * 10
     return {"smoke": smoke, "arms": arms, "pilot_seeds": [start, start + 1],
             "confirmation_seeds": list(range(start + 2, start + 7)),
             "test_seed": 30_000_000 + panel, "test_per_bucket": 4 if smoke else 400,
             **({"selection_metric": "validation_loss", "matched_flops": matched} if scale else {}),
-            "primary_cascades": list(range(2, 3 if smoke else question["digits"]))}
+            **({"compute95": True} if c95 else {}),
+            "primary_cascades": list(range(2, 3 if smoke and not c95 else question["digits"]))}
 
 
 def select(plan: dict, pilots: list[dict]) -> dict:
@@ -260,7 +265,7 @@ def select(plan: dict, pilots: list[dict]) -> dict:
     skip = None
     if any(all(r["validation_c0"] < 90 for r in arm) for arm in winners):
         skip = "learning-limited"
-    elif all(r["validation_hard"] >= 99 for arm in winners for r in arm):
+    elif not plan.get("compute95") and all(r["validation_hard"] >= 99 for arm in winners for r in arm):
         skip = "ceiling"
     projected = sum(r["wall_seconds"] for r in pilots) + len(plan["confirmation_seeds"]) * sum(
         statistics.mean(r["wall_seconds"] for r in arm) for arm in winners)

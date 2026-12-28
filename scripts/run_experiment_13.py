@@ -23,7 +23,7 @@ CODE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_ROOT / "scripts"))
 
-from loopbudget import factory  # noqa: E402
+from loopbudget import compute95, factory  # noqa: E402
 from loopbudget.data import EVAL_SEED  # noqa: E402
 from loopbudget.train import (TrainConfig, environment, evaluate_losses, evaluate_run,  # noqa: E402
                               resolve_device, run_name, sweep, timestamped_log, training_flops)
@@ -194,6 +194,8 @@ def measured_row(run: Path, plan: dict, config: TrainConfig, record: dict, *, pi
             common = [k for k in hard if k <= 7]
             row.update(common_loss=statistics.mean(losses[k] for k in common),
                        common_accuracy=statistics.mean(accuracy[k] for k in common))
+        if plan.get("compute95"):
+            row["c95"] = compute95.profile(config, record)
     return row
 
 

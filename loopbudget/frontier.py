@@ -7,6 +7,10 @@ from loopbudget.train import TrainConfig
 
 AFTER = 38
 POLICY = "placement-scale-v1"
+C95_AFTER = 46
+C95_POLICY = "compute95-v1"
+C95_PAIRS = {"c95-deep": (3, 5), "c95-control": (1, 2)}
+C95_INTERVAL = 4_800
 STEPS = {8: 24_000, 12: 30_000, 16: 36_000}
 LONGER = {8: 48_000, 12: 42_000, 16: 39_000}
 CORE = ("placement", "edges", "pool", "capacity", "exposure", "mix", "storage", "passes")
@@ -22,6 +26,8 @@ TITLES = {
     "mix": "Uniform vs. 25% hard-cascade training",
     "storage": "Four shared vs. eight distinct blocks",
     "passes": "Three vs. five core passes at matched compute",
+    "c95-deep": "Compute to 95%: three vs. five middle passes",
+    "c95-control": "Compute to 95%: one vs. two middle passes",
     "fixed-rate": "Late vs. middle at one common rate",
     "stream": "1,048,576 training pairs vs. online sampling",
     "wider": "Width 192 vs. 256 at equal updates",
@@ -36,7 +42,7 @@ GROW = {"pool": "double-pool", "double-pool": "stream", "capacity": "wider",
         "mix": "mixed-placement", "exposure": "long-placement"}
 
 
-def next_question(rounds: list[dict]) -> tuple[dict | None, str]:
+def next_question(rounds: list[dict], *, c95: bool = False) -> tuple[dict | None, str]:
     done = {(r["question"]["digits"], r["question"]["axis"]): r["outcome"]["verdict"] for r in rounds}
     if len(done) != len(rounds):
         raise ValueError("Duplicate scale comparison")
@@ -48,6 +54,10 @@ def next_question(rounds: list[dict]) -> tuple[dict | None, str]:
         q = {"grid": "scale", "axis": axis, "digits": digits, "batch": 64, "layout": layout}
         if axis == "edges":
             q["paired_with"] = rounds[-1]["round"]
+        if axis in C95_PAIRS:
+            q["layout"] = "middle"
+            if axis == "c95-control":
+                q["seed_panel"] = rounds[-1]["round"]
         reference, _ = models(q)
         q["budget"] = reference.budget
         return q, f"{reason} {TITLES[axis]} on {digits} digits."
@@ -59,6 +69,13 @@ def next_question(rounds: list[dict]) -> tuple[dict | None, str]:
     verdict = last["outcome"]["verdict"]
     if axis == "placement":
         return question(n, "edges", "Finish the four-layout panel on the same seeds before adapting.")
+    if c95:
+        for digits in STEPS:
+            for contrast in C95_PAIRS:
+                if (digits, contrast) not in done:
+                    return question(digits, contrast, "Measure carry-chain efficiency at fixed 25% hard sampling.")
+        # Resume the pending adaptive decision; timing results are not endpoint-loss evidence.
+        return next_question([r for r in rounds if r["question"]["axis"] not in C95_PAIRS])
     if axis == "edges" and done[n, "placement"] in ("ceiling", "learning-limited", "cost-limited"):
         verdict = done[n, "placement"]
     if verdict == "ceiling":
@@ -98,6 +115,13 @@ def models(q: dict) -> tuple[TrainConfig, TrainConfig]:
     digits, axis = q["digits"], q["axis"]
     base = TrainConfig(digits=digits, blocks=4, loops=3, placement=q["layout"], cuda_graph=True,
                        budget=8 * STEPS[digits])
+    if axis in C95_PAIRS:
+        if q["layout"] != "middle":
+            raise ValueError("C95 requires the fixed middle layout")
+        left, right = C95_PAIRS[axis]
+        base = replace(base, hard_mix=True, record_validation_outcomes=True,
+                       evaluations=base.budget // C95_INTERVAL)
+        return replace(base, loops=left), replace(base, loops=right)
     if axis == "edges":
         return replace(base, placement="whole", loops=2), replace(base, placement="early")
     if axis == "pool":
