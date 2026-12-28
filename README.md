@@ -60,10 +60,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 46](results/campaign/round-46/complete.json) · Late vs. middle reuse on 12 digits: **reference favored**.
-Hard loss (reference vs. candidate): 0.1352 vs. 0.2369 nats/token.
+[Round 47](results/campaign/round-47/complete.json) · Whole-stack vs. early reuse on 12 digits: **inconclusive**.
+Hard loss (reference vs. candidate): 0.3231 vs. 0.3106 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): Whole-stack vs. early reuse on 12 digits.
+[Next question](results/campaign/scale.md#next-decision): Compute to 95%: three vs. five middle passes on 8 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 <!-- /factory:latest -->
