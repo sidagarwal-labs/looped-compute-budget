@@ -1,0 +1,17 @@
+{
+  "plan_sha256": "d93348624ab777f97c08a6e4dd0c0e3a18dacca22adf95e5a30e7c15b4f783d5",
+  "selection_sha256": "f3dbc8a399c3772255e7d09270372a8660956f452aef44df5e9d1f4bfe99d5c6",
+  "tests": [],
+  "outcome": {
+    "verdict": "ceiling"
+  },
+  "next": {
+    "grid": "scale",
+    "axis": "placement",
+    "digits": 12,
+    "batch": 64,
+    "layout": "middle",
+    "budget": 240000
+  },
+  "lesson": "Both arms saturated. Increase the dependency length. Late vs. middle reuse on 12 digits."
+}

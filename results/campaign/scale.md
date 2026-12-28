@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-3 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+7 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 ## Round 39: Late vs. middle reuse at 8 digits, 192,000 reference block-steps
 
@@ -70,8 +70,86 @@ Selected validation rates: 0.001 vs 0.0003. Training 1.110 h (7.30 estimated PFL
 
 [Plan](round-41/plan.json) / [Selection](round-41/selection.json) / [Evidence](round-41/complete.json)
 
-## Next decision
+## Round 42: Width 128 vs. 192 at equal updates at 8 digits, 192,000 reference block-steps
 
 Previous verdict: inconclusive. Move to an unused control. Width 128 vs. 192 at equal updates on 8 digits.
 
-Next comparison: capacity, 8 digits, 192,000 reference block-steps.
+- Reference: middle `ABCBCBCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (online uniform), 0.406 PFLOPs.
+- Candidate: middle `ABCBCBCD`, width 192, 1,784,845 parameters, 24,000 updates, 1,536,000 draws (online uniform), 0.902 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **inconclusive**.
+Loss gap -0.0406, paired 95% interval [-0.1253, +0.0440], candidate lower in 3/5 pairs.
+Hard test accuracy: 60.56% vs 71.98%. Gap +11.42 points, paired 95% interval [-12.38, +35.21], 3/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.1641 vs 0.1234; mean wall seconds 208.9 vs 349.0. Median speed ratio 0.60x.
+Reference, common cascades 2-7: 60.56% accuracy, 0.1641 loss.
+Candidate, common cascades 2-7: 71.98% accuracy, 0.1234 loss.
+
+Selected validation rates: 0.0003 vs 0.0003. Training 1.383 h (11.77 estimated PFLOPs); pilot / confirmation job time 0.622 / 0.775 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Move to an unused control. More training draws at fixed model size on 8 digits.
+
+[Plan](round-42/plan.json) / [Selection](round-42/selection.json) / [Evidence](round-42/complete.json)
+
+## Round 43: More training draws at fixed model size at 8 digits, 192,000 reference block-steps
+
+Previous verdict: inconclusive. Move to an unused control. More training draws at fixed model size on 8 digits.
+
+- Reference: middle `ABCBCBCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (online uniform), 0.406 PFLOPs.
+- Candidate: middle `ABCBCBCD`, width 128, 796,685 parameters, 48,000 updates, 3,072,000 draws (online uniform), 0.811 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **inconclusive**.
+Loss gap -0.0380, paired 95% interval [-0.2089, +0.1329], candidate lower in 2/5 pairs.
+Hard test accuracy: 73.03% vs 80.69%. Gap +7.67 points, paired 95% interval [-20.41, +35.75], 2/5 positive. Learned: 4/5 vs 5/5. Hard loss 0.1261 vs 0.0882; mean wall seconds 209.8 vs 417.3. Median speed ratio 0.50x.
+Reference, common cascades 2-7: 73.03% accuracy, 0.1261 loss.
+Candidate, common cascades 2-7: 80.69% accuracy, 0.0882 loss.
+
+Selected validation rates: 0.001 vs 0.001. Training 1.560 h (10.95 estimated PFLOPs); pilot / confirmation job time 0.701 / 0.871 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Move to an unused control. Uniform vs. 25% hard-cascade training on 8 digits.
+
+[Plan](round-43/plan.json) / [Selection](round-43/selection.json) / [Evidence](round-43/complete.json)
+
+## Round 44: Uniform vs. 25% hard-cascade training at 8 digits, 192,000 reference block-steps
+
+Previous verdict: inconclusive. Move to an unused control. Uniform vs. 25% hard-cascade training on 8 digits.
+
+- Reference: middle `ABCBCBCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (online uniform), 0.406 PFLOPs.
+- Candidate: middle `ABCBCBCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (25% hard mix), 0.406 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **candidate**.
+Loss gap -0.3628, paired 95% interval [-0.9941, +0.2684], candidate lower in 5/5 pairs.
+Hard test accuracy: 59.93% vs 100.00%. Gap +40.07 points, paired 95% interval [-1.49, +81.63], 5/5 positive. Learned: 4/5 vs 5/5. Hard loss 0.3628 vs 0.0000; mean wall seconds 209.0 vs 208.8. Median speed ratio 1.00x.
+Reference, common cascades 2-7: 59.93% accuracy, 0.3628 loss.
+Candidate, common cascades 2-7: 100.00% accuracy, 0.0000 loss.
+The fresh comparison matched the predicted direction.
+
+Selected validation rates: 0.0003 vs 0.001. Training 1.033 h (7.30 estimated PFLOPs); pilot / confirmation job time 0.464 / 0.580 h.
+
+**Decision for the next trial:** The intervention reduced loss. Test its next scale or transfer. Late vs. middle with hard-cascade training on 8 digits.
+
+[Plan](round-44/plan.json) / [Selection](round-44/selection.json) / [Evidence](round-44/complete.json)
+
+## Round 45: Late vs. middle with hard-cascade training at 8 digits, 192,000 reference block-steps
+
+The intervention reduced loss. Test its next scale or transfer. Late vs. middle with hard-cascade training on 8 digits.
+
+- Reference: late `ABCDCDCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (25% hard mix), 0.406 PFLOPs.
+- Candidate: middle `ABCBCBCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (25% hard mix), 0.406 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **ceiling**.
+Validation screen only; no held-out claim.
+
+Selected validation rates: 0.0003 vs 0.001. Training 0.460 h (3.24 estimated PFLOPs); pilot / confirmation job time 0.465 / 0.000 h.
+
+**Decision for the next trial:** Both arms saturated. Increase the dependency length. Late vs. middle reuse on 12 digits.
+
+[Plan](round-45/plan.json) / [Selection](round-45/selection.json) / [Evidence](round-45/complete.json)
+
+## Next decision
+
+Both arms saturated. Increase the dependency length. Late vs. middle reuse on 12 digits.
+
+Next comparison: placement, 12 digits, 240,000 reference block-steps.
