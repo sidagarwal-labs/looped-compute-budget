@@ -60,10 +60,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 63](results/campaign/round-63/complete.json) · Whole-stack vs. early reuse on 16 digits: **candidate favored**.
-Hard loss (reference vs. candidate): 0.3157 vs. 0.2920 nats/token.
+[Round 64](results/campaign/round-64/complete.json) · More training draws at fixed model size on 16 digits: **inconclusive**.
+Hard loss (reference vs. candidate): 0.5269 vs. 0.4579 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): More training draws at fixed model size on 16 digits.
+[Next question](results/campaign/scale.md#next-decision): Four shared vs. eight distinct blocks on 12 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 
