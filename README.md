@@ -60,10 +60,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 59](results/campaign/round-59/complete.json) · More training draws at fixed model size on 12 digits: **inconclusive**.
-Hard loss (reference vs. candidate): 0.2952 vs. 0.1309 nats/token.
+[Round 60](results/campaign/round-60/complete.json) · Uniform vs. 25% hard-cascade training on 12 digits: **candidate favored**.
+Hard loss (reference vs. candidate): 0.1712 vs. 0.0000 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): Uniform vs. 25% hard-cascade training on 12 digits.
+[Next question](results/campaign/scale.md#next-decision): Late vs. middle with hard-cascade training on 12 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 
