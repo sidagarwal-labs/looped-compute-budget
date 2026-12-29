@@ -60,10 +60,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 67](results/campaign/round-67/complete.json) · 262,144 vs. 1,048,576 unique training pairs on 16 digits: **inconclusive**.
-Hard loss (reference vs. candidate): 0.2997 vs. 0.2978 nats/token.
+[Round 68](results/campaign/round-68/complete.json) · Width 128 vs. 192 at equal updates on 16 digits: **candidate favored**.
+Hard loss (reference vs. candidate): 0.5979 vs. 0.3037 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): Width 128 vs. 192 at equal updates on 16 digits.
+[Next question](results/campaign/scale.md#next-decision): Width 192 vs. 256 at equal updates on 16 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): [12 digits](results/campaign/round-66/complete.json) inconclusive (1/5 support); 16 digits untested.
 
