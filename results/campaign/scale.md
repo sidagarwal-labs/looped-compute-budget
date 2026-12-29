@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-22 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+23 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 [Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
@@ -625,8 +625,25 @@ Selected validation rates: 0.001 vs 0.001. Training 1.724 h (13.38 estimated PFL
 
 [Plan](round-60/plan.json) / [Selection](round-60/selection.json) / [Evidence](round-60/complete.json)
 
-## Next decision
+## Round 61: Late vs. middle with hard-cascade training at 12 digits, 240,000 reference block-steps
 
 The intervention reduced loss. Test its next scale or transfer. Late vs. middle with hard-cascade training on 12 digits.
 
-Next comparison: mixed-placement, 12 digits, 240,000 reference block-steps.
+- Reference: late `ABCDCDCD`, width 128, 796,685 parameters, 30,000 updates, 1,920,000 draws (25% hard mix), 0.743 PFLOPs.
+- Candidate: middle `ABCBCBCD`, width 128, 796,685 parameters, 30,000 updates, 1,920,000 draws (25% hard mix), 0.743 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **ceiling**.
+Validation screen only; no held-out claim.
+
+Selected validation rates: 0.001 vs 0.001. Training 0.771 h (5.95 estimated PFLOPs); pilot / confirmation job time 0.779 / 0.000 h.
+
+**Decision for the next trial:** Both arms saturated. Increase the dependency length. Late vs. middle reuse on 16 digits.
+
+[Plan](round-61/plan.json) / [Selection](round-61/selection.json) / [Evidence](round-61/complete.json)
+
+## Next decision
+
+Both arms saturated. Increase the dependency length. Late vs. middle reuse on 16 digits.
+
+Next comparison: placement, 16 digits, 288,000 reference block-steps.
