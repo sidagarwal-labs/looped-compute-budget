@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-25 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+26 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 [Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
@@ -686,8 +686,28 @@ Exploratory paired loss differences vs. Round 62 (same seeds and test sample):
 
 [Plan](round-63/plan.json) / [Selection](round-63/selection.json) / [Evidence](round-63/complete.json)
 
-## Next decision
+## Round 64: More training draws at fixed model size at 16 digits, 288,000 reference block-steps
 
 Learning was unstable. Check data or optimization before scaling up. More training draws at fixed model size on 16 digits.
 
-Next comparison: exposure, 16 digits, 288,000 reference block-steps.
+- Reference: middle `ABCBCBCD`, width 128, 796,685 parameters, 36,000 updates, 2,304,000 draws (online uniform), 1.184 PFLOPs.
+- Candidate: middle `ABCBCBCD`, width 128, 796,685 parameters, 39,000 updates, 2,496,000 draws (online uniform), 1.282 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **inconclusive**.
+Loss gap -0.0690, paired 95% interval [-0.4313, +0.2933], candidate lower in 3/5 pairs.
+Hard test accuracy: 36.35% vs 28.48%. Gap -7.86 points, paired 95% interval [-29.94, +14.21], 1/5 positive. Learned: 4/5 vs 4/5. Hard loss 0.5269 vs 0.4579; mean wall seconds 494.4 vs 529.9. Median speed ratio 0.94x.
+Reference, common cascades 2-7: 60.07% accuracy, 0.3398 loss.
+Candidate, common cascades 2-7: 54.18% accuracy, 0.2120 loss.
+
+Selected validation rates: 0.0003 vs 0.001. Training 2.541 h (22.19 estimated PFLOPs); pilot / confirmation job time 1.138 / 1.423 h.
+
+**Decision for the next trial:** Previous verdict: inconclusive. Move to an unused control. Four shared vs. eight distinct blocks on 12 digits.
+
+[Plan](round-64/plan.json) / [Selection](round-64/selection.json) / [Evidence](round-64/complete.json)
+
+## Next decision
+
+Previous verdict: inconclusive. Move to an unused control. Four shared vs. eight distinct blocks on 12 digits.
+
+Next comparison: storage, 12 digits, 240,000 reference block-steps.
