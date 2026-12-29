@@ -60,10 +60,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 61](results/campaign/round-61/complete.json) · Late vs. middle with hard-cascade training on 12 digits: **both at ceiling**.
-Validation screen only; no held-out result.
+[Round 62](results/campaign/round-62/complete.json) · Late vs. middle reuse on 16 digits: **learning-limited**.
+Hard loss (reference vs. candidate): 0.6234 vs. 0.3422 nats/token.
 
-[Next question](results/campaign/scale.md#next-decision): Late vs. middle reuse on 16 digits.
+[Next question](results/campaign/scale.md#next-decision): Whole-stack vs. early reuse on 16 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): 12 digits untested; 16 digits untested.
 
