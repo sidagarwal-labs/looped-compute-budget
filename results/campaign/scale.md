@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-24 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+25 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 [Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
@@ -662,8 +662,32 @@ Selected validation rates: 0.0003 vs 0.0003. Training 2.555 h (21.31 estimated P
 
 [Plan](round-62/plan.json) / [Selection](round-62/selection.json) / [Evidence](round-62/complete.json)
 
-## Next decision
+## Round 63: Whole-stack vs. early reuse at 16 digits, 288,000 reference block-steps
 
 Finish the four-layout panel on the same seeds before adapting. Whole-stack vs. early reuse on 16 digits.
 
-Next comparison: edges, 16 digits, 288,000 reference block-steps.
+- Reference: whole `ABCDABCD`, width 128, 796,685 parameters, 36,000 updates, 2,304,000 draws (online uniform), 1.184 PFLOPs.
+- Candidate: early `ABABABCD`, width 128, 796,685 parameters, 36,000 updates, 2,304,000 draws (online uniform), 1.184 PFLOPs.
+- Prior direction: no directional prediction.
+
+Decision: **candidate**.
+Loss gap -0.0237, paired 95% interval [-0.1490, +0.1016], candidate lower in 4/5 pairs.
+Hard test accuracy: 33.65% vs 35.91%. Gap +2.26 points, paired 95% interval [-15.28, +19.81], 4/5 positive. Learned: 5/5 vs 5/5. Hard loss 0.3157 vs 0.2920; mean wall seconds 491.8 vs 492.2. Median speed ratio 1.00x.
+Reference, common cascades 2-7: 64.58% accuracy, 0.0811 loss.
+Candidate, common cascades 2-7: 66.08% accuracy, 0.0819 loss.
+
+Selected validation rates: 0.001 vs 0.001. Training 2.403 h (21.31 estimated PFLOPs); pilot / confirmation job time 1.056 / 1.367 h.
+
+**Decision for the next trial:** Learning was unstable. Check data or optimization before scaling up. More training draws at fixed model size on 16 digits.
+
+Exploratory paired loss differences vs. Round 62 (same seeds and test sample):
+- Middle minus whole: +0.0265 [-0.0331, +0.0861].
+- Middle minus early: +0.0502 [-0.1066, +0.2070].
+
+[Plan](round-63/plan.json) / [Selection](round-63/selection.json) / [Evidence](round-63/complete.json)
+
+## Next decision
+
+Learning was unstable. Check data or optimization before scaling up. More training draws at fixed model size on 16 digits.
+
+Next comparison: exposure, 16 digits, 288,000 reference block-steps.
