@@ -20,6 +20,7 @@ from typing import Callable
 import torch
 from torch import nn
 
+from loopbudget import pointer
 from loopbudget.data import (ANSWER_FORMATS, EVAL_SEED, IGNORE, VOCAB, Problem,
                              cascade_probabilities, evaluation_set, input_length, sample_hard_train, sample_train,
                              to_tensors, training_pool)
@@ -51,9 +52,14 @@ class TrainConfig:
     placement: str = "whole"
     hard_mix: bool = False
     record_validation_outcomes: bool = False
+    hard_percent: int | None = None
 
     def __post_init__(self) -> None:
-        if not 1 <= self.digits <= 20:
+        if self.is_pointer:
+            if (self.digits != 0 or self.train_pool_size or self.train_max_cascade != 20
+                    or self.stop_accuracy is not None or self.record_validation_outcomes):
+                raise ValueError("Pointer tasks require digits=0 and no arithmetic data controls")
+        elif not 1 <= self.digits <= 20:
             raise ValueError("digits must be between 1 and 20")
         if self.train_max_cascade < 0:
             raise ValueError("train_max_cascade must be non-negative")
@@ -62,7 +68,11 @@ class TrainConfig:
         if self.hard_mix and (self.digits < 3 or self.batch_size % 4
                               or self.train_pool_size or self.max_cascade is not None):
             raise ValueError("Hard mix needs >=3 digits, a batch divisible by four and unrestricted online data")
-        if self.answer_format not in ANSWER_FORMATS:
+        if self.hard_percent is not None and (
+                type(self.hard_percent) is not int or self.hard_percent not in (0, 1, 5, 25)
+                or self.hard_mix or self.digits < 3 or self.train_pool_size or self.max_cascade is not None):
+            raise ValueError("Use 0, 1, 5 or 25 percent on unrestricted online addition without --hard-mix")
+        if not self.is_pointer and self.answer_format not in ANSWER_FORMATS:
             raise ValueError(f"answer_format must be one of {ANSWER_FORMATS}")
         if min(self.blocks, self.loops, self.batch_size, self.evaluations,
                self.eval_per_bucket) < 1:
@@ -88,7 +98,21 @@ class TrainConfig:
             del result["hard_mix"]
         if not self.record_validation_outcomes:
             del result["record_validation_outcomes"]
+        if self.hard_percent is None:
+            del result["hard_percent"]
         return result
+
+    @property
+    def is_pointer(self) -> bool:
+        return self.answer_format in pointer.FORMATS
+
+    @property
+    def vocab_size(self) -> int:
+        return pointer.VOCAB_SIZE if self.is_pointer else len(VOCAB)
+
+    @property
+    def buckets(self) -> tuple[int, ...]:
+        return pointer.HOPS if self.is_pointer else tuple(range(self.digits + 1))
 
     @property
     def applications(self) -> int:
@@ -97,11 +121,13 @@ class TrainConfig:
     @property
     def length(self) -> int:
         """Tokens per training example in this answer format."""
+        if self.is_pointer:
+            return pointer.length(self.answer_format == "trace")
         return input_length(self.digits, self.answer_format)
 
     @property
     def plain_length(self) -> int:
-        return input_length(self.digits, "plain")
+        return pointer.PROMPT if self.is_pointer else input_length(self.digits, "plain")
 
     @property
     def steps(self) -> int:
@@ -129,6 +155,8 @@ def run_name(config: TrainConfig) -> str:
         name += f"-{config.placement}"
     if config.hard_mix:
         name += "-hardmix"
+    if config.hard_percent is not None:
+        name += f"-mix{config.hard_percent}"
     if config.record_validation_outcomes:
         name += "-cost95"
     if config.data_seed != config.init_seed:
@@ -153,7 +181,7 @@ def training_flops(config: TrainConfig) -> float:
     """Approximate: 3 x forward matmul FLOPs. Ignores norms, softmax, biases, embeddings."""
     length = config.length
     applications = config.applications
-    forward = (2 * (applications * 12 * config.width**2 + config.width * len(VOCAB))
+    forward = (2 * (applications * 12 * config.width**2 + config.width * config.vocab_size)
                + applications * 4 * length * config.width)
     return 3.0 * forward * length * config.batch_size * config.steps
 
@@ -235,7 +263,8 @@ def initial_state(config: TrainConfig,
                   device: torch.device) -> tuple[LoopedTransformer, random.Random]:
     """Weights depend only on init_seed; the stream of training batches only on data_seed."""
     torch.manual_seed(config.init_seed)
-    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops, config.placement)
+    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops, config.placement,
+                              config.vocab_size)
     return model.to(device), random.Random(f"train:{config.digits}:{config.data_seed}")
 
 
@@ -251,8 +280,12 @@ class _CudaGraphStep:
                  running_loss: torch.Tensor) -> None:
         self.model = model
         self.running_loss = running_loss
-        self.inputs, self.targets = to_tensors(
-            [Problem(0, 0, config.digits)] * config.batch_size, device, config.answer_format)
+        if config.is_pointer:
+            self.inputs = torch.zeros((config.batch_size, config.length), dtype=torch.long, device=device)
+            self.targets = torch.zeros_like(self.inputs)
+        else:
+            self.inputs, self.targets = to_tensors(
+                [Problem(0, 0, config.digits)] * config.batch_size, device, config.answer_format)
         self.lr = torch.tensor(config.lr, device=device)
         self.optimizer = torch.optim.AdamW(model.parameters(), lr=self.lr,
                                           weight_decay=config.weight_decay, capturable=True)
@@ -323,9 +356,13 @@ def validation_prefix(config: TrainConfig, device: torch.device, checkpoints: in
 
 def _train(config: TrainConfig, output: Path | None, device: torch.device,
            log: Callable[[str], None], *, prefix: int) -> dict:
-    validation = evaluation_set("validation", config.digits, config.eval_per_bucket)
+    validation = {} if config.is_pointer else evaluation_set("validation", config.digits, config.eval_per_bucket)
     model, rng = initial_state(config, device)
-    hard_rng = random.Random(f"hard:{config.digits}:{config.data_seed}") if config.hard_mix else None
+    percent = 25 if config.hard_mix else config.hard_percent
+    hard_rng = random.Random(f"hard:{config.digits}:{config.data_seed}") if percent else None
+    reserved = 0
+    counts = {str(k): 0 for k in config.buckets}
+    traversed = {str(k): 0 for k in range(2, config.digits)}
     optimizer = (None if config.cuda_graph else torch.optim.AdamW(
         model.parameters(), lr=config.lr, weight_decay=config.weight_decay))
     parameters = sum(p.numel() for p in model.parameters())
@@ -372,19 +409,33 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
         if optimizer is not None:
             for group in optimizer.param_groups:
                 group["lr"] = learning_rate(config, step)
-        if pool is None:
-            problems = [sample_train(rng, config.digits, config.max_cascade)
-                        for _ in range(config.batch_size)]
-            if hard_rng is not None:
-                # Keep the other 75% aligned with the paired uniform-data stream.
-                count = config.batch_size // 4
-                problems[-count:] = [sample_hard_train(hard_rng, config.digits) for _ in range(count)]
+        if config.is_pointer:
+            walks = [pointer.sample(rng) for _ in range(config.batch_size)]
+            for walk in walks:
+                counts[str(walk.hops)] += 1
+            inputs, targets = pointer.tensors(walks, device, config.answer_format == "trace")
         else:
-            indices = [rng.randrange(len(pool)) for _ in range(config.batch_size)]
-            for index in indices:
-                pool_used[index] = 1
-            problems = [pool[index] for index in indices]
-        inputs, targets = to_tensors(problems, device, config.answer_format)
+            if pool is None:
+                problems = [sample_train(rng, config.digits, config.max_cascade)
+                            for _ in range(config.batch_size)]
+                if hard_rng is not None and percent:
+                    # Cumulative quotas represent 1% even when a batch has fewer than 100 draws.
+                    count = step * config.batch_size * percent // 100 - reserved
+                    if count:
+                        problems[-count:] = [sample_hard_train(hard_rng, config.digits) for _ in range(count)]
+                        reserved += count
+                if config.hard_percent is not None:
+                    for problem in problems:
+                        k = problem.cascade
+                        counts[str(k)] += 1
+                        if 2 <= k < config.digits and problem.ripple == k:
+                            traversed[str(k)] += 1
+            else:
+                indices = [rng.randrange(len(pool)) for _ in range(config.batch_size)]
+                for index in indices:
+                    pool_used[index] = 1
+                problems = [pool[index] for index in indices]
+            inputs, targets = to_tensors(problems, device, config.answer_format)
         if graph_step is not None:
             graph_step(inputs, targets, learning_rate(config, step))
         else:
@@ -404,8 +455,11 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
                 raise DivergedError(f"Non-finite training loss by step {step}")
             running_loss.zero_()
             losses = 0
-            scores = score_buckets(model, validation, device,
-                                   answer_format=config.answer_format)
+            if config.is_pointer:
+                scores = pointer.score(model, pointer.evaluation("validation", config.eval_per_bucket, EVAL_SEED),
+                                       device, config.answer_format == "trace")
+            else:
+                scores = score_buckets(model, validation, device, answer_format=config.answer_format)
             history.append({
                 "step": step,
                 "block_steps": round(step * config.applications * config.length
@@ -448,6 +502,10 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
     if pool is not None:
         result.update(data_setup_seconds=data_setup_seconds, data_pool_sha256=pool_hash,
                       data_pool_unique_seen=sum(pool_used), data_pool_cascades=pool_cascades)
+    if config.hard_percent is not None:
+        result.update(reserved_draws=reserved, training_cascades=counts, training_ripples=traversed)
+    if config.is_pointer:
+        result["training_hops"] = counts
     write_json(output / "metrics.json", result)
     return result
 
@@ -467,7 +525,8 @@ def load_run(run: Path, device: torch.device) -> tuple[TrainConfig, LoopedTransf
     if checkpoint.get("version") != 1:
         raise ValueError(f"Unsupported checkpoint version in {run}")
     config = TrainConfig(**checkpoint["config"])
-    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops, config.placement)
+    model = LoopedTransformer(config.width, config.heads, config.blocks, config.loops, config.placement,
+                              config.vocab_size)
     model.load_state_dict(checkpoint["model"])
     return config, model.to(device)
 
@@ -480,13 +539,19 @@ def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
     if path.exists() and not force:
         raise FileExistsError(f"{path} exists; pass --force to replace it")
     config, model = load_run(run, device)
-    buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
+    counts = loops or [config.loops]
+    if config.is_pointer:
+        walks = pointer.evaluation(split, per_bucket, eval_seed)
+        results = {str(n): pointer.score(model, walks, device, config.answer_format == "trace", n)
+                   for n in counts}
+    else:
+        buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
+        results = {str(n): score_buckets(model, buckets, device, n, config.answer_format) for n in counts}
     write_json(path, {
         "split": split, "per_bucket": per_bucket, "eval_seed": eval_seed,
         "trained_loops": config.loops,
         "checkpoint_sha256": hashlib.sha256((run / "checkpoint.pt").read_bytes()).hexdigest(),
-        "results": {str(count): score_buckets(model, buckets, device, count, config.answer_format)
-                    for count in (loops or [config.loops])},
+        "results": results,
     })
     return path
 
@@ -498,12 +563,17 @@ def evaluate_losses(run: Path, split: str, device: torch.device, per_bucket: int
     if path.exists():
         raise FileExistsError(f"{path} exists; delete it deliberately to rescore")
     config, model = load_run(run, device)
-    buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
+    if config.is_pointer:
+        losses = pointer.losses(model, pointer.evaluation(split, per_bucket, eval_seed), device,
+                                config.answer_format == "trace")
+    else:
+        buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
+        losses = bucket_losses(model, buckets, device, answer_format=config.answer_format)
     write_json(path, {
         "split": split, "per_bucket": per_bucket, "eval_seed": eval_seed,
         "trained_loops": config.loops,
         "checkpoint_sha256": hashlib.sha256((run / "checkpoint.pt").read_bytes()).hexdigest(),
-        "losses": bucket_losses(model, buckets, device, answer_format=config.answer_format),
+        "losses": losses,
     })
     return path
 

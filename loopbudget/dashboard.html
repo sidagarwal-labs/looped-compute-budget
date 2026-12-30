@@ -222,9 +222,18 @@ function chart(series, o = {}) {
 
 function cascadeChart(history, o = {}) {
   if (!history.length) return chart([], o);
+  const kind = "0" in history[0].validation ? "cascade" : "hops";
   return chart(Object.keys(history[0].validation).map((k, i) => ({
-    name: `cascade ${k}`, color: COLORS[i], points: history.map((h) => [h.step, h.validation[k]])})),
+    name: `${kind} ${k}`, color: COLORS[i % COLORS.length], points: history.map((h) => [h.step, h.validation[k]])})),
     {ymin: 0, ymax: 1, percent: true, ...o});
+}
+
+function trainingData(r) {
+  if (r.format === "pointer" || r.format === "trace") return "32-node maps";
+  const pool = r.pool || r.train_pool_size;
+  if (pool) return `${pool.toLocaleString()} pairs`;
+  if (r.hard_percent >= 0) return `${r.hard_percent}% targeted`;
+  return r.hard_mix ? "25% hard mix" : "Online uniform";
 }
 
 /* Overview */
@@ -251,22 +260,23 @@ function renderCampaign() {
   const status = {training: "Training", checking: "Checking", waiting: "Waiting", paused: "Paused",
     stopped: "Stopped", done: "Complete", unverified: "Check supervisor"}[c.status];
   const tone = {checking: "running", paused: "waiting", stopped: "failed", unverified: "failed"}[c.status] || c.status;
-  const title = c.scale ? "Factory · Placement and scale" : c.factory ? "Factory · Lower-rate controls"
+  const title = c.coverage ? "Factory · Coverage and transfer" : c.scale ? "Factory · Placement and scale" : c.factory ? "Factory · Lower-rate controls"
     : `Scaling campaign${c.continuous ? " · Continuous" : ""}`;
   let html = `<div class="campaign-head"><strong>${title}</strong>`
     + `<span class="badge ${esc(tone)}">${esc(status)}</span></div>`;
   if (q) {
     const label = round ? `Round ${round.number}` : `Up next: Round ${last.number + 1}`;
     html += `<h2>${esc(label)} · ${esc(c.title || axes[q.axis] || q.axis)}</h2>`
-      + `<div class="muted">${esc(q.digits)}-digit addition · ${esc(q.budget.toLocaleString())} reference block-steps</div>`;
+      + `<div class="muted">${q.axis === "pointer" ? "1–16 hops" : `${esc(q.digits)}-digit addition`} · ${esc(q.budget.toLocaleString())} reference block-steps</div>`;
   }
   if (c.reason) html += `<p>${esc(c.reason)}</p>`;
   if (round) {
     const job = S.pipelines.find(p => p.name === "campaign")?.active[0];
-    const models = ["reference", "candidate"].map((key) => {
+    const models = Object.keys(round.arms).map((key) => {
       const a = round.arms[key], active = round.active_arm === key;
-      const data = a.pool ? `${a.pool.toLocaleString()} pairs` : a.hard_mix ? "25% hard mix" : "Online uniform";
-      return `<div class="model${active ? " active" : ""}"><span class="small muted">${key === "reference" ? "Reference" : "Candidate"}</span>`
+      const label = {reference: "Reference", candidate: "Candidate", control: "Control"}[key];
+      const data = a.format === "trace" ? "Written path" : trainingData(a);
+      return `<div class="model${active ? " active" : ""}"><span class="small muted">${esc(label)}</span>`
         + (active ? ' <span class="small training">· training now</span>' : "")
         + (a.order ? `<b>${esc(a.placement)} · <code>${esc(a.order)}</code></b>`
           + `<div>${esc(a.blocks)} stored · ${esc(a.order.length)} applied · ${esc(data)}</div>`
@@ -403,7 +413,7 @@ function pipelineCard(p) {
       + `<div class="bar"><div style="width:${(100 * (c.progress ?? 0)).toFixed(1)}%"></div></div>`
       + `<div class="small muted">${progressText(c)} · elapsed ${dur(c.elapsed_seconds)}`
       + (c.eta_seconds != null ? ` · run ends ≈ ${clock(S.now, c.eta_seconds)} (in ${dur(c.eta_seconds)})` : "") + "</div>"
-      + (c.starting ? "" : cascadeChart(c.history, {height: jobs.length > 1 ? 110 : 150, xmax: c.steps, title: "validation accuracy (%) by carry cascade"}));
+      + (c.starting ? "" : cascadeChart(c.history, {height: jobs.length > 1 ? 110 : 150, xmax: c.steps, title: "validation accuracy (%) by difficulty"}));
   }
   const quiet = p.quiet_minutes < 1 ? "just now" : `${dur(60 * p.quiet_minutes)} ago`;
   const campaign = p.name === "campaign" && S.campaign?.current;
@@ -424,7 +434,7 @@ function armRows(rows) {
   const arms = new Map();
   for (const r of rows) {
     const key = [r.group, r.blocks, r.loops, r.budget, r.lr, r.format, r.train_max_cascade,
-      r.width, r.heads, r.digits, r.train_pool_size, r.cuda_graph, r.placement, r.hard_mix].join("|");
+      r.width, r.heads, r.digits, r.train_pool_size, r.cuda_graph, r.placement, r.hard_mix, r.hard_percent].join("|");
     if (!arms.has(key)) arms.set(key, []);
     arms.get(key).push(r);
   }
@@ -476,15 +486,16 @@ function renderRuns() {
   const rows = filteredRows();
   $("f-count").textContent = `${rows.length} ${$("f-arms").checked ? "arms" : "runs"}`;
   const cascades = [...new Set(rows.flatMap((r) => Object.keys(r.acc || {})))].sort((a, b) => +a - +b);
-  const columns = [...COLUMNS.slice(0, -2), ...cascades.map((k) => [`c${k}`, `c${k}`, "num"]), ...COLUMNS.slice(-2)];
+  const prefix = rows.every(r => r.digits === 0) ? "h" : rows.some(r => r.digits === 0) ? "c/h" : "c";
+  const columns = [...COLUMNS.slice(0, -2), ...cascades.map((k) => [`c${k}`, `${prefix}${k}`, "num"]), ...COLUMNS.slice(-2)];
   const head = "<tr>" + columns.map(([k, label, cls]) => `<th class="${cls || ""}" data-sort="${k}">${label}${sortKey === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
   const body = rows.map((r) => {
     const key = r.id ?? `arm:${r.members.join(",")}`;
     const cells = cascades.map((k) => `<td class="num" style="${heat(r.acc?.[k])}">${pct(r.acc?.[k])}</td>`).join("");
     const steps = r.status === "training" && r.step != null ? ` <span class="small">${Math.round(100 * r.step / r.steps)}%</span>` : "";
     return `<tr class="row ${selected === key ? "sel" : ""}" data-key="${esc(key)}">`
-      + `<td>${esc(r.group)}</td><td>${esc(r.name)}</td><td class="num">${r.width}</td><td class="num">${r.digits}</td>`
-      + `<td class="num">${r.train_pool_size ? r.train_pool_size.toLocaleString() : r.hard_mix ? "25% hard" : "online"}</td><td class="num">${armLabel(r)}</td>`
+      + `<td>${esc(r.group)}</td><td>${esc(r.name)}</td><td class="num">${r.width}</td><td class="num">${r.digits || "–"}</td>`
+      + `<td class="num">${esc(trainingData(r))}</td><td class="num">${armLabel(r)}</td>`
       + `<td class="num">${r.budget.toLocaleString()}</td><td class="num">${r.lr}</td>`
       + `<td>${esc(r.format)}${r.train_max_cascade != null ? ` ≤c${r.train_max_cascade}` : ""}</td>`
       + `<td class="num">${esc(r.seed)}</td><td class="${r.status}">${r.status}${steps}</td>${cells}`
@@ -514,23 +525,24 @@ function runDetail(d) {
   let html = `<h3>${esc(d.id)} <span class="badge ${r.status}">${r.status}</span></h3>`;
   const facts = [["blocks / passes", armLabel(r)], ["budget (block-steps)", r.budget?.toLocaleString()],
     ["optimizer steps", r.steps?.toLocaleString()], ["learning rate", r.lr], ["seed", r.seed],
-    ["answer format", r.format], ["trained on cascades", r.train_max_cascade != null ? `0–${r.train_max_cascade}` : "all"],
-    ["width / heads / digits", `${r.width} / ${r.heads} / ${r.digits}`],
-    ["training data", r.train_pool_size ? r.train_pool_size.toLocaleString() : r.hard_mix ? "25% hard mix" : "online"],
+    ["answer format", r.format], ["trained on cascades", !r.digits ? null : r.train_max_cascade != null ? `0–${r.train_max_cascade}` : "all"],
+    ["width / heads / digits", `${r.width} / ${r.heads} / ${r.digits || "–"}`],
+    ["training data", trainingData(r)],
     ["sampled examples", r.sampled_examples?.toLocaleString()],
     ["estimated training FLOPs", r.approx_training_flops?.toExponential(3)],
     ["training mode", r.cuda_graph ? "CUDA graph" : "eager"],
     ["batch size", c.batch_size], ["parameters", d.parameters?.toLocaleString()], ["train time", dur(r.train_seconds)]];
   html += `<table class="kv">${facts.filter((f) => f[1] != null && f[1] !== "").map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
   if (d.live) html += `<p class="small training">Training: curves come from the pipeline log (2-decimal accuracies).</p>`;
-  html += cascadeChart(d.history, {title: "validation accuracy (%) by carry cascade"});
+  const bucket = r.digits === 0 ? "h" : "c";
+  html += cascadeChart(d.history, {title: "validation accuracy (%) by difficulty"});
   html += chart([{name: "training loss", color: "#ff7b72", points: d.history.map((h) => [h.step, h.train_loss])}], {log: true, height: 140, title: "training loss (log scale)"});
   if (d.test) {
-    html += `<h3 style="margin-top:12px">Test (scored once)</h3><table><tr>${Object.keys(d.test.buckets).map((k) => `<th class="num">c${k}</th>`).join("")}<th class="num">macro</th></tr>`
+    html += `<h3 style="margin-top:12px">Test (scored once)</h3><table><tr>${Object.keys(d.test.buckets).map((k) => `<th class="num">${bucket}${k}</th>`).join("")}<th class="num">macro</th></tr>`
       + `<tr>${Object.values(d.test.buckets).map((v) => `<td class="num" style="${heat(v)}">${pct(v)}</td>`).join("")}<td class="num">${pct(d.test.macro)}</td></tr></table>`;
   }
   if (d.depth) {
-    html += `<h3 style="margin-top:12px">Test-time loops (exploratory)</h3><table><tr><th>loops</th>${Object.keys(Object.values(d.depth)[0].buckets).map((k) => `<th class="num">c${k}</th>`).join("")}<th class="num">macro</th></tr>`
+    html += `<h3 style="margin-top:12px">Test-time loops (exploratory)</h3><table><tr><th>loops</th>${Object.keys(Object.values(d.depth)[0].buckets).map((k) => `<th class="num">${bucket}${k}</th>`).join("")}<th class="num">macro</th></tr>`
       + Object.entries(d.depth).sort((a, b) => a[0] - b[0]).map(([n, s]) => `<tr><td>${n}</td>${Object.values(s.buckets).map((v) => `<td class="num" style="${heat(v)}">${pct(v)}</td>`).join("")}<td class="num">${pct(s.macro)}</td></tr>`).join("") + "</table>";
   }
   return html;
@@ -538,7 +550,7 @@ function runDetail(d) {
 
 function armDetail(details) {
   const first = S.runs.find((x) => x.id === details[0]?.id) || {};
-  let html = `<h3>${esc(first.group)} · w${first.width} · ${first.digits} digits · ${first.hard_mix ? "25% hard mix" : first.train_pool_size || "online"} · ${armLabel(first)} · ${first.budget?.toLocaleString()} · lr ${first.lr} · ${esc(first.format)}</h3>`;
+  let html = `<h3>${esc(first.group)} · w${first.width} · ${esc(trainingData(first))} · ${armLabel(first)} · ${first.budget?.toLocaleString()} · lr ${first.lr} · ${esc(first.format)}</h3>`;
   html += chart(details.map((d, i) => ({name: d.id.split("-").find((p) => /^s\d+$/.test(p)) || d.id, color: COLORS[i % COLORS.length],
     points: d.history.map((h) => [h.step, mean(Object.values(h.validation))])})), {ymin: 0, ymax: 1, percent: true, title: "validation macro accuracy (%) by seed"});
   const finished = details.filter((d) => d.history.length);
@@ -546,7 +558,7 @@ function armDetail(details) {
     const steps = finished[0].history.map((h) => h.step);
     const same = finished.filter((d) => d.history.length === steps.length);
     const avg = steps.map((s, j) => ({step: s, validation: Object.fromEntries(Object.keys(same[0].history[0].validation).map((k) => [k, mean(same.map((d) => d.history[j].validation[k]))]))}));
-    html += cascadeChart(avg, {title: `mean validation accuracy (%) by cascade, ${same.length} seeds`});
+    html += cascadeChart(avg, {title: `mean validation accuracy (%) by difficulty, ${same.length} seeds`});
   }
   html += `<p class="small muted">Click a seed in the table (turn off "mean over seeds") for its full detail.</p>`;
   return html;

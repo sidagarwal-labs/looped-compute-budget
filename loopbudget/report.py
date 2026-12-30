@@ -38,7 +38,7 @@ def collect(path: Path, split: str) -> list[dict]:
                     "parameters": metrics["parameters"],
                     "width": config["width"], "heads": config["heads"], "digits": config["digits"],
                     "train_pool_size": config.get("train_pool_size", 0),
-                    **{k: config[k] for k in ("placement", "hard_mix") if k in config},
+                    **{k: config[k] for k in ("placement", "hard_mix", "hard_percent") if k in config},
                     "answer_format": config.get("answer_format", "plain"),
                     "cuda_graph": config.get("cuda_graph", False),
                     "sampled_examples": metrics.get(
@@ -53,7 +53,7 @@ def collect(path: Path, split: str) -> list[dict]:
 def write_csv(rows: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as file:
-        extra = [k for k in ("placement", "hard_mix") if any(k in row for row in rows)]
+        extra = [k for k in ("placement", "hard_mix", "hard_percent") if any(k in row for row in rows)]
         writer = csv.DictWriter(file, fieldnames=FIELDS + extra)
         writer.writeheader()
         writer.writerows(rows)
@@ -62,15 +62,18 @@ def write_csv(rows: list[dict], path: Path) -> None:
 def _setting(row: dict) -> tuple:
     return (row["width"], row["heads"], row["digits"], row.get("train_pool_size", 0),
             row.get("answer_format", "plain"), row.get("cuda_graph", False),
-            row.get("placement", "whole"), row.get("hard_mix", False))
+            row.get("placement", "whole"), row.get("hard_mix", False), row.get("hard_percent", -1))
 
 
 def _setting_label(setting: tuple) -> str:
-    width, heads, digits, pool, answer_format, graph, placement, hard_mix = setting
+    width, heads, digits, pool, answer_format, graph, placement, hard_mix, percent = setting
     data = f"pool {pool:,}" if pool else "25% hard mix" if hard_mix else "online"
+    if percent >= 0:
+        data = f"{percent}% hard mix"
     mode = "graph" if graph else "eager"
     suffix = "" if placement == "whole" else f", {placement} half"
-    return f"w{width} h{heads} d{digits}, {data}, {answer_format}, {mode}{suffix}"
+    task = f"d{digits}" if digits else "32-node walk"
+    return f"w{width} h{heads} {task}, {data}, {answer_format}, {mode}{suffix}"
 
 
 def _grouped(rows: list[dict]) -> dict[tuple, dict[int, list[float]]]:
@@ -88,8 +91,11 @@ def table(rows: list[dict]) -> str:
     `macro` is the mean over cascade lengths, the learning-rate selection criterion."""
     groups = _grouped(rows)
     cascades = sorted({row["cascade"] for row in rows})
+    label = "hops" if all(row["digits"] == 0 for row in rows) else "cascade"
+    if label == "cascade" and any(row["digits"] == 0 for row in rows):
+        raise ValueError("Summarize addition and pointer runs separately")
     lines = ["| budget | blocks x loops | eval loops | lr | seeds | setup | "
-             + " | ".join(f"cascade {c}" for c in cascades) + " | macro |",
+             + " | ".join(f"{label} {c}" for c in cascades) + " | macro |",
              "|" + " --- |" * (7 + len(cascades))]
     for (budget, blocks, loops, eval_loops, lr, setting), by_cascade in sorted(groups.items()):
         cells = []
@@ -125,11 +131,11 @@ def plot(rows: list[dict], output: Path) -> None:
             errors = [100 * statistics.stdev(by_cascade[c]) if len(by_cascade[c]) > 1 else 0
                       for c in cascades]
             label = f"{blocks} blocks x {loops} loop{'s' if loops != 1 else ''}" + (f", lr {lr:g}" if several_lrs else "")
-            if several_settings or setting[-2:] != ("whole", False):
+            if several_settings or setting[-3:] != ("whole", False, -1) or not setting[2]:
                 label += ", " + _setting_label(setting)
             axis.errorbar(cascades, means, yerr=errors, marker="o", capsize=3, label=label)
         axis.set_title(f"Budget {budget:,} block-steps")
-        axis.set_xlabel("Carry cascade length")
+        axis.set_xlabel("Carry cascade length" if rows[0]["digits"] else "Pointer hops")
         axis.grid(True, alpha=0.3)
     axes[0][0].set_ylabel("Exact-answer accuracy (%)")
     axes[0][0].set_ylim(-3, 103)
@@ -154,6 +160,10 @@ def plot_curves(path: Path, output: Path) -> None:
         config = metrics["config"]
         key = (config["budget"], config["blocks"], config["loops"], config["lr"], _setting(config))
         curves[key].append(metrics["history"])
+    tasks = {bool(key[4][2]) for key in curves}
+    if len(tasks) != 1:
+        raise ValueError("Plot addition and pointer runs separately")
+    addition = tasks.pop()
     budgets = sorted({key[0] for key in curves})
     several_lrs = len({key[3] for key in curves}) > 1
     several_settings = len({key[4] for key in curves}) > 1
@@ -169,13 +179,13 @@ def plot_curves(path: Path, output: Path) -> None:
                 continue
             points = range(min(len(history) for history in histories))
             x = [histories[0][i]["block_steps"] for i in points]
-            easy = [100 * statistics.mean(h[i]["validation"]["0"] for h in histories)
+            easy = [100 * statistics.mean(h[i]["validation"]["0" if addition else "1"] for h in histories)
                     for i in points]
             hard = [100 * statistics.mean(
                         statistics.mean(v for k, v in h[i]["validation"].items() if int(k) >= 2)
                         for h in histories) for i in points]
             label = f"{blocks}x{loops} ({len(histories)} seeds)" + (f", lr {lr:g}" if several_lrs else "")
-            if several_settings or setting[-2:] != ("whole", False):
+            if several_settings or setting[-3:] != ("whole", False, -1) or not addition:
                 label += ", " + _setting_label(setting)
             style = {"color": colors[(blocks, loops, setting)], "linestyle": styles[lr],
                      "marker": "o", "markersize": 3, "label": label}
@@ -183,8 +193,8 @@ def plot_curves(path: Path, output: Path) -> None:
             axes[1][column].plot(x, hard, **style)
         axes[0][column].set_title(f"Budget {budget:,} block-steps")
         axes[1][column].set_xlabel("Block-steps trained")
-    axes[0][0].set_ylabel("Validation accuracy, cascade 0 (%)")
-    axes[1][0].set_ylabel("Validation accuracy, cascades >= 2 (%)")
+    axes[0][0].set_ylabel("Validation accuracy, cascade 0 (%)" if addition else "One-hop accuracy (%)")
+    axes[1][0].set_ylabel("Validation accuracy, cascades >= 2 (%)" if addition else "Multi-hop accuracy (%)")
     for axis in axes.flat:
         axis.grid(True, alpha=0.3)
         axis.set_ylim(-3, 103)

@@ -9,7 +9,7 @@ import re
 import subprocess
 import tempfile
 
-from loopbudget import campaign, factory, frontier
+from loopbudget import campaign, coverage, factory, frontier
 
 
 REPO = f"https://github.com/{factory.ORDER['repository']}"
@@ -90,7 +90,11 @@ def publish(root: Path, through: int) -> None:
 
     git = partial(command, "git", "--no-pager", cwd=root)
     parent = synced_main(root)
-    files = ["results/campaign/scale.md" if scale else "results/campaign/factory.md"]
+    if through > coverage.AFTER and (root / "results" / "campaign" / "coverage.json").is_file():
+        first = coverage.AFTER + 1
+        files = ["results/campaign/coverage.md"]
+    else:
+        files = ["results/campaign/scale.md" if scale else "results/campaign/factory.md"]
     for number in range(first, through + 1):
         files.extend(f"results/campaign/round-{number:02}/{name}.json" for name in ("plan", "selection", "complete"))
     if any(not (root / path).is_file() or (root / path).resolve() != root / path for path in files):
@@ -110,7 +114,7 @@ def publish(root: Path, through: int) -> None:
 def published_scale(root: Path) -> tuple[str, int]:
     """Follow successful pushes only, not the working copy or an unpushed result."""
     release = command("git", "--no-pager", "log", "-1", "--format=%H %s", "refs/remotes/origin/main",
-                      "--", "results/campaign/scale.md", cwd=root)
+                      "--", "results/campaign/scale.md", "results/campaign/coverage.md", cwd=root)
     match = re.fullmatch(r"([0-9a-f]{40}) Publish verified factory results through round (\d+)", release)
     if not match or not frontier.AFTER < int(match[2]) <= frontier.AFTER + campaign.MAX_ROUNDS:
         raise ValueError("Expected a published placement and scale report")

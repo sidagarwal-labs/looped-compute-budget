@@ -1,61 +1,58 @@
 # Looped Compute Budget
 
-**Goal: discover and test a scaling rule for looped Transformers.** Can the length of a
-carry chain predict when reusing layers beats taking more optimizer steps at fixed compute?
+**When is reusing Transformer layers worth more than taking additional optimizer steps?**
+I train small causal Transformers from scratch on one RTX 2070. The goal is a rule
+that predicts which choice wins on a new problem, not just a curve that fits old runs.
 
-I train small causal Transformers from scratch on one RTX 2070. Addition lets me compare
-**explicit steps** (writing carries as tokens) with **latent steps** (reusing layers).
-Hard cases allow carries to travel across several columns. Accuracy requires the entire answer to match.
+[Next study](docs/coverage-transfer.md) · [Latest comparison](#latest-factory-comparison) · [Research log](docs/log.md) · [Run a model](#quick-start)
 
-[Latest factory report](results/campaign/scale.md) · [Research log](docs/log.md) · [Run a model](#quick-start)
+## Our strongest finding: which examples the model sees matters
 
-**When accuracy saturates:** [compute to 95%](docs/scaling-campaign.md#h20-compute-to-95)
-compares 1, 2, 3 and 5 passes on 8-, 12- and 16-digit sums at the same training mix.
-It separates possible carry chains from those a carry actually traverses.
+Replacing a quarter of random training examples with difficult carry patterns improved
+exact-answer accuracy in **all 15 paired tests** at matched compute within each row.
 
-## Does the best loop count grow with compute?
+| Addition | Random training | 25% targeted | Gain on hard test cases |
+| --- | ---: | ---: | ---: |
+| [8 digits](results/campaign/round-44/complete.json) | 59.9% | 100% | +40.1 points |
+| [12 digits](results/campaign/round-60/complete.json) | 62.2% | 100% | +37.8 points |
+| [16 digits](results/campaign/round-70/complete.json) | 38.7% | 97.7% | +59.0 points |
 
-On eight-digit addition, **one pass minimized hard-case loss at the two smallest budgets**.
-At 192,000 block-steps (layers applied per update × updates), two passes reached **97.6%**
-hard-case accuracy versus **70.6%** for one, despite getting half as many optimizer updates.
-
-Across a 16× increase in training compute, the [registered fit](results/experiment-11/analysis.md)
-gave **L\* ∝ compute<sup>0.483</sup>**, where L\* is the loss-minimizing number of passes. The fitted
-optimum rose from 1 to 3.49. The best **measured** counts were **1, 1, 2, 2, 2**.
-Without interpolation the exponent drops to 0.30. With one model size (400,141 parameters) and two seeds, this is a
-[candidate relationship](results/experiment-11/robustness.md), not a universal scaling law.
-
-![Hard loss and accuracy by loop count, and fitted optimal passes at five compute budgets](results/experiment-11/isoflop.png)
+Five fresh paired seeds per row, separately trained lengths. Learning rates matched
+at 12 and 16 digits, not at eight. Weighted like ordinary random 16-digit sums, both
+models scored about 99.7%. On the [subset where a carry actually crossed 8–15 columns](docs/coverage-transfer.md#historical-check),
+they scored **20.2% vs. 97.1%**. That last breakdown is exploratory.
 
 ## What else held up?
 
-- **The budget matters.** On hard four-digit sums, [one pass won at 24,000 block-steps](docs/experiment-7.md).
-  At [96,000](docs/experiment-8.md), three passes beat one in all five fresh seed pairs:
-  **95.4% vs. 82.1%** (+13.3 points; paired 95% interval +4.2 to +22.4).
-- **The answer format matters.** [Writing carries or reversing the sum](docs/experiment-3.md)
-  reached **100%** at 48,000 block-steps on four digits, even on carry patterns withheld from training.
-- **Depth helped more consistently than weight sharing.** In [comparisons that passed the learning check](results/campaign/factory.md),
-  the recurrent model beat a wider, shallower model on hard accuracy in **24/25** eight-digit
-  and **15/15** twelve-digit seed pairs. Against eight independent layers at the same depth,
-  it won only **18/35** and **8/20**.
-- **More loops can hurt.** In a [separate 768,000 block-step sweep](results/experiment-12/analysis.md),
-  eight passes led at **95.25%** hard accuracy; sixteen scored **40.67%**.
+- **Loops need enough budget.** On four-digit sums [one pass won at 24k block-steps](docs/experiment-7.md).
+  At [96k](docs/experiment-8.md), three beat one **95.4% to 82.1%** across five fresh seeds.
+- **Depth helped more consistently than sharing.** In [comparisons that passed the learning check](results/campaign/factory.md),
+  recurrent models beat wider, shallower models in 39/40 accuracy pairs, but equally deep
+  independent layers in only 26/55. [No loop location consistently won](results/campaign/scale.md).
+- **Bigger was not reliably better.** At equal updates, widening a 0.40M model to 6.32M
+  parameters cost about 16× the compute and scored 60.2% instead of 84.1%. In a
+  [separate fixed-budget sweep](results/experiment-12/analysis.md), eight passes led at 95.3%; sixteen scored 40.7%.
+- **Representation matters.** [Written carries or reversed sums](docs/experiment-3.md)
+  reached 100% on four digits at 48k block-steps, even on withheld carry patterns.
 
-## Where should the loop go?
+## Is there a scaling law?
 
-[Rounds 39–40](results/campaign/scale.md) used the same five seeds, eight-digit examples,
-796,685 parameters and 24,000 updates. Each letter is one stored block; each row applies eight.
+**Not yet.** Across 16× more compute, [one eight-digit study](results/experiment-11/analysis.md)
+estimated optimal passes as **L\* ∝ compute<sup>0.483</sup>**. The measured winners were
+1, 1, 2, 2, 2 ([exponent 0.30 without interpolation](results/experiment-11/robustness.md)).
+With one model size and two seeds, the direction is better supported than the exponent.
 
-| Repeated region | Block order | Hard loss (nats/token) ↓ | Hard accuracy |
-| --- | --- | ---: | ---: |
-| Late | `ABCDCDCD` | 0.0307 | 92.1% |
-| Middle | `ABCBCBCD` | 0.1016 | 83.2% |
-| Whole stack | `ABCDABCD` | 0.1341 | 74.7% |
-| Early | `ABABABCD` | 0.1352 | 66.7% |
+![Hard loss and accuracy by loop count and estimated optimal passes at five budgets](results/experiment-11/isoflop.png)
 
-**No reliable winner.** Late reuse had the lowest mean loss, but beat middle in only three
-of five pairs. Neither late vs. middle nor whole vs. early met the
-[decision rule](docs/scaling-campaign.md#decision-and-measurement). These are arithmetic results, not evidence about language models in general.
+With targeted training, one pass used the least median compute to sustain 95% validation
+accuracy at each measured carry length on 12 and 16 digits. Our [registered test](docs/scaling-campaign.md#h20-compute-to-95)
+did not establish a special advantage for extra passes on longer carries.
+
+**Next hypothesis:** extra loops help less as rare cases become more familiar.
+Five passes beat three by [20.9 points with random training](results/campaign/round-56/complete.json)
+but [tied near 100% with targeted training](results/campaign/round-48/complete.json).
+Different seeds and the ceiling prevent a causal conclusion. The [new study](docs/coverage-transfer.md)
+tests four training mixtures, a 32-node pointer task and models from 0.80M to 3.17M parameters.
 
 ## Latest factory comparison
 
@@ -69,7 +66,7 @@ Validation screen only; no held-out result.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
-runs before [updating this section](docs/scaling-campaign.md#publishing-the-readme). [Study design](docs/scaling-campaign.md#placement-and-scale) ·
+runs before [updating this section](docs/scaling-campaign.md#publishing-the-readme). [Evidence](results/campaign/) ·
 [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
 ## Quick start
@@ -109,7 +106,8 @@ py -3.11 -m venv .venv
 | [13. Batch size](results/experiment-13/analysis.md) | Faster at equal draws? | Retained 64 |
 | [Rounds 1–5](results/campaign/analysis.md) | Width, depth and updates | Complete |
 | [Rounds 6–38](results/campaign/factory.md) | Shared or untied depth? | Mixed |
-| [Placement and scale](results/campaign/scale.md) | Where to loop as scale changes? | See verified comparisons |
+| [Rounds 39–72](results/campaign/scale.md) | Placement, coverage and compute to 95% | Closed after two time projections |
+| [Coverage and transfer](docs/coverage-transfer.md) | Do harder examples change the payoff from loops? | Registered after Round 72 |
 | [Synthesis](results/scaling/analysis.md) | Cross-experiment patterns | Descriptive |
 
 ### Fast feedback, not confirmation

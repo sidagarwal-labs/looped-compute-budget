@@ -23,7 +23,7 @@ CODE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_ROOT / "scripts"))
 
-from loopbudget import compute95, factory  # noqa: E402
+from loopbudget import compute95, coverage, factory  # noqa: E402
 from loopbudget.data import EVAL_SEED  # noqa: E402
 from loopbudget.train import (TrainConfig, environment, evaluate_losses, evaluate_run,  # noqa: E402
                               resolve_device, run_name, sweep, timestamped_log, training_flops)
@@ -154,14 +154,17 @@ def measured_row(run: Path, plan: dict, config: TrainConfig, record: dict, *, pi
     if not math.isfinite(wall) or wall < record["train_seconds"] or wall <= 0:
         raise ValueError(f"Invalid run timing for {run.name}")
     validation = validation_score(record, config)
-    hard = plan["primary_cascades"]
+    hard = plan["primary_hops"] if config.is_pointer else plan["primary_cascades"]
+    easy = "validation_one_hop" if config.is_pointer else "validation_c0"
     row = {"batch": config.batch_size, "seed": config.init_seed, "updates": config.steps,
            "draws": record["sampled_examples"], "estimated_flops": training_flops(config),
            "wall_seconds": wall, "train_seconds": record["train_seconds"],
            "examples_per_second": record["sampled_examples"] / wall,
            "peak_allocated_mib": record["peak_allocated_mib"],
-           "validation_c0": validation[0], "validation_hard": statistics.mean(validation[k] for k in hard),
+           easy: validation[config.buckets[0]], "validation_hard": statistics.mean(validation[k] for k in hard),
            "record_sha256": sha256(record["record_path"])}
+    if plan.get("policy") == coverage.POLICY:
+        row["exposure"] = coverage.exposure(config, record)
     scale = plan.get("selection_metric") == "validation_loss"
     if scale:
         if record["block_applications"] != config.applications:
@@ -190,7 +193,9 @@ def measured_row(run: Path, plan: dict, config: TrainConfig, record: dict, *, pi
                    test_loss=statistics.mean(losses[k] for k in hard),
                    test_sha256=sha256(run / "eval-test.json"),
                    loss_sha256=sha256(run / "eval-test-loss.json"))
-        if scale:
+        if config.is_pointer:
+            row["by_hop"] = {str(k): accuracy[k] for k in config.buckets}
+        elif scale:
             common = [k for k in hard if k <= 7]
             row.update(common_loss=statistics.mean(losses[k] for k in common),
                        common_accuracy=statistics.mean(accuracy[k] for k in common))

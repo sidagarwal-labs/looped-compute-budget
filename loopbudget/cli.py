@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 
+from loopbudget import pointer
 from loopbudget.analysis import evaluate_hypotheses, final_scores, report, select_learning_rates
 from loopbudget.data import ANSWER_FORMATS, EVAL_SEED, EVAL_SPLITS
 from loopbudget.explore import depth_table, onset_table, ripple_breakdown
@@ -15,24 +16,25 @@ from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_devi
 
 SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
           "evaluations", "eval_per_bucket", "train_max_cascade", "answer_format", "cuda_graph",
-          "train_pool_size", "placement", "hard_mix")
+          "train_pool_size", "placement", "hard_mix", "hard_percent")
 PER_RUN = ("blocks", "loops", "budget", "lr", "init_seed", "data_seed")
 HELP = {"budget": "training compute in block-steps = optimizer steps x applied depth "
                   "(at the plain answer length)",
         "placement": "repeat the entire stack or its early, middle or late half",
         "hard_mix": "replace one quarter of each online batch with cascade-balanced training pairs",
+        "hard_percent": "reserve 0, 1, 5 or 25 percent of online addition draws for difficult cascades",
         "final_lr": "learning rate at the last step, as a fraction of --lr",
         "warmup": "fraction of steps spent on linear warmup",
         "evaluations": "validation checkpoints spread evenly over training",
         "eval_per_bucket": "validation problems per cascade length",
         "train_max_cascade": "drop training problems with longer cascades; >= digits keeps all",
-        "answer_format": "plain, reversed (least significant digit first) or carries "
-                         "(carry bits, then the sum)",
+        "answer_format": "addition: plain, reversed or carries; with --digits 0: pointer (end node) or trace (path)",
         "cuda_graph": "capture the training step on CUDA (new experiments only; "
                       "uses capturable AdamW)",
         "train_pool_size": "unique unordered training pairs sampled with replacement; "
                            "0 keeps online sampling"}
-CHOICES = {"answer_format": ANSWER_FORMATS, "placement": PLACEMENTS}
+CHOICES = {"answer_format": (*ANSWER_FORMATS, *pointer.FORMATS), "placement": PLACEMENTS,
+           "hard_percent": (0, 1, 5, 25)}
 
 
 def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...]) -> None:
@@ -43,7 +45,8 @@ def _add_config_options(parser: argparse.ArgumentParser, names: tuple[str, ...])
             parser.add_argument("--" + name.replace("_", "-"), action="store_true",
                                 help=HELP[name] + f" (default: {default})")
             continue
-        parser.add_argument("--" + name.replace("_", "-"), type=type(default), default=default,
+        parser.add_argument("--" + name.replace("_", "-"), type=int if name == "hard_percent" else type(default),
+                            default=default,
                             choices=CHOICES.get(name),
                             help=HELP.get(name, "") + f" (default: {default})")
 

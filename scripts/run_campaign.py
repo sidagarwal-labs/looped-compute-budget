@@ -25,7 +25,7 @@ CODE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_ROOT / "scripts"))
 
-from loopbudget import campaign, compute95, factory, frontier  # noqa: E402
+from loopbudget import campaign, compute95, coverage, factory, frontier  # noqa: E402
 from loopbudget.train import TrainConfig, environment, resolve_device, run_name, timestamped_log  # noqa: E402
 import factory_review  # noqa: E402
 from run_experiment_6 import interval  # noqa: E402
@@ -47,6 +47,8 @@ WINDOW_CONTROLLER = "3118c9fbc1ec0129adb7cad506a5e01330e27bb3"
 FINAL_SHA256 = "cd61a6cf0f23fd59d4ee74fba57031b2ffea0cf0ec766b2e41e0f84f09281876"
 SCALE_CONTROLLER = "94037f2e549b7a686ad789341f002773b7aef442"
 PLACEMENT_PLAN_SHA256 = "48c393c5faa9b8117f86d35c2e19b1930cee1962185424371226d777f423de32"
+C95_CONTROLLER = "eedb3ce6dd25fb655290202e98562cf1d81d94d5"
+COST_STOP_SHA256 = "8260ceb48f9a5441e01f43686079ee3880bdffb3da0a987027f5ee9820953885"
 RECHECK_SECONDS = 30
 H19_AFTER = 41
 H19_DIGITS = (12, 16)
@@ -64,6 +66,9 @@ def continuation(root: Path) -> dict | None:
     timing = folder / "timing.json"
     scale = folder / "scale.json"
     target = folder / "c95.json"
+    transfer = folder / "coverage.json"
+    if transfer.exists() and not target.exists():
+        raise ValueError("Missing C95 policy for the coverage handoff")
     if target.exists() and not scale.exists():
         raise ValueError("Missing scale policy for the C95 handoff")
     if scale.exists() and not timing.exists():
@@ -140,11 +145,24 @@ def continuation(root: Path) -> dict | None:
                                "max_starts": campaign.MAX_ROUNDS, "end": campaign.END.isoformat()}):
             raise ValueError("Invalid C95 handoff after the placement comparison")
         change["c95_revision"] = revision
+    if transfer.exists():
+        receipt = read(transfer)
+        revision = receipt["controller_revision"]
+        stop = folder / f"round-{coverage.AFTER:02}" / "complete.json"
+        if (change["c95_revision"] != C95_CONTROLLER or not re.fullmatch("[0-9a-f]{40}", revision)
+                or revision in change.values() or sha256(stop) != COST_STOP_SHA256 or read(stop)["next"] is not None
+                or receipt != {"policy": coverage.POLICY, "order": factory.ORDER["ticket"],
+                               "after_round": coverage.AFTER, "parent_sha256": COST_STOP_SHA256,
+                               "previous_revision": C95_CONTROLLER, "controller_revision": revision,
+                               "max_starts": campaign.MAX_ROUNDS, "end": campaign.END.isoformat()}):
+            raise ValueError("Invalid coverage handoff after the reviewed cost stop")
+        change["coverage_revision"] = revision
     return change
 
 
 def controller(change: dict) -> str:
-    return (change.get("c95_revision") or change.get("scale_revision") or change.get("timing_revision")
+    return (change.get("coverage_revision") or change.get("c95_revision")
+            or change.get("scale_revision") or change.get("timing_revision")
             or change.get("factory_revision") or change["controller_revision"])
 
 
@@ -231,6 +249,10 @@ def direction(contrast: dict) -> str:
 
 
 def outcome(question: dict, rows: list[dict], seeds: list[int]) -> dict:
+    if question.get("grid") == "coverage":
+        result = coverage.outcome(question, rows, seeds)
+        result["interval"] = list(interval(result["paired_gaps"]))
+        return result
     arms = [{r["seed"]: r for r in rows if r["arm"] == arm} for arm in ("reference", "candidate")]
     if len(rows) != 2 * len(seeds) or any(sorted(arm) != seeds for arm in arms):
         raise ValueError("Missing or duplicate confirmation seeds")
@@ -356,7 +378,9 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
         finding = {"verdict": selection["skip"]}
     else:
         for i, seed in enumerate(plan["confirmation_seeds"]):
-            for arm in (("reference", "candidate") if i % 2 == 0 else ("candidate", "reference")):
+            arms = list(plan["arms"])
+            offset = i % len(arms)
+            for arm in arms[offset:] + arms[:offset]:
                 tests.append(trial(arm, selection["rates"][arm], seed, False))
         finding = outcome(registration["question"], tests, plan["confirmation_seeds"])
     if boundary is not None and count >= len(rows):
@@ -368,8 +392,9 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
 
 def register(origin: dict, history: list[dict], source: dict, slot: datetime, parent: str | None,
              *, smoke: bool = False, continuous: bool = False, agenda: bool = False,
-             timed: bool = False, scale: bool = False, c95: bool = False) -> dict:
-    question, reason = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95)
+             timed: bool = False, scale: bool = False, c95: bool = False, transfer: bool = False) -> dict:
+    question, reason = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95,
+                                              transfer=transfer)
     if question is None:
         raise ValueError(reason)
     number = len(history) + 1
@@ -382,8 +407,10 @@ def register(origin: dict, history: list[dict], source: dict, slot: datetime, pa
         prediction = "candidate"
     if question["axis"] in frontier.C95_PAIRS:
         prediction = "candidate" if question["axis"] == "c95-deep" else None
+    if transfer:
+        prediction = "candidate" if question.get("percent") == 0 else None
     return {"round": number, "slot": slot.isoformat(), "parent_sha256": parent,
-            **({"policy": frontier.C95_POLICY} if c95 else {}),
+            **({"policy": coverage.POLICY if transfer else frontier.C95_POLICY} if c95 else {}),
             **({"cadence": "continuous"} if continuous else {}),
             **({"start": campaign.starts(current) + 1} if timed else {}),
             "origin": origin, "source": source, "question": question, "why": reason,
@@ -399,6 +426,10 @@ def summary(plan: dict, result: dict) -> dict:
             sequence = "".join(chr(65 + k) for k in arm["block_order"])
             data = (f"pool of {c['train_pool_size']:,}" if c["train_pool_size"] else
                     "25% hard mix" if c.get("hard_mix") else "online uniform")
+            if "hard_percent" in c:
+                data = f"{c['hard_percent']}% targeted"
+            if c["answer_format"] in ("pointer", "trace"):
+                data = "written path" if c["answer_format"] == "trace" else "direct endpoint"
             return (f"{layout} `{sequence}`, width {c['width']}, {arm['parameters']:,} parameters, "
                     f"{arm['steps']:,} updates, {arm['draws']:,} draws ({data}), {arm['flops'] / 1e15:.3f} PFLOPs")
         return (f"{arm['parameters']:,} parameters, width {c['width']}, {c['blocks']} blocks x "
@@ -421,6 +452,7 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         timed = bool(change and "timing_revision" in change and len(history) >= RECOVERED_ROUND)
         scale = bool(change and "scale_revision" in change and len(history) >= frontier.AFTER)
         c95 = bool(change and "c95_revision" in change and len(history) >= frontier.C95_AFTER)
+        transfer = bool(change and "coverage_revision" in change and len(history) >= coverage.AFTER)
         complete = (folder / "complete.json").is_file()
         if folder.name != f"round-{len(history) + 1:02}" or (
                 not complete and not (allow_deferred and timed and folder == folders[-1])):
@@ -442,6 +474,8 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
             source = {**source, "git_commit": change["scale_revision"]}
         if c95 and len(history) == frontier.C95_AFTER:
             source = {**source, "git_commit": change["c95_revision"]}
+        if transfer and len(history) == coverage.AFTER:
+            source = {**source, "git_commit": change["coverage_revision"]}
         if not smoke and (not source["git_commit"] or source["git_dirty"] is not False or source["device"] != "cuda"):
             raise ValueError("Unregistered campaign source")
         slot = datetime.fromisoformat(plan["slot"])
@@ -449,7 +483,8 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         if (window is None or (not continuous and window != slot)
                 or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
                 or plan != register(origin, history, source, slot, parent, smoke=smoke,
-                                    continuous=continuous, agenda=agenda, timed=timed, scale=scale, c95=c95)):
+                                    continuous=continuous, agenda=agenda, timed=timed, scale=scale, c95=c95,
+                                    transfer=transfer)):
             raise ValueError("Campaign order, predecessor or question changed")
         if not complete:
             require_deferred(root, folder, change)
@@ -458,7 +493,8 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         history.append(summary(plan, result))
         if change and "timing_revision" in change and len(history) == RECOVERED_ROUND:
             history[-1]["extra_starts"] = 1
-        question, lesson = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95)
+        question, lesson = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95,
+                                                  transfer=transfer)
         if read(folder / "complete.json") != {**result, "next": question, "lesson": lesson}:
             raise ValueError("Campaign evidence or conclusions do not reproduce")
         parent = sha256(folder / "complete.json")
@@ -482,7 +518,62 @@ def panel_contrasts(folder: Path, first: int, tests: list[dict]) -> list[str]:
     return [*lines, ""]
 
 
+def coverage_report(folder: Path, history: list[dict]) -> list[str]:
+    recent = history[coverage.AFTER:]
+    lines = ["# Coverage, traversal and parameter transfer", "",
+             "[Protocol](../../docs/coverage-transfer.md) / [Registration](coverage.json) / "
+             "[Previous rounds](scale.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)",
+             "", f"{campaign.starts(history[frontier.AFTER:])} of {campaign.MAX_ROUNDS} starts used, "
+             "including the previous phase and continuations. Results below are from independently replayed jobs.",
+             "", "## Does coverage change the value of looping?", "", *coverage.forecast(recent), ""]
+    for entry in recent:
+        n, q, result = entry["round"], entry["question"], entry["outcome"]
+        label = f"round-{n:02}"
+        plan = read(folder / label / "plan.json")["design"]
+        done = read(folder / label / "complete.json")
+        pilots = read(folder / label / "selection.json")["pilots"]
+        tests = done["tests"]
+        walk = q["axis"] == "pointer"
+        names = ("Eight untied", "Looped", "Written") if walk else ("Three passes", "Five passes", "One pass")
+        lines += [f"## Round {n}: {coverage.title(q)}", "",
+                  f"Fixed learning rate {pilots[0]['lr']:g}. "
+                  f"Total training {sum(t['train_seconds'] for t in pilots + tests)/3600:.3f} h; "
+                  f"job time {sum(t['wall_seconds'] for t in pilots + tests)/3600:.3f} h, excluding test scoring.",
+                  ""]
+        for key, name in zip(coverage.ARMS, names, strict=True):
+            lines.append(f"- {name}: {entry['arms'][key]}.")
+        if "continuation" in done:
+            lines += ["", f"Continued after {done['continuation']['completed']} verified jobs."]
+        if tests:
+            lines += ["", "| Model | Hard test accuracy | Token loss | Learned | Mean wall s |",
+                      "| --- | ---: | ---: | ---: | ---: |"]
+            for name, stats, learned in zip(names, result["means"], result["learned"], strict=True):
+                lines.append(f"| {name} | {stats['test_hard']:.2f}% | {stats['test_loss']:.6f} | "
+                             f"{learned}/5 | {stats['wall_seconds']:.1f} |")
+            if walk:
+                lines += ["", "Accuracy scores the generated endpoint. Written and direct token losses "
+                          "condition on different prefixes and are not compared."]
+            low, high = result["interval"]
+            metric = "Looped minus untied accuracy (points)" if walk else "Three minus five loss (nats/token)"
+            verdict = {"reference": names[0] + " favored", "candidate": names[1] + " favored"}.get(
+                result["verdict"], result["verdict"])
+            lines += ["", f"**{verdict}.** {metric}: {statistics.mean(result['paired_gaps']):+.5f}; "
+                      f"unadjusted paired 95% interval [{low:+.5f}, {high:+.5f}].",
+                      "", *coverage.measurements(plan, tests), ""]
+        else:
+            lines += ["", f"**{result['verdict']}**. Validation pilots only; no held-out claim.", ""]
+        lines += [f"[Plan]({label}/plan.json) / [Pilots]({label}/selection.json) / "
+                  f"[Per-seed evidence]({label}/complete.json)", ""]
+    final = read(folder / f"round-{recent[-1]['round']:02}" / "complete.json")
+    return lines + ["## Next decision", "", final["lesson"], ""]
+
+
 def report(folder: Path, origin: dict, history: list[dict]) -> None:
+    if history[-1]["question"].get("grid") == "coverage":
+        path = folder / "coverage.md"
+        path.with_suffix(".tmp").write_text("\n".join(coverage_report(folder, history)), encoding="utf-8")
+        path.with_suffix(".tmp").replace(path)
+        return
     scale = history[-1]["question"].get("grid") == "scale"
     agenda = history[-1]["question"].get("grid") == "lower" or scale
     offset = frontier.AFTER if scale else campaign.REVIEWED_ROUNDS if agenda else 0
@@ -653,7 +744,14 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
     def verified(n: int, plan: dict) -> dict:
         q, design = plan["question"], plan["design"]
         pin = scale_pin
-        if plan.get("policy") == frontier.C95_POLICY:
+        if n > coverage.AFTER:
+            handoff = receipt("coverage.json")
+            if (handoff["policy"] != coverage.POLICY or plan.get("policy") != coverage.POLICY
+                    or handoff["previous_revision"] != C95_CONTROLLER or handoff["after_round"] != coverage.AFTER
+                    or handoff["parent_sha256"] != COST_STOP_SHA256 or q != coverage.question(n)):
+                raise ValueError("Invalid published coverage handoff")
+            pin = handoff["controller_revision"]
+        elif plan.get("policy") == frontier.C95_POLICY:
             handoff = receipt("c95.json")
             if (handoff["policy"] != frontier.C95_POLICY or handoff["previous_revision"] != scale_pin
                     or handoff["after_round"] != frontier.C95_AFTER or n <= frontier.C95_AFTER):
@@ -681,6 +779,35 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
     plan = receipt(f"{folder}/plan.json")
     complete = verified(number, plan)
     q, finding = plan["question"], complete["outcome"]
+    if number > coverage.AFTER:
+        recent = []
+        for n in range(coverage.AFTER + 1, number + 1):
+            study = plan if n == number else receipt(f"round-{n:02}/plan.json")
+            result = complete if n == number else verified(n, study)
+            recent.append({"question": study["question"], "outcome": result["outcome"]})
+        walk = q["axis"] == "pointer"
+        names = ("untied", "looped", "written") if walk else ("three passes", "five passes", "one pass")
+        verdict = {"reference": names[0] + " favored", "candidate": names[1] + " favored",
+                   "inconclusive": "inconclusive", "learning-limited": "learning-limited",
+                   "cost-limited": "cost-limited"}[finding["verdict"]]
+        lines = [f"[Round {number}](results/campaign/{folder}/complete.json) · {coverage.title(q)}: **{verdict}**."]
+        if complete["tests"]:
+            values = [f"{name} {m['test_hard']:.2f}%" for name, m in zip(names, finding["means"], strict=True)]
+            lines.append("Hard test accuracy: " + ", ".join(values) + ".")
+        else:
+            lines.append("Validation pilots only; no held-out result.")
+        forecasts = coverage.forecast(recent)
+        lines += ["", forecasts[0], ""]
+        if complete["next"] is not None:
+            if complete["next"] != coverage.question(number + 1):
+                raise ValueError("Unexpected coverage successor")
+            lines.append(f"[Next comparison](results/campaign/coverage.md#next-decision): "
+                         f"{coverage.title(complete['next'])}.")
+        else:
+            if number == coverage.LAST and len(forecasts) > 1:
+                lines += [forecasts[-1], ""]
+            lines.append("[Final report](results/campaign/coverage.md). No successor registered.")
+        return "\n".join(lines)
     labels = {"candidate": "candidate favored", "reference": "reference favored", "inconclusive": "inconclusive",
               "cost-limited": "cost-limited", "learning-limited": "learning-limited", "ceiling": "both at ceiling"}
     lines = [f"[Round {number}](results/campaign/{folder}/complete.json) \u00b7 {title(q)}: "
@@ -775,10 +902,12 @@ def execute(root: Path, registration: dict, history: list[dict], device: torch.d
     if result != compare_round(root, folder, registration, None, 0, log):
         raise ValueError("Fresh measurements failed independent file replay")
     history.append(summary(registration, result))
-    scale = registration["question"].get("grid") == "scale"
+    transfer = registration.get("policy") == coverage.POLICY
+    scale = registration["question"].get("grid") == "scale" or transfer
     agenda = registration["question"].get("grid") == "lower" or scale
     question, lesson = campaign.next_question(registration["origin"], history, agenda=agenda, scale=scale,
-                                              c95=registration.get("policy") == frontier.C95_POLICY)
+                                              c95=registration.get("policy") == frontier.C95_POLICY or transfer,
+                                              transfer=transfer)
     freeze(folder / "complete.json", {**result, "next": question, "lesson": lesson})
     if not agenda:
         report(folder.parent, registration["origin"], history)
@@ -822,7 +951,8 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
         else:
             complete = read(latest / "complete.json")
             handoff = change and (("factory_revision" in change and len(rounds) == campaign.REVIEWED_ROUNDS)
-                                  or ("scale_revision" in change and len(rounds) == frontier.AFTER))
+                                  or ("scale_revision" in change and len(rounds) == frontier.AFTER)
+                                  or ("coverage_revision" in change and len(rounds) == coverage.AFTER))
             if complete["next"] is None and not handoff:
                 return "done", complete["lesson"]
         offset = frontier.AFTER if change and "scale_revision" in change else 0
@@ -881,7 +1011,8 @@ def advance(root: Path, log: efficiency.Log) -> None:
                                 agenda=bool(change and "factory_revision" in change),
                                 timed=bool(change and "timing_revision" in change),
                                 scale=bool(change and "scale_revision" in change),
-                                c95=bool(change and "c95_revision" in change))
+                                c95=bool(change and "c95_revision" in change),
+                                transfer=bool(change and "coverage_revision" in change))
         if datetime.now(timezone.utc) + campaign.WINDOW > campaign.END:
             return
         execute(root, registration, history, device, deadline, log, resume=resume)
@@ -975,7 +1106,8 @@ def main() -> None:
                           "next": campaign.next_question(origin, history,
                                                          agenda=bool(change and "factory_revision" in change),
                                                          scale=bool(change and "scale_revision" in change),
-                                                         c95=bool(change and "c95_revision" in change))},
+                                                         c95=bool(change and "c95_revision" in change),
+                                                         transfer=bool(change and "coverage_revision" in change))},
                          indent=2))
         return
     if not (args.watch or args.advance):

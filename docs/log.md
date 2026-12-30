@@ -1015,3 +1015,21 @@ launched alongside the registered study.
   ceiling promotes a harder task; a learning floor redirects to training
   controls. The policy keeps the local safety checks and the January 5
   cutoff. Its 42 admissions are a new budget, not additions to old results.
+
+## 2026-12-30: coverage and transfer after resource review
+
+- Through [Round 72](../results/campaign/scale.md#next-decision) the factory recorded
+  1,228 trials (548 pilots and 680 confirmations) and 114.57 summed training hours.
+  No pilot-only comparison counts as a held-out finding. The last two projected
+  3.104 and 3.192 hours, so the controller skipped confirmation and stopped normally.
+  Full CPU replay verified the terminal receipt. Neither comparison will be retried.
+- [Round 70](../results/campaign/round-70/complete.json) extended the training-mix result
+  to 16 digits at equal parameters, updates, rate and estimated compute. The change
+  in hard accuracy was +58.95 points, paired 95% interval [+38.81, +79.09].
+  [The coverage study](coverage-transfer.md) asks whether more examples of rare
+  cases reduce the marginal benefit of repeated computation.
+- The owner requested a new phase. Preserve the prior stop, use at most the
+  eight remaining starts and retain the existing deadline and resource checks.
+  Use smaller compute targets and fixed rates instead of eight tuning pilots.
+  Compare a written intermediate path, recurrent depth and equally deep independent
+  layers on a new task before testing transfer to larger parameter counts.

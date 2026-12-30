@@ -131,7 +131,7 @@ def verify_source(source: dict, device: torch.device) -> None:
 
 
 def checked_buckets(buckets: dict, config: TrainConfig, count: int) -> dict[int, float]:
-    if set(buckets) != {str(k) for k in range(config.digits + 1)}:
+    if set(buckets) != {str(k) for k in config.buckets}:
         raise ValueError("Unexpected cascade buckets")
     for bucket in buckets.values():
         outcomes = bucket["outcomes"]
@@ -166,7 +166,7 @@ def read_record(run: Path, config: TrainConfig, source: dict) -> dict:
 
 def validation_score(record: dict, config: TrainConfig) -> dict[int, float]:
     if record["failed"]:
-        return {key: 0.0 for key in range(config.digits + 1)}
+        return {key: 0.0 for key in config.buckets}
     return checked_buckets(record["validation"]["buckets"], config, config.eval_per_bucket)
 
 

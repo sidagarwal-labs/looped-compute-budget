@@ -23,6 +23,20 @@ corresponding [protocol](./), including its code revision, learning-rate selecti
 fresh seeds and evaluation split. Keep the same source through final scoring.
 Tune on validation only. The test split is for the registered comparison.
 
+For the [coverage and transfer study](coverage-transfer.md), these standalone
+CPU checks use small budgets, not the research settings. From the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m loopbudget train --digits 8 --blocks 4 --placement middle --loops 3 --hard-percent 1 --budget 480 --output runs\mix-example --device cpu
+.\.venv\Scripts\python.exe -m loopbudget train --digits 0 --answer-format pointer --blocks 4 --placement middle --loops 3 --budget 392 --output runs\pointer-example --device cpu
+.\.venv\Scripts\python.exe -m loopbudget train --digits 0 --answer-format trace --blocks 4 --loops 1 --budget 392 --output runs\trace-example --device cpu
+```
+
+`--digits 0` selects non-arithmetic inputs with `pointer` or `trace`. Use
+`summarize` on pointer runs separately from addition. The `--hard-percent`
+option accepts 0, 1, 5 or 25 for online addition and records actual exposure;
+it cannot be combined with `--hard-mix`, finite pools or filtered cascades.
+
 - **Depth:** `--blocks 4 --placement middle --loops 3` applies `ABCBCBCD`.
   For `early`, `middle` and `late`, loops count passes through the chosen half,
   including the first. For `whole` they count passes through the full stack.

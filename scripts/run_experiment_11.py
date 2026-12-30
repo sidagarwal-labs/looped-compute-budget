@@ -93,7 +93,7 @@ def loss_score(run: Path, config: TrainConfig, split: str, per_bucket: int,
     if (report["split"] != split or report["per_bucket"] != per_bucket
             or report["eval_seed"] != eval_seed or report["trained_loops"] != config.loops
             or report["checkpoint_sha256"] != sha256(run / "checkpoint.pt")
-            or set(report["losses"]) != {str(k) for k in range(config.digits + 1)}
+            or set(report["losses"]) != {str(k) for k in config.buckets}
             or not all(math.isfinite(v) for v in report["losses"].values())):
         raise ValueError(f"Loss evaluation does not match the frozen study: {run}")
     return {int(key): value for key, value in report["losses"].items()}

@@ -54,17 +54,18 @@ class Block(nn.Module):
 class LoopedTransformer(nn.Module):
     """Repeat the full stack or a contiguous half; one pass is an ordinary Transformer."""
 
-    def __init__(self, width: int, heads: int, blocks: int, loops: int, placement: str = "whole") -> None:
+    def __init__(self, width: int, heads: int, blocks: int, loops: int,
+                 placement: str = "whole", vocab_size: int = len(VOCAB)) -> None:
         super().__init__()
         if min(width, heads, blocks, loops) < 1 or width % heads or width % 2:
             raise ValueError("Use positive sizes with an even width divisible by heads")
         self.loops = loops
         self.placement = placement
         self.order = block_order(blocks, loops, placement)
-        self.embedding = nn.Embedding(len(VOCAB), width)
+        self.embedding = nn.Embedding(vocab_size, width)
         self.blocks = nn.ModuleList(Block(width, heads) for _ in range(blocks))
         self.norm = nn.LayerNorm(width)
-        self.head = nn.Linear(width, len(VOCAB))
+        self.head = nn.Linear(width, vocab_size)
         positions = torch.arange(CONTEXT).float().unsqueeze(1)
         rates = torch.exp(torch.arange(0, width, 2).float() * (-math.log(10000.0) / width))
         positional = torch.zeros(CONTEXT, width)
@@ -83,7 +84,7 @@ class LoopedTransformer(nn.Module):
 
 
 def loss_for(model: LoopedTransformer, inputs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
-    return F.cross_entropy(model(inputs).reshape(-1, len(VOCAB)), targets.reshape(-1),
+    return F.cross_entropy(model(inputs).flatten(0, 1), targets.reshape(-1),
                            ignore_index=IGNORE)
 
 

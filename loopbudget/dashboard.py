@@ -265,7 +265,7 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
     """One run: its arm, status, and latest validation and test accuracy per cascade."""
     blocks, loops, budget, lr, seed = RUN_NAME.match(directory.name).groups()
     held_out = re.search(r"-c(\d+)(?:-|$)", directory.name)
-    answer_format = re.search(r"-(carries|reversed)(?:-|$)", directory.name)
+    answer_format = re.search(r"-(carries|reversed|pointer|trace)(?:-|$)", directory.name)
     placement = re.search(r"-(early|middle|late)(?:-|$)", directory.name)
 
     def dimension(flag: str, default: int) -> int:
@@ -278,6 +278,7 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
            "budget": int(budget), "lr": float(lr), "seed": int(seed),
            "format": answer_format[1] if answer_format else "plain",
            "placement": placement[1] if placement else "whole", "hard_mix": "-hardmix" in directory.name,
+           "hard_percent": dimension("mix", -1),
            "width": dimension("w", 128), "heads": dimension("h", 4),
            "digits": dimension("n", 4), "train_pool_size": dimension("p", 0),
            "cuda_graph": directory.name.endswith("-graph"),
@@ -292,7 +293,7 @@ def run_row(directory: Path, runs_root: Path, live: dict[str, dict]) -> dict:
         config = metrics["config"]
         row.update({name: config.get(name, row[name])
                     for name in ("width", "heads", "digits", "train_pool_size", "cuda_graph",
-                                 "placement", "hard_mix")})
+                                 "placement", "hard_mix", "hard_percent")})
         row["format"] = config.get("answer_format", row["format"])
         row.update(status="done", steps=metrics["steps"],
                    step=metrics["history"][-1]["step"] if metrics["history"] else None,
@@ -412,7 +413,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     pipeline = next((p for p in pipelines if p["name"] == "campaign"), None)
     if pipeline is None and not folder.is_dir():
         return None
-    from loopbudget import campaign, frontier
+    from loopbudget import campaign, coverage, frontier
 
     def record(path: Path) -> dict:
         value = CACHE.get(path, json.loads)
@@ -425,6 +426,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     continuous = cadence_path.is_file()
     agenda = (folder / "factory.json").is_file()
     scale = (folder / "scale.json").is_file()
+    transfer = (folder / "coverage.json").is_file()
     controller = (root / "runs" / "campaign-controller.lock").is_file()
     paused = (root / "runs" / "research.pause").exists()
     starts = None
@@ -442,6 +444,10 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
             handoff = record(folder / "scale.json")
             if starts is None or handoff["policy"] != frontier.POLICY or handoff["after_round"] != frontier.AFTER:
                 raise ValueError("Unknown scale handoff")
+        if transfer:
+            handoff = record(folder / "coverage.json")
+            if not scale or handoff["policy"] != coverage.POLICY or handoff["after_round"] != coverage.AFTER:
+                raise ValueError("Unknown coverage handoff")
         for number, directory in enumerate(sorted(folder.glob("round-*")), 1):
             plan = record(directory / "plan.json")
             if current or directory.name != f"round-{number:02}" or plan["round"] != number:
@@ -459,13 +465,16 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
                         "digits": question.get("digits"), "lesson": result["lesson"], "slot": plan["slot"]}
                 if question.get("grid") == "scale":
                     last["title"] = frontier.TITLES[question["axis"]]
+                elif question.get("grid") == "coverage":
+                    last["title"] = coverage.title(question)
                 upcoming = result["next"]
                 continue
             design = plan["design"]
             arms = design["arms"]
             prefix = f"campaign-{number:02}-"
-            if set(arms) != {"reference", "candidate"}:
-                raise ValueError("Expected a paired round plan")
+            expected = set(coverage.ARMS) if question.get("grid") == "coverage" else {"reference", "candidate"}
+            if set(arms) != expected:
+                raise ValueError("Unexpected round arms")
             groups = {prefix + arm for arm in arms}
             trials = [r for r in runs if r["group"].removesuffix("-pilot") in groups]
             pilots = [r for r in trials if r["group"].endswith("-pilot")]
@@ -476,6 +485,8 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
                                "placement": arm["config"].get("placement", "whole"),
                                "pool": arm["config"].get("train_pool_size", 0),
                                "hard_mix": arm["config"].get("hard_mix", False),
+                               "hard_percent": arm["config"].get("hard_percent", -1),
+                               "format": arm["config"].get("answer_format", "plain"),
                                "order": "".join(chr(65 + i) for i in arm.get("block_order", [])),
                                "parameters": arm["parameters"], "steps": arm["steps"]}
                          for key, arm in arms.items()},
@@ -493,8 +504,14 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
         if scale and not current and last and last["number"] == frontier.AFTER:
             starts = 0
             upcoming, last["lesson"] = frontier.next_question([])
+        if transfer and not current and last and last["number"] == coverage.AFTER:
+            upcoming = coverage.question(coverage.AFTER + 1)
+            last["lesson"] = "Coverage study registered after resource review."
         question = current["question"] if current else upcoming
-        title = frontier.TITLES[question["axis"]] if scale and question else None
+        if question and question.get("grid") == "coverage":
+            title = coverage.title(question)
+        else:
+            title = frontier.TITLES[question["axis"]] if scale and question else None
         if upcoming and last and not continuous:
             next_at = (datetime.fromisoformat(last["slot"]) + campaign.SLOT).isoformat()
     except (KeyError, TypeError, ValueError) as error:
@@ -529,7 +546,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     else:
         status, reason = "checking", "Checking results and eligibility for the next trial."
     return {"status": status, "reason": reason, "continuous": continuous, "factory": agenda, "current": current,
-            "starts": starts, "scale": scale, "title": title,
+            "starts": starts, "scale": scale, "coverage": transfer, "title": title,
             "last": last, "next": upcoming if status not in ("done", "stopped") else None,
             "next_at": next_at, "end": campaign.END.isoformat(), "limit": campaign.MAX_ROUNDS}
 

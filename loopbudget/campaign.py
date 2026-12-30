@@ -8,7 +8,7 @@ import statistics
 
 import torch
 
-from loopbudget import frontier
+from loopbudget import coverage, frontier
 from loopbudget.model import LoopedTransformer
 from loopbudget.train import TrainConfig, training_flops
 
@@ -94,13 +94,17 @@ def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
 
 
 def next_question(origin: dict, history: list[dict], *, agenda: bool = False,
-                  scale: bool = False, c95: bool = False) -> tuple[dict | None, str]:
+                  scale: bool = False, c95: bool = False, transfer: bool = False) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
     if scale and len(history) < frontier.AFTER:
         raise ValueError("Scale policy requires the closed 38-round study")
     current = history[frontier.AFTER:] if scale else history
     if starts(current) >= MAX_ROUNDS:
         return None, "Registered campaign limit reached. Stop for review."
+    if transfer:
+        if not scale or not c95:
+            raise ValueError("Coverage requires the scale and C95 registrations")
+        return coverage.next_question(history)
     if scale:
         return frontier.next_question(current, c95=c95)
     if (history and "slot" in history[-1] and not history[-1].get("continuous")
@@ -198,6 +202,8 @@ def _models(question: dict) -> tuple[TrainConfig, TrainConfig]:
 
 def design(question: dict, number: int, *, smoke: bool = False) -> dict:
     """Freeze both arms, including the actual layer order for placement studies."""
+    if question.get("grid") == "coverage":
+        return coverage.design(question, number, smoke=smoke)
     base, candidate = _models(question)
     axis = question["axis"]
     scale = question.get("grid") == "scale"
@@ -263,9 +269,11 @@ def select(plan: dict, pilots: list[dict]) -> dict:
         selected[name] = rate
         winners.append(grid[rate])
     skip = None
-    if any(all(r["validation_c0"] < 90 for r in arm) for arm in winners):
+    easy = "validation_one_hop" if plan.get("task") == "pointer" else "validation_c0"
+    if any(all(r[easy] < 90 for r in arm) for arm in winners):
         skip = "learning-limited"
-    elif not plan.get("compute95") and all(r["validation_hard"] >= 99 for arm in winners for r in arm):
+    elif (not plan.get("compute95") and plan.get("policy") != coverage.POLICY
+          and all(r["validation_hard"] >= 99 for arm in winners for r in arm)):
         skip = "ceiling"
     projected = sum(r["wall_seconds"] for r in pilots) + len(plan["confirmation_seeds"]) * sum(
         statistics.mean(r["wall_seconds"] for r in arm) for arm in winners)

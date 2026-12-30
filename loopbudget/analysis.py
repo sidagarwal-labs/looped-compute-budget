@@ -36,9 +36,12 @@ def final_scores(runs: Path, split: str) -> tuple[Scores, list[str]]:
             failed.append(run.name)
         else:
             continue
+        if config["digits"] == 0:
+            raise ValueError("Pointer tasks use hop endpoints, not the legacy addition hypotheses")
         settings.add((config["width"], config["heads"], config["digits"],
                       config.get("train_pool_size", 0), config.get("answer_format", "plain"),
-                      config.get("cuda_graph", False), config.get("placement", "whole"), config.get("hard_mix", False)))
+                      config.get("cuda_graph", False), config.get("placement", "whole"),
+                      config.get("hard_mix", False), config.get("hard_percent")))
         if len(settings) > 1:
             raise ValueError("Legacy arm analysis requires one width/head/digit/pool/format/"
                              "training-mode/placement/data setting; split runs or use the study report")

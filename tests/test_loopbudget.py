@@ -21,6 +21,7 @@ import torch
 from loopbudget import dashboard
 from loopbudget import factory
 from loopbudget import isoflop
+from loopbudget import pointer
 from loopbudget import scout
 from loopbudget.analysis import (arm_scores, best_loops, compare_arms, evaluate_hypotheses,
                                  final_scores, loop_slope, onset_steps, select_learning_rates,
@@ -95,6 +96,49 @@ class ScalingStudyTests(unittest.TestCase):
 
 
 class DataTests(unittest.TestCase):
+    def test_pointer_queries_never_cross_graph_splits_or_reveal_the_endpoint(self) -> None:
+        rng = random.Random(52)
+        train = {pointer.sample(rng).successors for _ in range(100)}
+        reserved = []
+        for split in ("validation", "test"):
+            buckets = pointer.evaluation(split, 12, 901)
+            graphs = set()
+            for hops, walks in buckets.items():
+                for walk in walks:
+                    self.assertNotIn(walk.successors, graphs)
+                    self.assertEqual(pointer.split_of(walk.successors), split)
+                    self.assertEqual(len(walk.prompt()), pointer.PROMPT)
+                    self.assertEqual(len(set([walk.start, *walk.path()])), hops + 1)
+                    graphs.add(walk.successors)
+            reserved.append(graphs)
+        self.assertTrue(train.isdisjoint(reserved[0] | reserved[1]))
+        self.assertTrue(reserved[0].isdisjoint(reserved[1]))
+        walk = pointer.Walk(tuple(range(1, 32)) + (0,), 30, 4)
+        self.assertEqual(walk.path(), [31, 0, 1, 2])
+        cpu = torch.device("cpu")
+        direct, final = pointer.tensors([walk], cpu, False)
+        trace, targets = pointer.tensors([walk], cpu, True)
+        self.assertEqual(direct.tolist(), [walk.prompt()])
+        self.assertEqual(final[final != IGNORE].tolist(), [2])
+        self.assertEqual(trace[0, pointer.PROMPT:pointer.PROMPT + 3].tolist(), [31, 0, 1])
+        self.assertEqual(targets[targets != IGNORE].tolist(), walk.path())
+        self.assertTrue((targets[0, :pointer.PROMPT - 1] == IGNORE).all())
+
+    def test_trace_scores_its_own_predicted_prefix_not_the_teacher_path(self) -> None:
+        walk = pointer.Walk(tuple(range(1, 32)) + (0,), 0, 2)
+        model = mock.Mock()
+
+        def predict(tokens, loops):
+            logits = torch.zeros(1, tokens.shape[1], pointer.VOCAB_SIZE)
+            # A wrong first hop would be hidden by teacher forcing the next one.
+            logits[0, -1, 9 if tokens.shape[1] == pointer.PROMPT else int(tokens[0, -1]) + 1] = 1
+            return logits
+
+        model.side_effect = predict
+        scores = pointer.score(model, {2: (walk,)}, torch.device("cpu"), trace=True)
+        self.assertEqual(scores["buckets"]["2"]["correct"], 0)
+        self.assertEqual(model.call_args.args[0][0, -1].item(), 9)
+
     def test_fixed_width_answers_and_cascade_labels(self) -> None:
         cases = [(4999, 5001, "4999+5001=", "10000~", 3),
                  (1234, 8765, "1234+8765=", "09999~", 4),
@@ -197,6 +241,36 @@ class DataTests(unittest.TestCase):
 
 
 class ModelAndTrainingTests(unittest.TestCase):
+    def test_targeted_percentages_preserve_batch_stream_and_report_measured_exposure(self) -> None:
+        base = TrainConfig(width=16, heads=2, blocks=2, budget=50, batch_size=8, evaluations=2,
+                           eval_per_bucket=4)
+        batches = []
+
+        def capture(problems, device, answer_format):
+            batches.append(problems)
+            return to_tensors(problems, device, answer_format)
+
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(training, "to_tensors", side_effect=capture):
+            for dose in (0, 1, 5, 25):
+                config = replace(base, hard_percent=dose)
+                result = training.train(config, Path(temp) / training.run_name(config), torch.device("cpu"),
+                                        lambda _: None)
+                self.assertEqual(result["reserved_draws"], dose * 2)
+                seen = batches[-base.steps:]
+                for i, batch in enumerate(seen, 1):
+                    count = i * 8 * dose // 100 - (i - 1) * 8 * dose // 100
+                    self.assertEqual(batch[:8-count], batches[i-1][:8-count])
+                    self.assertTrue(all(2 <= x.cascade < 4 and split_of(x.a, x.b, 4) == "train"
+                                        for x in batch[8-count:]))
+                counts = Counter(str(x.cascade) for batch in seen for x in batch)
+                self.assertEqual(result["training_cascades"], {str(k): counts[str(k)] for k in range(5)})
+            self.assertEqual(len(table(collect(Path(temp), "validation")).splitlines()), 6)
+        for args in ({"hard_percent": 2}, {"hard_percent": 1, "hard_mix": True},
+                     {"hard_percent": 1, "train_pool_size": 64}, {"answer_format": "trace"},
+                     {"digits": 0, "answer_format": "pointer", "hard_percent": 25}):
+            with self.assertRaises(ValueError):
+                replace(base, **args)
+
     def test_placement_changes_only_the_order_of_eight_applications(self) -> None:
         base = TrainConfig(width=16, heads=2, blocks=4, loops=2, budget=192)
         cpu = torch.device("cpu")

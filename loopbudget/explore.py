@@ -16,24 +16,26 @@ import torch
 from loopbudget.data import VOCAB, Problem, encode, evaluation_set, output_text
 from loopbudget.train import load_run
 
-Arm = tuple[int, int, int, str, bool]
+Arm = tuple[int, int, int, str, int]
 
 
 def _arm(config: dict) -> Arm:
     return (config["budget"], config["blocks"], config["loops"],
-            config.get("placement", "whole"), config.get("hard_mix", False))
+            config.get("placement", "whole"), config.get("hard_percent", 25 if config.get("hard_mix") else 0))
 
 
 def _evaluations(runs: Path, name: str) -> Iterator[tuple[dict, dict]]:
     for run in sorted(path for path in runs.iterdir() if path.is_dir()):
         if (run / "metrics.json").exists() and (run / name).exists():
             config = json.loads((run / "metrics.json").read_text(encoding="utf-8"))["config"]
+            if config["digits"] == 0:
+                raise ValueError("Use summarize for pointer runs; carry analysis requires addition")
             yield config, json.loads((run / name).read_text(encoding="utf-8"))
 
 
 def _arm_label(arm: Arm) -> str:
     placement = "" if arm[3] == "whole" else f" {arm[3]} half"
-    mix = " hard mix" if arm[4] else ""
+    mix = f" {arm[4]}% hard mix" if arm[4] else ""
     return f"{arm[0]:,} | {arm[1]}x{arm[2]}{placement}{mix}"
 
 

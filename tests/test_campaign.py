@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import torch
 
-from loopbudget import campaign, compute95, dashboard, frontier
+from loopbudget import campaign, compute95, coverage, dashboard, frontier
 from loopbudget.data import evaluation_set
 from scripts import run_campaign as runner
 
@@ -31,6 +31,85 @@ class CampaignTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(1)
+
+    def test_coverage_starts_only_after_review_and_respects_cost_and_remaining_admissions(self):
+        previous = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        history = []
+        for n in range(1, coverage.AFTER + 1):
+            path = previous / f"round-{n:02}"
+            history.append(runner.summary(runner.read(path / "plan.json"), runner.read(path / "complete.json")))
+        settings = dict(agenda=True, scale=True, c95=True)
+        self.assertIsNone(campaign.next_question(origin(), history, **settings)[0])
+        with self.assertRaisesRegex(ValueError, "reviewed"):
+            campaign.next_question(origin(), history[:-1], **settings, transfer=True)
+        plans = []
+        for number in range(73, 81):
+            p = runner.register(origin(), history, {}, campaign.START, "prev", transfer=True, timed=True, **settings)
+            design = p["design"]
+            plans.append(design)
+            self.assertEqual(p["start"], number - frontier.AFTER)
+            self.assertEqual(p["question"], coverage.question(number))
+            arms = list(design["arms"].values())
+            self.assertLessEqual(max(a["flops"] for a in arms) / min(a["flops"] for a in arms), 1.025)
+            self.assertLessEqual(len(arms) * (len(design["pilot_seeds"]) + len(design["confirmation_seeds"])), 18)
+            if design["task"] == "addition":
+                self.assertEqual({a["config"]["loops"] for a in arms}, {1, 3, 5})
+                self.assertEqual(len({a["parameters"] for a in arms}), 1)
+                self.assertEqual({a["config"]["hard_percent"] for a in arms}, {p["question"]["percent"]})
+            else:
+                self.assertEqual(arms[0]["steps"], arms[1]["steps"])
+                self.assertEqual(len(arms[0]["block_order"]), len(arms[1]["block_order"]))
+                self.assertEqual(arms[1]["parameters"], arms[2]["parameters"])
+            history.append(runner.summary(p, {"outcome": {"verdict": "inconclusive"}}))
+        for panel in (plans[:4], plans[5:]):
+            self.assertEqual(len({tuple(d["confirmation_seeds"]) for d in panel}), 1)
+            self.assertEqual(len({d["test_seed"] for d in panel}), 1)
+        self.assertEqual(len({d["arms"]["candidate"]["parameters"] for d in plans[5:]}), 3)
+        self.assertIsNone(campaign.next_question(origin(), history, transfer=True, **settings)[0])
+        history.pop()
+        history[-1]["extra_starts"] = 1
+        self.assertIsNone(campaign.next_question(origin(), history, transfer=True, **settings)[0])
+        history = history[:74]
+        for r in history[-2:]:
+            r["outcome"]["verdict"] = "cost-limited"
+        self.assertIsNone(campaign.next_question(origin(), history, transfer=True, **settings)[0])
+
+    def test_coverage_forecast_never_fits_holdouts_or_turns_pilots_into_results(self):
+        def entry(number, gaps):
+            return {"question": coverage.question(number), "outcome": {
+                "paired_gaps": gaps, "eligible": [True] * 5, "verdict": "inconclusive"}}
+
+        endpoints = [entry(73, [.05] * 5), entry(74, [-.01] * 5)]
+        before = coverage.forecast(endpoints)
+        self.assertIn("supported", before[0])
+        after = coverage.forecast(endpoints + [entry(75, [.3] * 5), entry(76, [-.2] * 5)])
+        self.assertTrue(all(new.startswith(frozen) for new, frozen in zip(after, before)))
+        transfer = endpoints + [entry(n, ([.017] if n == 76 else [.037]) * 5) for n in range(75, 81)]
+        self.assertIn("criterion met", coverage.forecast(transfer)[-1])
+        transfer[-1]["outcome"] = {"verdict": "cost-limited"}
+        self.assertIn("criterion not met", coverage.forecast(transfer)[-1])
+        self.assertIn("opposite direction", coverage.forecast([entry(73, [0] * 5), entry(74, [.05] * 5)])[0])
+        endpoints[1]["outcome"] = {"verdict": "cost-limited"}
+        self.assertIn("unscored", coverage.forecast(endpoints)[0])
+
+    def test_coverage_confirmation_rejects_duplicate_seeds_and_ignores_trace_loss_for_direction(self):
+        q = coverage.question(77)
+        plan = coverage.design(q, 77)
+        pilots = [{"seed": plan["pilot_seeds"][0], "arm": name, "lr": arm["rates"][0],
+                   "validation_one_hop": 100, "validation_hard": 100, "validation_loss": 0.1, "wall_seconds": 200}
+                  for name, arm in plan["arms"].items()]
+        self.assertIsNone(campaign.select(plan, pilots)["skip"])
+        for p in pilots:
+            p["wall_seconds"] = 610
+        self.assertEqual(campaign.select(plan, pilots)["skip"], "cost-limited")
+        seeds = plan["confirmation_seeds"]
+        rows = [{"arm": key, "seed": s, "validation_one_hop": 99, "test_hard": acc, "test_loss": loss,
+                 "wall_seconds": 100} for s in seeds for key, acc, loss in
+                (("reference", 70, 0.1), ("candidate", 80, 0.2), ("control", 65, 0.01))]
+        self.assertEqual(runner.outcome(q, rows, seeds)["verdict"], "candidate")
+        rows[-1]["seed"] = seeds[0]
+        with self.assertRaisesRegex(ValueError, "confirmation"):
+            runner.outcome(q, rows, seeds)
 
     def test_previous_evidence_controls_batch_transfer_and_first_unseen_budget(self):
         self.assertNotEqual(campaign.next_question(origin("candidate"), [])[0]["budget"],
