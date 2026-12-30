@@ -1,0 +1,93 @@
+{
+  "pilots": [
+    {
+      "arm": "reference",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10770,
+      "updates": 24500,
+      "draws": 1568000,
+      "estimated_flops": 526903394304000.0,
+      "wall_seconds": 251.41238399999565,
+      "train_seconds": 247.12230780004757,
+      "examples_per_second": 6236.765170645003,
+      "peak_allocated_mib": 193.15478515625,
+      "validation_one_hop": 4.5,
+      "validation_hard": 3.75,
+      "record_sha256": "c94013443b1d1fb58b4c6aa4a9101788946cdbd5ce5885a6b369de6fb595b66a",
+      "exposure": {
+        "hops": {
+          "1": 313798,
+          "2": 314371,
+          "4": 313832,
+          "8": 313037,
+          "16": 312962
+        }
+      },
+      "validation_loss": 3.462585926055908,
+      "validation_loss_sha256": "5829ba0c9baa3d1882afc9c18e9fadd11256c8b2ddcefcdbfae590e544b76b9b"
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10770,
+      "updates": 24500,
+      "draws": 1568000,
+      "estimated_flops": 526903394304000.0,
+      "wall_seconds": 242.463391999976,
+      "train_seconds": 239.2993072999816,
+      "examples_per_second": 6466.955638400684,
+      "peak_allocated_mib": 192.126953125,
+      "validation_one_hop": 5.0,
+      "validation_hard": 2.875,
+      "record_sha256": "24ae69841408b906f64864cae078483987726afba55116b0386d52b07737d201",
+      "exposure": {
+        "hops": {
+          "1": 313798,
+          "2": 314371,
+          "4": 313832,
+          "8": 313037,
+          "16": 312962
+        }
+      },
+      "validation_loss": 3.462805688381195,
+      "validation_loss_sha256": "655e6cfbd5dc35381646126d9bdd18c7fcf63b41abfa0e825911c362da7c9c44"
+    },
+    {
+      "arm": "control",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10770,
+      "updates": 34000,
+      "draws": 2176000,
+      "estimated_flops": 538244775936000.0,
+      "wall_seconds": 245.3606525999785,
+      "train_seconds": 240.29239959988627,
+      "examples_per_second": 8868.57765066195,
+      "peak_allocated_mib": 150.7001953125,
+      "validation_one_hop": 99.5,
+      "validation_hard": 100.0,
+      "record_sha256": "efbfa3d2bcdfd47582a3cb5f9a1c52ac9ea6293e942888048b4d6bb65c8b5a7c",
+      "exposure": {
+        "hops": {
+          "1": 435303,
+          "2": 436545,
+          "4": 435550,
+          "8": 434078,
+          "16": 434524
+        }
+      },
+      "validation_loss": 8.664830886573327e-06,
+      "validation_loss_sha256": "43e41cd7c53922a2cb4802087c503b1d578508ec2cb797776ce2c47c374975fb"
+    }
+  ],
+  "selection": {
+    "rates": {
+      "reference": 0.001,
+      "candidate": 0.001,
+      "control": 0.001
+    },
+    "skip": "learning-limited"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "plan_sha256": "b584b0d4dc5b9cc0f21e0fddedea154b6fbbeb3e1b53376cb679aa6750f8681e",
+  "selection_sha256": "80f15322863e51f88eb60045125a6e3af08a865535ed654b3f6521948cc8adcd",
+  "tests": [],
+  "outcome": {
+    "verdict": "learning-limited"
+  },
+  "next": {
+    "grid": "coverage",
+    "batch": 64,
+    "axis": "width-transfer",
+    "digits": 12,
+    "width": 128,
+    "percent": 1,
+    "budget": 134400,
+    "panel": 78
+  },
+  "lesson": "Test the frozen prediction at a new length and compute budget. 12-digit addition: 1% targeted draws, width 128, 1/3/5 passes."
+}

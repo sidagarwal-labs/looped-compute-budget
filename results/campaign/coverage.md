@@ -2,7 +2,7 @@
 
 [Protocol](../../docs/coverage-transfer.md) / [Registration](coverage.json) / [Previous rounds](scale.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-38 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
+39 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
 
 ## Does coverage change the value of looping?
 
@@ -199,6 +199,18 @@ C95: median estimated training TFLOPs (seeds reaching / 5). Repeat requires two 
 
 [Plan](round-76/plan.json) / [Pilots](round-76/selection.json) / [Per-seed evidence](round-76/complete.json)
 
+## Round 77: 32-node pointer chasing: untied, looped and written paths
+
+Fixed learning rate 0.001. Total training 0.202 h; job time 0.205 h, excluding test scoring.
+
+- Eight untied: whole `ABCDEFGH`, width 128, 1,595,941 parameters, 24,500 updates, 1,568,000 draws (direct endpoint), 0.527 PFLOPs.
+- Looped: middle `ABCBCBCD`, width 128, 802,853 parameters, 24,500 updates, 1,568,000 draws (direct endpoint), 0.527 PFLOPs.
+- Written: whole `ABCD`, width 128, 802,853 parameters, 34,000 updates, 2,176,000 draws (written path), 0.538 PFLOPs.
+
+**learning-limited**. Validation pilots only; no held-out claim.
+
+[Plan](round-77/plan.json) / [Pilots](round-77/selection.json) / [Per-seed evidence](round-77/complete.json)
+
 ## Next decision
 
-Separate reasoning steps from input length on a second task. 32-node pointer chasing: untied, looped and written paths.
+Test the frozen prediction at a new length and compute budget. 12-digit addition: 1% targeted draws, width 128, 1/3/5 passes.
