@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "experiment": "Round 70 compared uniform versus 25% hard-cascade training on 16-digit addition: width 128, middle reuse, 36,000 updates and 1.184 PFLOPs per run.",
+  "learning": "Hard-mix accuracy was 97.70% versus 38.75% uniform; loss 0.0034 versus 0.2802. Across five paired seeds, the accuracy gap had a 95% interval of +38.81 to +79.09 points; one synthetic task, not a general scaling law.",
+  "next": "The published next question is late versus middle reuse with hard-cascade training on 16 digits at 288k block-steps. This manually maintained update is separate from live progress and authorizes no launches."
+}
