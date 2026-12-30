@@ -64,14 +64,15 @@ compute-only law. Admissions: 60. End: January 31, 2027.
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 80](results/campaign/round-80/complete.json) · 12-digit addition: 1% targeted draws, width 256, 1/3/5 passes: **inconclusive**.
-Hard test accuracy: three passes 70.62%, five passes 70.94%, one pass 69.49%.
+[Round 81](results/campaign/round-81/complete.json) · 8-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops: **interior, L\* = 1.14 loops**.
+Held-out hard loss by loops: 1: 0.2969, 2: 0.4956, 4: 0.4424, 8: 1.5412.
 
-H21: **inconclusive**. Three-minus-five loss gap: +0.00495 at 0%, +0.00029 at 25%. Change (0% minus 25%): +0.00466 nats/token; 3/5 pairs support the prediction.
+H22.1 replication: pending (1 of 3 required compute levels).
+H22.2 task length (16 vs. 8 digits, width 128): **pending**. No shared compute levels yet.
+H22.3 width (256 vs. 64, 8 digits): **pending**. No shared compute levels yet.
+H22.4 joint law: pending (needs six scored core slices across lengths and widths).
 
-Coverage beat the constant on 3/5 targets (3 scored). Transfer criterion not met.
-
-[Final report](results/campaign/coverage.md). No successor registered.
+[Next slice](results/campaign/loop-law.md#next-decision): 12-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
