@@ -60,10 +60,10 @@ of five pairs. Neither late vs. middle nor whole vs. early met the
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 70](results/campaign/round-70/complete.json) · Uniform vs. 25% hard-cascade training on 16 digits: **candidate favored**.
-Hard loss (reference vs. candidate): 0.2802 vs. 0.0034 nats/token.
+[Round 71](results/campaign/round-71/complete.json) · Late vs. middle with hard-cascade training on 16 digits: **cost-limited**.
+Validation screen only; no held-out result.
 
-[Next question](results/campaign/scale.md#next-decision): Late vs. middle with hard-cascade training on 16 digits.
+[Next question](results/campaign/scale.md#next-decision): Four shared vs. eight distinct blocks on 16 digits.
 
 [Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): [12 digits](results/campaign/round-66/complete.json) inconclusive (1/5 support); 16 digits untested.
 
