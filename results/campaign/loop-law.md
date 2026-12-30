@@ -2,7 +2,7 @@
 
 [Protocol](../../docs/loop-law.md) / [Registration](looplaw.json) / [Previous phase](coverage.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-1 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
+2 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
 
 ## Pre-registered decisions
 
@@ -16,6 +16,7 @@ H22.4 joint law: pending (needs six scored core slices across lengths and widths
 | Round | Line | Digits | Width | PFLOPs | Loops | L* | Verdict |
 | ---: | :---: | ---: | ---: | ---: | :--- | ---: | :--- |
 | 81 | A | 8 | 128 | 0.1 | 1/2/4/8 | 1.14 | interior |
+| 82 | B | 12 | 128 | 0.1 | 1/2/4/8 | 1.00 | lower edge |
 
 ## Round 81: 8-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops
 
@@ -32,6 +33,21 @@ IsoFLOP slice 1 of 26: 8-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 
 
 [Plan](round-81/plan.json) / [Pilots](round-81/selection.json) / [Per-seed evidence](round-81/complete.json)
 
-## Next decision
+## Round 82: 12-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops
 
 IsoFLOP slice 2 of 26: 12-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops.
+
+**lower edge**: L* = 1.00 at 0.099 PFLOPs (per-seed 1.00, 2.00, 1.00).
+
+| Loops | Rate | Updates | Hard loss (geo. mean) | Hard accuracy | Learned | Mean wall s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.003 | 16,000 | 0.52720 | 13.23% | 2/3 | 101.4 |
+| 2 | 0.001 | 8,000 | 0.87849 | 12.10% | 1/3 | 83.6 |
+| 4 | 0.003 | 4,000 | 1.77970 | 0.15% | 0/3 | 80.4 |
+| 8 | 0.003 | 2,000 | 1.84249 | 0.03% | 0/3 | 79.9 |
+
+[Plan](round-82/plan.json) / [Pilots](round-82/selection.json) / [Per-seed evidence](round-82/complete.json)
+
+## Next decision
+
+IsoFLOP slice 3 of 26: 16-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops.
