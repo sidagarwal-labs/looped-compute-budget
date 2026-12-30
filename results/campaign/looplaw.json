@@ -1,0 +1,10 @@
+{
+  "policy": "loop-law-v1",
+  "order": 177,
+  "after_round": 80,
+  "parent_sha256": "3cd1f5a6df0b737a2dd364bd655e9a99dfd3d0d1c7c9395f92094e08986a7fc7",
+  "previous_revision": "4a26fc10bdeed7809816a10809cfccd02ee6ad2f",
+  "controller_revision": "6ca2cc3fd3850c4022182d2735c20c80dc154ad4",
+  "max_starts": 60,
+  "end": "2027-01-31T22:00:00+00:00"
+}
