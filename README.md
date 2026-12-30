@@ -64,15 +64,15 @@ compute-only law. Admissions: 60. End: January 31, 2027.
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 85](results/campaign/round-85/complete.json) · 8-digit addition, width 64, 0.1 PFLOPs per run, 1/2/4/8 loops: **interior, L\* = 2.65 loops**.
-Held-out hard loss by loops: 1: 0.1903, 2: 0.0237, 4: 0.1644, 8: 0.1348.
+[Round 86](results/campaign/round-86/complete.json) · 8-digit addition, width 128, 0.2 PFLOPs per run, 1/2/4/8 loops: **interior, L\* = 1.12 loops**.
+Held-out hard loss by loops: 1: 0.0490, 2: 0.1521, 4: 0.1057, 8: 1.3855.
 
-H22.1 replication: pending (1 of 3 required compute levels).
+H22.1 replication: pending (2 of 3 required compute levels).
 H22.2 task length (16 vs. 8 digits, width 128): **pending**. Mean -0.19 log2 units (0.1: -0.19).
 H22.3 width (256 vs. 64, 8 digits): **pending**. Mean -1.40 log2 units (0.1: -1.40).
-H22.4 joint law: pending (needs six scored core slices across lengths and widths).
+H22.4 joint law on 6 core slices: log2 L* = -0.66 -0.353 log2(C/1 PF) -0.604 log2(digits/8) -0.352 log2(N/N128). Compute only: exponent -0.173.
 
-[Next slice](results/campaign/loop-law.md#next-decision): 8-digit addition, width 128, 0.2 PFLOPs per run, 1/2/4/8 loops.
+[Next slice](results/campaign/loop-law.md#next-decision): 12-digit addition, width 128, 0.2 PFLOPs per run, 1/2/4/8 loops.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
