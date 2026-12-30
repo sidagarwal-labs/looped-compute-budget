@@ -2,7 +2,7 @@
 
 [Protocol](../../docs/coverage-transfer.md) / [Registration](coverage.json) / [Previous rounds](scale.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-41 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
+42 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
 
 ## Does coverage change the value of looping?
 
@@ -13,7 +13,9 @@ Frozen predictions vs. a mix-blind constant (+0.00262 nats/token):
 - Round 76: +0.00238. Measured -0.00085; absolute errors: coverage 0.00323, constant 0.00346.
 - Round 78: +0.00396. Unscored.
 - Round 79: +0.00396. Unscored.
-- Round 80: +0.00396.
+- Round 80: +0.00396. Measured +0.00936; absolute errors: coverage 0.00540, constant 0.00674.
+
+Coverage beat the constant on 3/5 targets (3 scored). Transfer criterion not met.
 
 ## Round 73: 8-digit addition: 0% targeted draws, width 128, 1/3/5 passes
 
@@ -235,6 +237,64 @@ Fixed learning rate 0.0003. Total training 0.248 h; job time 0.256 h, excluding 
 
 [Plan](round-79/plan.json) / [Pilots](round-79/selection.json) / [Per-seed evidence](round-79/complete.json)
 
+## Round 80: 12-digit addition: 1% targeted draws, width 256, 1/3/5 passes
+
+Fixed learning rate 0.0003. Total training 2.382 h; job time 2.450 h, excluding test scoring.
+
+- Three passes: middle `ABCBCBCD`, width 256, 3,166,221 parameters, 16,800 updates, 1,075,200 draws (1% targeted), 1.624 PFLOPs.
+- Five passes: middle `ABCBCBCBCBCD`, width 256, 3,166,221 parameters, 11,200 updates, 716,800 draws (1% targeted), 1.624 PFLOPs.
+- One pass: middle `ABCD`, width 256, 3,166,221 parameters, 33,600 updates, 2,150,400 draws (1% targeted), 1.625 PFLOPs.
+
+| Model | Hard test accuracy | Token loss | Learned | Mean wall s |
+| --- | ---: | ---: | ---: | ---: |
+| Three passes | 70.62% | 0.079276 | 4/5 | 488.7 |
+| Five passes | 70.94% | 0.069920 | 5/5 | 483.5 |
+| One pass | 69.49% | 0.050248 | 5/5 | 508.9 |
+
+**inconclusive.** Three minus five loss (nats/token): +0.00936; unadjusted paired 95% interval [-0.07261, +0.09132].
+
+Mean training draws per seed (targeted / all hard / fully traversed hard):
+- 3 passes: 10,752 / 113,946.4 / 51,412.4.
+- 5 passes: 7,168 / 76,018.2 / 34,260.2.
+- 1 passes: 21,504 / 227,830.6 / 102,619.2.
+
+C95: median estimated training TFLOPs (seeds reaching / 5). Repeat requires two consecutive checks; `>` means the median was not reached.
+
+| Carry length (active n) | Passes | Active C95 | Active repeat | All possible C95 |
+| --- | --- | --- | --- | --- |
+| 2 (92) | 3 | 928.0 (4/5) | 1102.0 (4/5) | 870.0 (4/5) |
+| 2 (92) | 5 | 985.8 (4/5) | 1217.7 (4/5) | 1043.8 (4/5) |
+| 2 (92) | 1 | 928.4 (5/5) | 928.4 (5/5) | 870.4 (5/5) |
+| 3 (94) | 3 | 1333.9 (3/5) | 1565.9 (3/5) | 1449.9 (4/5) |
+| 3 (94) | 5 | 1507.7 (3/5) | >1623.7 (2/5) | 1623.7 (3/5) |
+| 3 (94) | 1 | 1508.7 (4/5) | >1624.8 (2/5) | 1508.7 (3/5) |
+| 4 (89) | 3 | 1565.9 (4/5) | >1623.9 (2/5) | >1623.9 (2/5) |
+| 4 (89) | 5 | >1623.7 (2/5) | >1623.7 (2/5) | >1623.7 (2/5) |
+| 4 (89) | 1 | >1624.8 (1/5) | >1624.8 (1/5) | >1624.8 (1/5) |
+| 5 (77) | 3 | >1623.9 (1/5) | >1623.9 (1/5) | >1623.9 (1/5) |
+| 5 (77) | 5 | >1623.7 (2/5) | >1623.7 (2/5) | >1623.7 (2/5) |
+| 5 (77) | 1 | >1624.8 (0/5) | >1624.8 (0/5) | >1624.8 (0/5) |
+| 6 (85) | 3 | >1623.9 (1/5) | >1623.9 (1/5) | >1623.9 (1/5) |
+| 6 (85) | 5 | >1623.7 (2/5) | >1623.7 (1/5) | >1623.7 (2/5) |
+| 6 (85) | 1 | >1624.8 (0/5) | >1624.8 (0/5) | >1624.8 (0/5) |
+| 7 (84) | 3 | >1623.9 (1/5) | >1623.9 (1/5) | >1623.9 (1/5) |
+| 7 (84) | 5 | >1623.7 (1/5) | >1623.7 (1/5) | >1623.7 (2/5) |
+| 7 (84) | 1 | >1624.8 (0/5) | >1624.8 (0/5) | >1624.8 (0/5) |
+| 8 (84) | 3 | >1623.9 (2/5) | >1623.9 (1/5) | >1623.9 (1/5) |
+| 8 (84) | 5 | >1623.7 (1/5) | >1623.7 (1/5) | >1623.7 (1/5) |
+| 8 (84) | 1 | >1624.8 (0/5) | >1624.8 (0/5) | >1624.8 (0/5) |
+| 9 (76) | 3 | >1623.9 (1/5) | >1623.9 (1/5) | >1623.9 (1/5) |
+| 9 (76) | 5 | >1623.7 (1/5) | >1623.7 (0/5) | >1623.7 (1/5) |
+| 9 (76) | 1 | >1624.8 (0/5) | >1624.8 (0/5) | >1624.8 (0/5) |
+| 10 (70) | 3 | >1623.9 (1/5) | >1623.9 (1/5) | >1623.9 (1/5) |
+| 10 (70) | 5 | >1623.7 (1/5) | >1623.7 (1/5) | >1623.7 (2/5) |
+| 10 (70) | 1 | >1624.8 (0/5) | >1624.8 (0/5) | >1624.8 (0/5) |
+| 11 (50) | 3 | 1102.0 (4/5) | 1565.9 (3/5) | 1565.9 (3/5) |
+| 11 (50) | 5 | 1159.8 (3/5) | >1623.7 (2/5) | >1623.7 (2/5) |
+| 11 (50) | 1 | 754.4 (5/5) | >1624.8 (1/5) | >1624.8 (1/5) |
+
+[Plan](round-80/plan.json) / [Pilots](round-80/selection.json) / [Per-seed evidence](round-80/complete.json)
+
 ## Next decision
 
-Test the frozen prediction at a new length and compute budget. 12-digit addition: 1% targeted draws, width 256, 1/3/5 passes.
+Registered campaign limit reached. Stop for review.

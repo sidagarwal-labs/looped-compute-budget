@@ -1,0 +1,156 @@
+{
+  "pilots": [
+    {
+      "arm": "reference",
+      "lr": 0.0003,
+      "batch": 64,
+      "seed": 10780,
+      "updates": 16800,
+      "draws": 1075200,
+      "estimated_flops": 1623938590310400.0,
+      "wall_seconds": 443.0390144000121,
+      "train_seconds": 429.70358279993525,
+      "examples_per_second": 2426.8743046390514,
+      "peak_allocated_mib": 404.02197265625,
+      "validation_c0": 100.0,
+      "validation_hard": 61.2,
+      "record_sha256": "11fab70c775779bff133642103ae9fbb100c21172fb9dd16531cc159f0d90b73",
+      "exposure": {
+        "reserved": 10752,
+        "cascades": {
+          "0": 299860,
+          "1": 660980,
+          "2": 94841,
+          "3": 10045,
+          "4": 1891,
+          "5": 1068,
+          "6": 1083,
+          "7": 1137,
+          "8": 1089,
+          "9": 1075,
+          "10": 1016,
+          "11": 1115,
+          "12": 0
+        },
+        "traversed": {
+          "2": 43351,
+          "3": 4529,
+          "4": 835,
+          "5": 458,
+          "6": 435,
+          "7": 493,
+          "8": 458,
+          "9": 419,
+          "10": 334,
+          "11": 259
+        }
+      },
+      "validation_loss": 0.060821404572044095,
+      "validation_loss_sha256": "6f7fa202ab2d67bf058671df4b23c37262b7b1485846a7c13f60997b6fb7848a"
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.0003,
+      "batch": 64,
+      "seed": 10780,
+      "updates": 11200,
+      "draws": 716800,
+      "estimated_flops": 1623659485593600.0,
+      "wall_seconds": 473.111058999988,
+      "train_seconds": 455.2092727999843,
+      "examples_per_second": 1515.07766805345,
+      "peak_allocated_mib": 584.6943359375,
+      "validation_c0": 100.0,
+      "validation_hard": 66.5,
+      "record_sha256": "ace93c80037bd3877878c12a5ac0080b91d91de2244c5c0d292c33f5d8f95ff8",
+      "exposure": {
+        "reserved": 7168,
+        "cascades": {
+          "0": 199946,
+          "1": 440573,
+          "2": 63186,
+          "3": 6765,
+          "4": 1289,
+          "5": 723,
+          "6": 720,
+          "7": 770,
+          "8": 708,
+          "9": 709,
+          "10": 681,
+          "11": 730,
+          "12": 0
+        },
+        "traversed": {
+          "2": 28728,
+          "3": 3058,
+          "4": 561,
+          "5": 313,
+          "6": 289,
+          "7": 336,
+          "8": 292,
+          "9": 281,
+          "10": 211,
+          "11": 179
+        }
+      },
+      "validation_loss": 0.06814999591452735,
+      "validation_loss_sha256": "3551c11458044a0b1e0dc66188bf5f352bff870db9bd5b60c957f3ba2207091e"
+    },
+    {
+      "arm": "control",
+      "lr": 0.0003,
+      "batch": 64,
+      "seed": 10780,
+      "updates": 33600,
+      "draws": 2150400,
+      "estimated_flops": 1624775904460800.0,
+      "wall_seconds": 499.3920875999902,
+      "train_seconds": 490.72912660002476,
+      "examples_per_second": 4306.035384610372,
+      "peak_allocated_mib": 263.8818359375,
+      "validation_c0": 100.0,
+      "validation_hard": 99.3,
+      "record_sha256": "5bf143ded7fab33a81455d2d8f15c2f55b8cf8e888eaf442a45b00f1af35a880",
+      "exposure": {
+        "reserved": 21504,
+        "cascades": {
+          "0": 599838,
+          "1": 1322618,
+          "2": 189052,
+          "3": 19894,
+          "4": 3736,
+          "5": 2193,
+          "6": 2189,
+          "7": 2210,
+          "8": 2168,
+          "9": 2157,
+          "10": 2118,
+          "11": 2227,
+          "12": 0
+        },
+        "traversed": {
+          "2": 86555,
+          "3": 8884,
+          "4": 1651,
+          "5": 961,
+          "6": 881,
+          "7": 945,
+          "8": 883,
+          "9": 816,
+          "10": 705,
+          "11": 523
+        }
+      },
+      "validation_loss": 0.0012383756985488747,
+      "validation_loss_sha256": "6f2573e14e52391d197c7f90738777d64bbe9bce167450aab8a54a556b3d29de"
+    }
+  ],
+  "selection": {
+    "rates": {
+      "reference": 0.0003,
+      "candidate": 0.0003,
+      "control": 0.0003
+    },
+    "skip": null
+  }
+}
