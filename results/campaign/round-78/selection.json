@@ -1,0 +1,156 @@
+{
+  "pilots": [
+    {
+      "arm": "reference",
+      "lr": 0.0003,
+      "batch": 64,
+      "seed": 10780,
+      "updates": 16800,
+      "draws": 1075200,
+      "estimated_flops": 416241745920000.0,
+      "wall_seconds": 184.42300889999024,
+      "train_seconds": 176.35080560005736,
+      "examples_per_second": 5830.075143080788,
+      "peak_allocated_mib": 198.92041015625,
+      "validation_c0": 99.5,
+      "validation_hard": 61.75,
+      "record_sha256": "1d68056ad5bba5f5e4d1a283f87f5ef7330373ac6467c6004500c0b84cd92e7a",
+      "exposure": {
+        "reserved": 10752,
+        "cascades": {
+          "0": 299860,
+          "1": 660980,
+          "2": 94841,
+          "3": 10045,
+          "4": 1891,
+          "5": 1068,
+          "6": 1083,
+          "7": 1137,
+          "8": 1089,
+          "9": 1075,
+          "10": 1016,
+          "11": 1115,
+          "12": 0
+        },
+        "traversed": {
+          "2": 43351,
+          "3": 4529,
+          "4": 835,
+          "5": 458,
+          "6": 435,
+          "7": 493,
+          "8": 458,
+          "9": 419,
+          "10": 334,
+          "11": 259
+        }
+      },
+      "validation_loss": 0.10903190292630877,
+      "validation_loss_sha256": "17f0e5f70f2c016b1a9abcdd954884b2f1369eb36e7cfae0f65520f1ed4a214d"
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.0003,
+      "batch": 64,
+      "seed": 10780,
+      "updates": 11200,
+      "draws": 716800,
+      "estimated_flops": 416102193561600.0,
+      "wall_seconds": 181.05112940000254,
+      "train_seconds": 172.31506800002535,
+      "examples_per_second": 3959.1026157939555,
+      "peak_allocated_mib": 290.5224609375,
+      "validation_c0": 0.0,
+      "validation_hard": 3.15,
+      "record_sha256": "52d68c1a01fbd6c6a9156e58f4be5382104ef06e5afa7da853e591d9f0312958",
+      "exposure": {
+        "reserved": 7168,
+        "cascades": {
+          "0": 199946,
+          "1": 440573,
+          "2": 63186,
+          "3": 6765,
+          "4": 1289,
+          "5": 723,
+          "6": 720,
+          "7": 770,
+          "8": 708,
+          "9": 709,
+          "10": 681,
+          "11": 730,
+          "12": 0
+        },
+        "traversed": {
+          "2": 28728,
+          "3": 3058,
+          "4": 561,
+          "5": 313,
+          "6": 289,
+          "7": 336,
+          "8": 292,
+          "9": 281,
+          "10": 211,
+          "11": 179
+        }
+      },
+      "validation_loss": 0.9451003069196429,
+      "validation_loss_sha256": "69c1df093b37275ac88ee2a7eb1973aece09dd34588c4b0cd68434110f64028c"
+    },
+    {
+      "arm": "control",
+      "lr": 0.0003,
+      "batch": 64,
+      "seed": 10780,
+      "updates": 33600,
+      "draws": 2150400,
+      "estimated_flops": 416660402995200.0,
+      "wall_seconds": 199.36224019998917,
+      "train_seconds": 193.7997784000181,
+      "examples_per_second": 10786.395647655432,
+      "peak_allocated_mib": 129.7099609375,
+      "validation_c0": 100.0,
+      "validation_hard": 57.35,
+      "record_sha256": "110f9eebd8d4fd6326ab82067a39e332420b8c353f83c27dd55119f2c670d12d",
+      "exposure": {
+        "reserved": 21504,
+        "cascades": {
+          "0": 599838,
+          "1": 1322618,
+          "2": 189052,
+          "3": 19894,
+          "4": 3736,
+          "5": 2193,
+          "6": 2189,
+          "7": 2210,
+          "8": 2168,
+          "9": 2157,
+          "10": 2118,
+          "11": 2227,
+          "12": 0
+        },
+        "traversed": {
+          "2": 86555,
+          "3": 8884,
+          "4": 1651,
+          "5": 961,
+          "6": 881,
+          "7": 945,
+          "8": 883,
+          "9": 816,
+          "10": 705,
+          "11": 523
+        }
+      },
+      "validation_loss": 0.08778887939453126,
+      "validation_loss_sha256": "b7b6bdf49963905037c20c29d675a09be8964524fd93ba3e629ed23211b3aa10"
+    }
+  ],
+  "selection": {
+    "rates": {
+      "reference": 0.0003,
+      "candidate": 0.0003,
+      "control": 0.0003
+    },
+    "skip": "learning-limited"
+  }
+}

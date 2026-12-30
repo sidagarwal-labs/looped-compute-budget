@@ -1,0 +1,206 @@
+{
+  "round": 78,
+  "slot": "2026-12-30T14:01:18.008970+00:00",
+  "parent_sha256": "35ed388abc1cb0b3d4ddc89b6388dc38e08dec788f26dc8c52a9e3019079883b",
+  "policy": "coverage-transfer-v1",
+  "cadence": "continuous",
+  "start": 40,
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "4a26fc10bdeed7809816a10809cfccd02ee6ad2f",
+    "git_dirty": false
+  },
+  "question": {
+    "grid": "coverage",
+    "batch": 64,
+    "axis": "width-transfer",
+    "digits": 12,
+    "width": 128,
+    "percent": 1,
+    "budget": 134400,
+    "panel": 78
+  },
+  "why": "Test the frozen prediction at a new length and compute budget. 12-digit addition: 1% targeted draws, width 128, 1/3/5 passes.",
+  "prediction": null,
+  "design": {
+    "smoke": false,
+    "arms": {
+      "reference": {
+        "config": {
+          "digits": 12,
+          "width": 128,
+          "heads": 4,
+          "blocks": 4,
+          "loops": 3,
+          "budget": 134400,
+          "batch_size": 64,
+          "lr": 0.0003,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 28,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0,
+          "placement": "middle",
+          "record_validation_outcomes": true,
+          "hard_percent": 1
+        },
+        "rates": [
+          0.0003
+        ],
+        "steps": 16800,
+        "parameters": 796685,
+        "block_order": [
+          0,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          3
+        ],
+        "draws": 1075200,
+        "flops": 416241745920000.0
+      },
+      "candidate": {
+        "config": {
+          "digits": 12,
+          "width": 128,
+          "heads": 4,
+          "blocks": 4,
+          "loops": 5,
+          "budget": 134400,
+          "batch_size": 64,
+          "lr": 0.0003,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 28,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0,
+          "placement": "middle",
+          "record_validation_outcomes": true,
+          "hard_percent": 1
+        },
+        "rates": [
+          0.0003
+        ],
+        "steps": 11200,
+        "parameters": 796685,
+        "block_order": [
+          0,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          3
+        ],
+        "draws": 716800,
+        "flops": 416102193561600.0
+      },
+      "control": {
+        "config": {
+          "digits": 12,
+          "width": 128,
+          "heads": 4,
+          "blocks": 4,
+          "loops": 1,
+          "budget": 134400,
+          "batch_size": 64,
+          "lr": 0.0003,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 28,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0,
+          "placement": "middle",
+          "record_validation_outcomes": true,
+          "hard_percent": 1
+        },
+        "rates": [
+          0.0003
+        ],
+        "steps": 33600,
+        "parameters": 796685,
+        "block_order": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "draws": 2150400,
+        "flops": 416660402995200.0
+      }
+    },
+    "pilot_seeds": [
+      10780
+    ],
+    "confirmation_seeds": [
+      10782,
+      10783,
+      10784,
+      10785,
+      10786
+    ],
+    "test_seed": 30000078,
+    "test_per_bucket": 400,
+    "selection_metric": "validation_loss",
+    "matched_flops": true,
+    "policy": "coverage-transfer-v1",
+    "compute95": true,
+    "task": "addition",
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ]
+  }
+}
