@@ -57,12 +57,12 @@ tests four training mixtures, a 32-node pointer task and models from 0.80M to 3.
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 75](results/campaign/round-75/complete.json) · 8-digit addition: 1% targeted draws, width 128, 1/3/5 passes: **inconclusive**.
-Hard test accuracy: three passes 90.72%, five passes 97.18%, one pass 99.95%.
+[Round 76](results/campaign/round-76/complete.json) · 8-digit addition: 5% targeted draws, width 128, 1/3/5 passes: **inconclusive**.
+Hard test accuracy: three passes 99.88%, five passes 99.71%, one pass 100.00%.
 
 H21: **inconclusive**. Three-minus-five loss gap: +0.00495 at 0%, +0.00029 at 25%. Change (0% minus 25%): +0.00466 nats/token; 3/5 pairs support the prediction.
 
-[Next comparison](results/campaign/coverage.md#next-decision): 8-digit addition: 5% targeted draws, width 128, 1/3/5 passes.
+[Next comparison](results/campaign/coverage.md#next-decision): 32-node pointer chasing: untied, looped and written paths.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
