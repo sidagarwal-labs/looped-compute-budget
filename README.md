@@ -57,12 +57,12 @@ tests four training mixtures, a 32-node pointer task and models from 0.80M to 3.
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 72](results/campaign/round-72/complete.json) · Four shared vs. eight distinct blocks on 16 digits: **cost-limited**.
-Validation screen only; no held-out result.
+[Round 73](results/campaign/round-73/complete.json) · 8-digit addition: 0% targeted draws, width 128, 1/3/5 passes: **inconclusive**.
+Hard test accuracy: three passes 74.64%, five passes 68.39%, one pass 85.12%.
 
-[Long-carry prediction](docs/scaling-campaign.md#h19-long-carry-prediction): [12 digits](results/campaign/round-66/complete.json) inconclusive (1/5 support); 16 digits untested.
+H21: waiting for the paired 0% and 25% comparisons.
 
-[C95, three vs. five passes](docs/scaling-campaign.md#h20-compute-to-95): [8 digits](results/campaign/round-48/complete.json) inconclusive; [12 digits](results/campaign/round-50/complete.json) inconclusive; [16 digits](results/campaign/round-52/complete.json) inconclusive.
+[Next comparison](results/campaign/coverage.md#next-decision): 8-digit addition: 25% targeted draws, width 128, 1/3/5 passes.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
