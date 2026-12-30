@@ -1,0 +1,10 @@
+{
+  "policy": "coverage-transfer-v1",
+  "order": 177,
+  "after_round": 72,
+  "parent_sha256": "8260ceb48f9a5441e01f43686079ee3880bdffb3da0a987027f5ee9820953885",
+  "previous_revision": "eedb3ce6dd25fb655290202e98562cf1d81d94d5",
+  "controller_revision": "4a26fc10bdeed7809816a10809cfccd02ee6ad2f",
+  "max_starts": 42,
+  "end": "2027-01-05T22:00:00+00:00"
+}
