@@ -1,0 +1,17 @@
+{
+  "plan_sha256": "d1ded46f0cec42ee99654b758cf0adf443ee059266e3d45f87ee5dc1c156cb3a",
+  "selection_sha256": "e3158eebf51c014adf99fcf3a7ddf2055e8151235fb243acb6cc25b8adb473f9",
+  "tests": [],
+  "outcome": {
+    "verdict": "cost-limited"
+  },
+  "next": {
+    "grid": "scale",
+    "axis": "storage",
+    "digits": 16,
+    "batch": 64,
+    "layout": "middle",
+    "budget": 288000
+  },
+  "lesson": "Previous verdict: cost-limited. Move to an unused control. Four shared vs. eight distinct blocks on 16 digits."
+}

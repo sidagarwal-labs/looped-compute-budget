@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-32 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+33 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 [Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
@@ -828,8 +828,25 @@ Selected validation rates: 0.001 vs 0.001. Training 3.204 h (21.31 estimated PFL
 
 [Plan](round-70/plan.json) / [Selection](round-70/selection.json) / [Evidence](round-70/complete.json)
 
-## Next decision
+## Round 71: Late vs. middle with hard-cascade training at 16 digits, 288,000 reference block-steps
 
 The intervention reduced loss. Test its next scale or transfer. Late vs. middle with hard-cascade training on 16 digits.
 
-Next comparison: mixed-placement, 16 digits, 288,000 reference block-steps.
+- Reference: late `ABCDCDCD`, width 128, 796,685 parameters, 36,000 updates, 2,304,000 draws (25% hard mix), 1.184 PFLOPs.
+- Candidate: middle `ABCBCBCD`, width 128, 796,685 parameters, 36,000 updates, 2,304,000 draws (25% hard mix), 1.184 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **cost-limited**.
+Validation screen only; no held-out claim.
+
+Selected validation rates: 0.0003 vs 0.001. Training 1.389 h (9.47 estimated PFLOPs); pilot / confirmation job time 1.404 / 0.000 h.
+
+**Decision for the next trial:** Previous verdict: cost-limited. Move to an unused control. Four shared vs. eight distinct blocks on 16 digits.
+
+[Plan](round-71/plan.json) / [Selection](round-71/selection.json) / [Evidence](round-71/complete.json)
+
+## Next decision
+
+Previous verdict: cost-limited. Move to an unused control. Four shared vs. eight distinct blocks on 16 digits.
+
+Next comparison: storage, 16 digits, 288,000 reference block-steps.
