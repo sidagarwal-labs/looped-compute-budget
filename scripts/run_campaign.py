@@ -25,7 +25,7 @@ CODE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_ROOT / "scripts"))
 
-from loopbudget import campaign, compute95, coverage, factory, frontier  # noqa: E402
+from loopbudget import campaign, compute95, coverage, factory, frontier, looplaw  # noqa: E402
 from loopbudget.train import TrainConfig, environment, resolve_device, run_name, timestamped_log  # noqa: E402
 import factory_review  # noqa: E402
 from run_experiment_6 import interval  # noqa: E402
@@ -49,6 +49,8 @@ SCALE_CONTROLLER = "94037f2e549b7a686ad789341f002773b7aef442"
 PLACEMENT_PLAN_SHA256 = "48c393c5faa9b8117f86d35c2e19b1930cee1962185424371226d777f423de32"
 C95_CONTROLLER = "eedb3ce6dd25fb655290202e98562cf1d81d94d5"
 COST_STOP_SHA256 = "8260ceb48f9a5441e01f43686079ee3880bdffb3da0a987027f5ee9820953885"
+COVERAGE_CONTROLLER = "4a26fc10bdeed7809816a10809cfccd02ee6ad2f"
+LIMIT_STOP_SHA256 = "3cd1f5a6df0b737a2dd364bd655e9a99dfd3d0d1c7c9395f92094e08986a7fc7"
 RECHECK_SECONDS = 30
 H19_AFTER = 41
 H19_DIGITS = (12, 16)
@@ -67,6 +69,9 @@ def continuation(root: Path) -> dict | None:
     scale = folder / "scale.json"
     target = folder / "c95.json"
     transfer = folder / "coverage.json"
+    law = folder / "looplaw.json"
+    if law.exists() and not transfer.exists():
+        raise ValueError("Missing coverage policy for the loop-law handoff")
     if transfer.exists() and not target.exists():
         raise ValueError("Missing C95 policy for the coverage handoff")
     if target.exists() and not scale.exists():
@@ -157,11 +162,23 @@ def continuation(root: Path) -> dict | None:
                                "max_starts": campaign.MAX_ROUNDS, "end": campaign.END.isoformat()}):
             raise ValueError("Invalid coverage handoff after the reviewed cost stop")
         change["coverage_revision"] = revision
+    if law.exists():
+        receipt = read(law)
+        revision = receipt["controller_revision"]
+        stop = folder / f"round-{looplaw.AFTER:02}" / "complete.json"
+        if (change["coverage_revision"] != COVERAGE_CONTROLLER or not re.fullmatch("[0-9a-f]{40}", revision)
+                or revision in change.values() or sha256(stop) != LIMIT_STOP_SHA256 or read(stop)["next"] is not None
+                or receipt != {"policy": looplaw.POLICY, "order": factory.ORDER["ticket"],
+                               "after_round": looplaw.AFTER, "parent_sha256": LIMIT_STOP_SHA256,
+                               "previous_revision": COVERAGE_CONTROLLER, "controller_revision": revision,
+                               "max_starts": looplaw.MAX_STARTS, "end": looplaw.END.isoformat()}):
+            raise ValueError("Invalid loop-law handoff after the start limit")
+        change["law_revision"] = revision
     return change
 
 
 def controller(change: dict) -> str:
-    return (change.get("coverage_revision") or change.get("c95_revision")
+    return (change.get("law_revision") or change.get("coverage_revision") or change.get("c95_revision")
             or change.get("scale_revision") or change.get("timing_revision")
             or change.get("factory_revision") or change["controller_revision"])
 
@@ -174,6 +191,8 @@ def trial_directory(root: Path, group: str, plan: dict, config: TrainConfig, pil
 def recorded(root: Path, group: str, plan: dict, config: TrainConfig, source: dict, pilot: bool) -> dict:
     run = trial_directory(root, group, plan, config, pilot)
     record = read_record(run, config, source)
+    if record["failed"] and pilot and plan.get("diverged_pilots") == "exclude":
+        return efficiency.diverged_row(run, config, record)
     if record["failed"] or (pilot and any(run.glob("eval-test*.json"))):
         raise ValueError(f"Divergence or test-scored pilot: {run.name}")
     return efficiency.measured_row(run, plan, config, record, pilot=pilot)
@@ -249,6 +268,8 @@ def direction(contrast: dict) -> str:
 
 
 def outcome(question: dict, rows: list[dict], seeds: list[int]) -> dict:
+    if question.get("grid") == "loop-law":
+        return looplaw.outcome(question, rows, seeds)
     if question.get("grid") == "coverage":
         result = coverage.outcome(question, rows, seeds)
         result["interval"] = list(interval(result["paired_gaps"]))
@@ -296,9 +317,10 @@ def outcome(question: dict, rows: list[dict], seeds: list[int]) -> dict:
 
 
 def window_receipt(folder: Path, registration: dict, rows: list[dict], trial: str, reserve: int) -> dict:
-    """A second admission can spend only the unused job time, never a new four-hour job budget."""
-    unused = math.floor(campaign.WINDOW.total_seconds() - sum(r["wall_seconds"] for r in rows))
-    if registration["start"] >= campaign.MAX_ROUNDS or unused <= reserve:
+    """A second admission can spend only the unused job time, never a new job budget."""
+    _, window, most = campaign.limits(registration["design"].get("policy") == looplaw.POLICY)
+    unused = math.floor(window.total_seconds() - sum(r["wall_seconds"] for r in rows))
+    if registration["start"] >= most or unused <= reserve:
         raise ValueError("No remaining admission or job time for a safe continuation")
     prefix = json.dumps(rows, sort_keys=True, separators=(",", ":"), allow_nan=False)
     design = registration["design"]
@@ -341,7 +363,8 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
                     raise ValueError("Unexpected rate selection before the pilots completed")
                 if set((root / "runs").glob(f"campaign-{number:02}-*/*")) != retained:
                     raise ValueError("Unexpected partial or extra trial at continuation")
-                deadline -= campaign.WINDOW.total_seconds() - boundary["remaining_seconds"]
+                deadline -= (campaign.limits(plan.get("policy") == looplaw.POLICY)[1].total_seconds()
+                             - boundary["remaining_seconds"])
                 log(f"Stage research: verified {count} trials; continuing at {name}")
         if device is None or len(rows) < count:
             result = recorded(root, group, plan, config, source, pilot)
@@ -392,14 +415,15 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
 
 def register(origin: dict, history: list[dict], source: dict, slot: datetime, parent: str | None,
              *, smoke: bool = False, continuous: bool = False, agenda: bool = False,
-             timed: bool = False, scale: bool = False, c95: bool = False, transfer: bool = False) -> dict:
+             timed: bool = False, scale: bool = False, c95: bool = False, transfer: bool = False,
+             law: bool = False) -> dict:
     question, reason = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95,
-                                              transfer=transfer)
+                                              transfer=transfer, law=law)
     if question is None:
         raise ValueError(reason)
     number = len(history) + 1
     # Freeze a prediction before looking at the new validation runs.
-    current = history[frontier.AFTER:] if scale else history
+    current = history[looplaw.AFTER:] if law else history[frontier.AFTER:] if scale else history
     prior = [r["outcome"]["verdict"] for r in current
              if r["question"]["axis"] == question["axis"] and r["outcome"]["verdict"] in campaign.DECISIVE]
     prediction = prior[-1] if prior else origin["loop_verdict"] if question["axis"] == "loops" else None
@@ -409,8 +433,11 @@ def register(origin: dict, history: list[dict], source: dict, slot: datetime, pa
         prediction = "candidate" if question["axis"] == "c95-deep" else None
     if transfer:
         prediction = "candidate" if question.get("percent") == 0 else None
+    if law:
+        prediction = None  # Quantitative forecasts live in the question itself.
+    policy = looplaw.POLICY if law else coverage.POLICY if transfer else frontier.C95_POLICY
     return {"round": number, "slot": slot.isoformat(), "parent_sha256": parent,
-            **({"policy": coverage.POLICY if transfer else frontier.C95_POLICY} if c95 else {}),
+            **({"policy": policy} if c95 else {}),
             **({"cadence": "continuous"} if continuous else {}),
             **({"start": campaign.starts(current) + 1} if timed else {}),
             "origin": origin, "source": source, "question": question, "why": reason,
@@ -447,12 +474,13 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
     history, parent = [], None
     source = None
     change = continuation(root)
-    folders = sorted((root / "results" / "campaign").glob("round-*"))
+    folders = campaign.round_folders(root / "results" / "campaign")
     for folder in folders:
         timed = bool(change and "timing_revision" in change and len(history) >= RECOVERED_ROUND)
         scale = bool(change and "scale_revision" in change and len(history) >= frontier.AFTER)
         c95 = bool(change and "c95_revision" in change and len(history) >= frontier.C95_AFTER)
         transfer = bool(change and "coverage_revision" in change and len(history) >= coverage.AFTER)
+        law = bool(change and "law_revision" in change and len(history) >= looplaw.AFTER)
         complete = (folder / "complete.json").is_file()
         if folder.name != f"round-{len(history) + 1:02}" or (
                 not complete and not (allow_deferred and timed and folder == folders[-1])):
@@ -476,15 +504,17 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
             source = {**source, "git_commit": change["c95_revision"]}
         if transfer and len(history) == coverage.AFTER:
             source = {**source, "git_commit": change["coverage_revision"]}
+        if law and len(history) == looplaw.AFTER:
+            source = {**source, "git_commit": change["law_revision"]}
         if not smoke and (not source["git_commit"] or source["git_dirty"] is not False or source["device"] != "cuda"):
             raise ValueError("Unregistered campaign source")
         slot = datetime.fromisoformat(plan["slot"])
-        window = campaign.slot(slot)
+        window = campaign.slot(slot, law=law)
         if (window is None or (not continuous and window != slot)
                 or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
                 or plan != register(origin, history, source, slot, parent, smoke=smoke,
                                     continuous=continuous, agenda=agenda, timed=timed, scale=scale, c95=c95,
-                                    transfer=transfer)):
+                                    transfer=transfer, law=law)):
             raise ValueError("Campaign order, predecessor or question changed")
         if not complete:
             require_deferred(root, folder, change)
@@ -494,7 +524,7 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         if change and "timing_revision" in change and len(history) == RECOVERED_ROUND:
             history[-1]["extra_starts"] = 1
         question, lesson = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95,
-                                                  transfer=transfer)
+                                                  transfer=transfer, law=law)
         if read(folder / "complete.json") != {**result, "next": question, "lesson": lesson}:
             raise ValueError("Campaign evidence or conclusions do not reproduce")
         parent = sha256(folder / "complete.json")
@@ -568,10 +598,49 @@ def coverage_report(folder: Path, history: list[dict]) -> list[str]:
     return lines + ["## Next decision", "", final["lesson"], ""]
 
 
+def law_report(folder: Path, history: list[dict]) -> list[str]:
+    recent = history[looplaw.AFTER:]
+    lines = ["# Loop-law study (H22)", "",
+             "[Protocol](../../docs/loop-law.md) / [Registration](looplaw.json) / "
+             "[Previous phase](coverage.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)",
+             "", f"{campaign.starts(recent)} of {looplaw.MAX_STARTS} starts used, including continuations. "
+             "Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a "
+             "quadratic through mean log held-out hard loss against log2 loops; edges count at the best "
+             "measured loop count.", "", "## Pre-registered decisions", "", *looplaw.forecast(recent), "",
+             "## Slices", "", "| Round | Line | Digits | Width | PFLOPs | Loops | L* | Verdict |",
+             "| ---: | :---: | ---: | ---: | ---: | :--- | ---: | :--- |"]
+    for entry in recent:
+        q, result = entry["question"], entry["outcome"]
+        best = f"{result['optimal_loops']:.2f}" if "optimal_loops" in result else "-"
+        lines.append(f"| {entry['round']} | {q['line']} | {q['digits']} | {q['width']} | {q['target'] / 10:g} | "
+                     f"{'/'.join(map(str, q['loops']))} | {best} | {result['verdict']} |")
+    lines.append("")
+    for entry in recent:
+        n, q, result = entry["round"], entry["question"], entry["outcome"]
+        label = f"round-{n:02}"
+        plan = read(folder / label / "plan.json")["design"]
+        done = read(folder / label / "complete.json")
+        selection = read(folder / label / "selection.json")["selection"]
+        lines += [f"## Round {n}: {looplaw.title(q)}", "", entry["why"], ""]
+        if done["tests"]:
+            seeds = ", ".join(f"{v:.2f}" for v in result["seed_optima"])
+            lines += [f"**{result['verdict']}**: L* = {result['optimal_loops']:.2f} at "
+                      f"{result['flops'] / 1e15:.3f} PFLOPs (per-seed {seeds}).", "",
+                      *looplaw.measurements(plan, done["tests"], selection["rates"]), ""]
+        else:
+            lines += [f"**{result['verdict']}**. Validation pilots only; no held-out claim.", ""]
+        lines += [f"[Plan]({label}/plan.json) / [Pilots]({label}/selection.json) / "
+                  f"[Per-seed evidence]({label}/complete.json)", ""]
+    final = read(folder / f"round-{recent[-1]['round']:02}" / "complete.json")
+    return lines + ["## Next decision", "", final["lesson"], ""]
+
+
 def report(folder: Path, origin: dict, history: list[dict]) -> None:
-    if history[-1]["question"].get("grid") == "coverage":
-        path = folder / "coverage.md"
-        path.with_suffix(".tmp").write_text("\n".join(coverage_report(folder, history)), encoding="utf-8")
+    grid = history[-1]["question"].get("grid")
+    if grid in ("coverage", "loop-law"):
+        name, build = ("coverage.md", coverage_report) if grid == "coverage" else ("loop-law.md", law_report)
+        path = folder / name
+        path.with_suffix(".tmp").write_text("\n".join(build(folder, history)), encoding="utf-8")
         path.with_suffix(".tmp").replace(path)
         return
     scale = history[-1]["question"].get("grid") == "scale"
@@ -744,7 +813,14 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
     def verified(n: int, plan: dict) -> dict:
         q, design = plan["question"], plan["design"]
         pin = scale_pin
-        if n > coverage.AFTER:
+        if n > looplaw.AFTER:
+            handoff = receipt("looplaw.json")
+            if (handoff["policy"] != looplaw.POLICY or plan.get("policy") != looplaw.POLICY
+                    or handoff["previous_revision"] != COVERAGE_CONTROLLER or handoff["after_round"] != looplaw.AFTER
+                    or handoff["parent_sha256"] != LIMIT_STOP_SHA256 or q.get("grid") != "loop-law"):
+                raise ValueError("Invalid published loop-law handoff")
+            pin = handoff["controller_revision"]
+        elif n > coverage.AFTER:
             handoff = receipt("coverage.json")
             if (handoff["policy"] != coverage.POLICY or plan.get("policy") != coverage.POLICY
                     or handoff["previous_revision"] != C95_CONTROLLER or handoff["after_round"] != coverage.AFTER
@@ -777,6 +853,35 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
 
     folder = f"round-{number:02}"
     plan = receipt(f"{folder}/plan.json")
+    if number > looplaw.AFTER:
+        recent = []
+        for n in range(looplaw.AFTER + 1, number + 1):
+            study = plan if n == number else receipt(f"round-{n:02}/plan.json")
+            # Each published slice must be exactly the one its verified predecessors selected.
+            if study["question"] != looplaw.next_question([{}] * looplaw.AFTER + recent)[0]:
+                raise ValueError("Published loop-law slice is out of registered order")
+            complete = verified(n, study)
+            recent.append({"question": study["question"], "outcome": complete["outcome"]})
+        successor, lesson = looplaw.next_question([{}] * looplaw.AFTER + recent)
+        if complete["next"] != successor:
+            raise ValueError("Unexpected loop-law successor")
+        q, finding = plan["question"], complete["outcome"]
+        verdict = finding["verdict"]
+        if "optimal_loops" in finding:
+            verdict += f", L\\* = {finding['optimal_loops']:.2f} loops"
+        lines = [f"[Round {number}](results/campaign/{folder}/complete.json) · {looplaw.title(q)}: **{verdict}**."]
+        if complete["tests"]:
+            lines.append("Held-out hard loss by loops: " + ", ".join(
+                f"{m['loops']}: {m['test_loss_geomean']:.4f}" for m in finding["means"]) + ".")
+        else:
+            lines.append("Validation pilots only; no held-out result.")
+        lines += ["", *[line for line in looplaw.forecast(recent) if not line.startswith("- ")], ""]
+        if complete["next"] is not None:
+            lines.append(f"[Next slice](results/campaign/loop-law.md#next-decision): "
+                         f"{looplaw.title(complete['next'])}.")
+        else:
+            lines.append(f"[Final report](results/campaign/loop-law.md). {lesson}")
+        return "\n".join(lines)
     complete = verified(number, plan)
     q, finding = plan["question"], complete["outcome"]
     if number > coverage.AFTER:
@@ -857,7 +962,8 @@ def watch_readme(root: Path, log: efficiency.Log) -> None:
     previous = None
     blocked = False
     while True:
-        running = (root / "runs" / "campaign-controller.lock").exists() and datetime.now(timezone.utc) < campaign.END
+        end = campaign.limits((root / "results" / "campaign" / "looplaw.json").is_file())[0]
+        running = (root / "runs" / "campaign-controller.lock").exists() and datetime.now(timezone.utc) < end
         try:
             revision, number = factory_review.published_scale(root)
             if revision != previous:
@@ -902,12 +1008,13 @@ def execute(root: Path, registration: dict, history: list[dict], device: torch.d
     if result != compare_round(root, folder, registration, None, 0, log):
         raise ValueError("Fresh measurements failed independent file replay")
     history.append(summary(registration, result))
-    transfer = registration.get("policy") == coverage.POLICY
+    law = registration.get("policy") == looplaw.POLICY
+    transfer = registration.get("policy") == coverage.POLICY or law
     scale = registration["question"].get("grid") == "scale" or transfer
     agenda = registration["question"].get("grid") == "lower" or scale
     question, lesson = campaign.next_question(registration["origin"], history, agenda=agenda, scale=scale,
                                               c95=registration.get("policy") == frontier.C95_POLICY or transfer,
-                                              transfer=transfer)
+                                              transfer=transfer, law=law)
     freeze(folder / "complete.json", {**result, "next": question, "lesson": lesson})
     if not agenda:
         report(folder.parent, registration["origin"], history)
@@ -919,7 +1026,8 @@ def require_deferred(root: Path, folder: Path, change: dict | None) -> None:
         raise ValueError(f"Incomplete {folder.name}; inspect before continuing")
     plan = read(folder / "plan.json")
     pending, used = campaign.window_files(root, plan["round"])
-    if (plan["round"] <= RECOVERED_ROUND or plan["start"] >= campaign.MAX_ROUNDS
+    most = campaign.limits(plan.get("policy") == looplaw.POLICY)[2]
+    if (plan["round"] <= RECOVERED_ROUND or plan["start"] >= most
             or folder.name != f"round-{plan['round']:02}" or not pending.is_file() or used.exists()
             or read(pending)["plan_sha256"] != sha256(folder / "plan.json")):
         raise ValueError(f"Incomplete {folder.name}; inspect before continuing")
@@ -927,7 +1035,9 @@ def require_deferred(root: Path, folder: Path, change: dict | None) -> None:
 
 def disposition(root: Path, now: datetime) -> tuple[str, str]:
     """Cheap scheduling check. The child verifies all evidence before admitting any GPU work."""
-    if now + campaign.WINDOW > campaign.END:
+    phase = (root / "results" / "campaign" / "looplaw.json").is_file()
+    end, window, most = campaign.limits(phase)
+    if now + window > end:
         return "done", "Campaign window closed"
     runs = root / "runs"
     if (runs / "research.pause").exists():
@@ -939,10 +1049,10 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
         if log.exists() and "Stopped:" in log.read_text(encoding="utf-8"):
             raise ValueError("Experiment 13 stopped; inspect the handoff before continuing")
         return "wait", "Experiment 13 evidence not yet complete"
-    slot = campaign.slot(now)
+    slot = campaign.slot(now, law=phase)
     if slot is None:
         return "wait", "first campaign slot"
-    rounds = sorted((root / "results" / "campaign").glob("round-*"))
+    rounds = campaign.round_folders(root / "results" / "campaign")
     change = continuation(root)
     if rounds:
         latest = rounds[-1]
@@ -952,11 +1062,13 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
             complete = read(latest / "complete.json")
             handoff = change and (("factory_revision" in change and len(rounds) == campaign.REVIEWED_ROUNDS)
                                   or ("scale_revision" in change and len(rounds) == frontier.AFTER)
-                                  or ("coverage_revision" in change and len(rounds) == coverage.AFTER))
+                                  or ("coverage_revision" in change and len(rounds) == coverage.AFTER)
+                                  or ("law_revision" in change and len(rounds) == looplaw.AFTER))
             if complete["next"] is None and not handoff:
                 return "done", complete["lesson"]
-        offset = frontier.AFTER if change and "scale_revision" in change else 0
-        if len(rounds) - offset >= campaign.MAX_ROUNDS:
+        offset = (looplaw.AFTER if change and "law_revision" in change
+                  else frontier.AFTER if change and "scale_revision" in change else 0)
+        if len(rounds) - offset >= most:
             return "done", "Registered campaign limit reached"
         last = read(latest / "plan.json")
         if last.get("cadence") == "continuous" and not change:
@@ -981,9 +1093,11 @@ def advance(root: Path, log: efficiency.Log) -> None:
         origin = verify_handoff(root)
         history, parent = replay(root, origin, allow_deferred=True)
         change = continuation(root)
+        law = bool(change and "law_revision" in change)
+        end, window, _ = campaign.limits(law)
         now = datetime.now(timezone.utc)
-        deadline = time.monotonic() + campaign.WINDOW.total_seconds()
-        slot = campaign.slot(now)
+        deadline = time.monotonic() + window.total_seconds()
+        slot = campaign.slot(now, law=law)
         if change and slot:
             slot = now
         if not slot or (history and datetime.fromisoformat(history[-1]["slot"]) >= slot):
@@ -1012,8 +1126,8 @@ def advance(root: Path, log: efficiency.Log) -> None:
                                 timed=bool(change and "timing_revision" in change),
                                 scale=bool(change and "scale_revision" in change),
                                 c95=bool(change and "c95_revision" in change),
-                                transfer=bool(change and "coverage_revision" in change))
-        if datetime.now(timezone.utc) + campaign.WINDOW > campaign.END:
+                                transfer=bool(change and "coverage_revision" in change), law=law)
+        if datetime.now(timezone.utc) + window > end:
             return
         execute(root, registration, history, device, deadline, log, resume=resume)
 
@@ -1107,14 +1221,16 @@ def main() -> None:
                                                          agenda=bool(change and "factory_revision" in change),
                                                          scale=bool(change and "scale_revision" in change),
                                                          c95=bool(change and "c95_revision" in change),
-                                                         transfer=bool(change and "coverage_revision" in change))},
+                                                         transfer=bool(change and "coverage_revision" in change),
+                                                         law=bool(change and "law_revision" in change))},
                          indent=2))
         return
     if not (args.watch or args.advance):
         status, reason = disposition(root, datetime.now(timezone.utc))
+        end = campaign.limits((root / "results" / "campaign" / "looplaw.json").is_file())[0]
         print(json.dumps({"status": status, "reason": reason,
                           "supervisor_lock": (root / "runs" / "campaign-controller.lock").exists(),
-                          "end": campaign.END.isoformat()}))
+                          "end": end.isoformat()}))
         return
     pin = environment(torch.device("cpu"))
     branch = subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"],

@@ -4,7 +4,7 @@
 I train small causal Transformers from scratch on one RTX 2070. The goal is a rule
 that predicts which choice wins on a new problem, not just a curve that fits old runs.
 
-[Next study](docs/coverage-transfer.md) · [Latest comparison](#latest-factory-comparison) · [Research log](docs/log.md) · [Run a model](#quick-start)
+[Next study](docs/loop-law.md) · [Latest comparison](#latest-factory-comparison) · [Research log](docs/log.md) · [Run a model](#quick-start)
 
 ## Our strongest finding: which examples the model sees matters
 
@@ -48,11 +48,18 @@ With targeted training, one pass used the least median compute to sustain 95% va
 accuracy at each measured carry length on 12 and 16 digits. Our [registered test](docs/scaling-campaign.md#h20-compute-to-95)
 did not establish a special advantage for extra passes on longer carries.
 
-**Next hypothesis:** extra loops help less as rare cases become more familiar.
-Five passes beat three by [20.9 points with random training](results/campaign/round-56/complete.json)
-but [tied near 100% with targeted training](results/campaign/round-48/complete.json).
-Different seeds and the ceiling prevent a causal conclusion. The [new study](docs/coverage-transfer.md)
-tests four training mixtures, a 32-node pointer task and models from 0.80M to 3.17M parameters.
+**Coverage did not change the payoff from loops.** Five passes beat three by
+[20.9 points with random training](results/campaign/round-56/complete.json) but
+[tied near 100% with targeted training](results/campaign/round-48/complete.json).
+The [registered test](docs/coverage-transfer.md) of that interaction (H21) was
+inconclusive. On pointer chasing, direct prediction stayed at chance (3–5%) while
+[writing the path](results/campaign/coverage.md#round-77-32-node-pointer-chasing-untied-looped-and-written-paths) reached 100% in pilots.
+
+**Next: a loop law across compute, data and parameters.** The [loop-law study](docs/loop-law.md)
+(H22) measures the IsoFLOP-optimal loop count (1–16) at 0.1–1.6 PFLOPs on 8-, 12- and
+16-digit addition and at widths 64, 128 and 256 (0.10M–1.59M parameters). It then
+fits one law and must predict two **held-out** length/width pairs better than a
+compute-only law. Admissions: 60. End: January 31, 2027.
 
 ## Latest factory comparison
 
@@ -109,7 +116,8 @@ py -3.11 -m venv .venv
 | [Rounds 1–5](results/campaign/analysis.md) | Width, depth and updates | Complete |
 | [Rounds 6–38](results/campaign/factory.md) | Shared or untied depth? | Mixed |
 | [Rounds 39–72](results/campaign/scale.md) | Placement, coverage and compute to 95% | Closed after two time projections |
-| [Coverage and transfer](docs/coverage-transfer.md) | Do harder examples change the payoff from loops? | Registered after Round 72 |
+| [Coverage and transfer](docs/coverage-transfer.md) | Do harder examples change the payoff from loops? | Inconclusive; closed at Round 80 |
+| [Loop law](docs/loop-law.md) | How does the optimal loop count scale with compute, length and width? | Registered after Round 80 |
 | [Synthesis](results/scaling/analysis.md) | Cross-experiment patterns | Descriptive |
 
 ### Fast feedback, not confirmation

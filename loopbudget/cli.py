@@ -16,7 +16,8 @@ from loopbudget.train import (TrainConfig, evaluate_run, find_runs, resolve_devi
 
 SHARED = ("digits", "width", "heads", "batch_size", "warmup", "final_lr", "weight_decay",
           "evaluations", "eval_per_bucket", "train_max_cascade", "answer_format", "cuda_graph",
-          "train_pool_size", "placement", "hard_mix", "hard_percent")
+          "train_pool_size", "placement", "hard_mix", "hard_percent", "pointer_nodes", "pointer_max_hop",
+          "hop_frontier")
 PER_RUN = ("blocks", "loops", "budget", "lr", "init_seed", "data_seed")
 HELP = {"budget": "training compute in block-steps = optimizer steps x applied depth "
                   "(at the plain answer length)",
@@ -32,7 +33,11 @@ HELP = {"budget": "training compute in block-steps = optimizer steps x applied d
         "cuda_graph": "capture the training step on CUDA (new experiments only; "
                       "uses capturable AdamW)",
         "train_pool_size": "unique unordered training pairs sampled with replacement; "
-                           "0 keeps online sampling"}
+                           "0 keeps online sampling",
+        "pointer_nodes": "pointer map size (4-62); only with --pointer-max-hop",
+        "pointer_max_hop": "pointer version 2: ask every hop count 1..k; 0 keeps hops 1, 2, 4, 8, 16",
+        "hop_frontier": "pointer version 2 curriculum: train hops 1..f, probing hop f every this many "
+                        "updates and adding f+1 once it reaches 90%%; 0 samples every hop"}
 CHOICES = {"answer_format": (*ANSWER_FORMATS, *pointer.FORMATS), "placement": PLACEMENTS,
            "hard_percent": (0, 1, 5, 25)}
 

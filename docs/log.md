@@ -1033,3 +1033,20 @@ launched alongside the registered study.
   Use smaller compute targets and fixed rates instead of eight tuning pilots.
   Compare a written intermediate path, recurrent depth and equally deep independent
   layers on a new task before testing transfer to larger parameter counts.
+
+## 2026-12-30: loop law after the start limit
+
+- [Round 80](../results/campaign/coverage.md) used the last of the 42 admissions;
+  the controller stopped with "Registered campaign limit reached" and that stop is
+  final. H21 was inconclusive. In Round 77's pilots, direct pointer prediction stayed
+  at 2.9–5.0% while the written path reached 100%.
+- Unregistered development runs with a single-cycle pointer task (2 blocks, 1–4 loops,
+  0.41M parameters) learned one hop at best but stayed at chance for 2–16 hops through 60,000
+  updates under three different curricula. A loop law needs a task every model learns,
+  so the new phase stays on addition and varies its length.
+- GPU benchmarks: about 1,650, 610 and 317 seconds per training petaFLOP at widths
+  64, 128 and 256 (8 digits); peak memory under 0.5 GiB at eight loops.
+- The owner asked for more starts and scaling across data, parameters and loops.
+  [The loop-law study](loop-law.md) (H22) has its own 60 admissions, an 8-hour window
+  and a January 31 end. It measures 26 IsoFLOP slices over compute, 8–16 digits and
+  widths 64–256, and freezes forecasts before two held-out length/width lines.

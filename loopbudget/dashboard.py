@@ -413,7 +413,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     pipeline = next((p for p in pipelines if p["name"] == "campaign"), None)
     if pipeline is None and not folder.is_dir():
         return None
-    from loopbudget import campaign, coverage, frontier
+    from loopbudget import campaign, coverage, frontier, looplaw
 
     def record(path: Path) -> dict:
         value = CACHE.get(path, json.loads)
@@ -427,6 +427,8 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     agenda = (folder / "factory.json").is_file()
     scale = (folder / "scale.json").is_file()
     transfer = (folder / "coverage.json").is_file()
+    law = (folder / "looplaw.json").is_file()
+    end, window, limit = campaign.limits(law)
     controller = (root / "runs" / "campaign-controller.lock").is_file()
     paused = (root / "runs" / "research.pause").exists()
     starts = None
@@ -448,7 +450,11 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
             handoff = record(folder / "coverage.json")
             if not scale or handoff["policy"] != coverage.POLICY or handoff["after_round"] != coverage.AFTER:
                 raise ValueError("Unknown coverage handoff")
-        for number, directory in enumerate(sorted(folder.glob("round-*")), 1):
+        if law:
+            handoff = record(folder / "looplaw.json")
+            if not transfer or handoff["policy"] != looplaw.POLICY or handoff["after_round"] != looplaw.AFTER:
+                raise ValueError("Unknown loop-law handoff")
+        for number, directory in enumerate(campaign.round_folders(folder), 1):
             plan = record(directory / "plan.json")
             if current or directory.name != f"round-{number:02}" or plan["round"] != number:
                 raise ValueError("Unexpected round order")
@@ -467,12 +473,16 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
                     last["title"] = frontier.TITLES[question["axis"]]
                 elif question.get("grid") == "coverage":
                     last["title"] = coverage.title(question)
+                elif question.get("grid") == "loop-law":
+                    last["title"] = looplaw.title(question)
                 upcoming = result["next"]
                 continue
             design = plan["design"]
             arms = design["arms"]
             prefix = f"campaign-{number:02}-"
-            expected = set(coverage.ARMS) if question.get("grid") == "coverage" else {"reference", "candidate"}
+            expected = (set(coverage.ARMS) if question.get("grid") == "coverage" else
+                        {looplaw.arm(n) for n in question["loops"]} if question.get("grid") == "loop-law"
+                        else {"reference", "candidate"})
             if set(arms) != expected:
                 raise ValueError("Unexpected round arms")
             groups = {prefix + arm for arm in arms}
@@ -507,9 +517,15 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
         if transfer and not current and last and last["number"] == coverage.AFTER:
             upcoming = coverage.question(coverage.AFTER + 1)
             last["lesson"] = "Coverage study registered after resource review."
+        if law and not current and last and last["number"] == looplaw.AFTER:
+            starts = 0
+            upcoming = looplaw.next_question([{}] * looplaw.AFTER)[0]
+            last["lesson"] = "Loop-law study registered after the start limit."
         question = current["question"] if current else upcoming
         if question and question.get("grid") == "coverage":
             title = coverage.title(question)
+        elif question and question.get("grid") == "loop-law":
+            title = looplaw.title(question)
         else:
             title = frontier.TITLES[question["axis"]] if scale and question else None
         if upcoming and last and not continuous:
@@ -534,7 +550,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
         status, reason = "unverified", "No supervisor log or lock. Check the local worker."
     elif continuous and pipeline["quiet_minutes"] >= QUIET_MINUTES:
         status, reason = "unverified", f"No recent supervisor update. Last event: {event}"
-    elif not current and now.astimezone() + campaign.WINDOW > campaign.END:
+    elif not current and now.astimezone() + window > end:
         status, reason = "done", "Not enough time left in the campaign for another full round."
     elif pipeline["status"] == "waiting":
         status = "waiting"
@@ -546,9 +562,9 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     else:
         status, reason = "checking", "Checking results and eligibility for the next trial."
     return {"status": status, "reason": reason, "continuous": continuous, "factory": agenda, "current": current,
-            "starts": starts, "scale": scale, "coverage": transfer, "title": title,
+            "starts": starts, "scale": scale, "coverage": transfer, "law": law, "title": title,
             "last": last, "next": upcoming if status not in ("done", "stopped") else None,
-            "next_at": next_at, "end": campaign.END.isoformat(), "limit": campaign.MAX_ROUNDS}
+            "next_at": next_at, "end": end.isoformat(), "limit": limit}
 
 
 def _inside(base: Path, relative: str) -> Path | None:

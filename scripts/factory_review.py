@@ -9,16 +9,16 @@ import re
 import subprocess
 import tempfile
 
-from loopbudget import campaign, coverage, factory, frontier
+from loopbudget import campaign, coverage, factory, frontier, looplaw
 
 
 REPO = f"https://github.com/{factory.ORDER['repository']}"
 ORDER = f"repos/sidagarwal-labs/portfolio/issues/{factory.ORDER['ticket']}"
 TRAILER = "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
 NOTICES = {
-    "finished": "The registered comparisons or the 42-start allowance are exhausted. No new work will start. "
+    "finished": "The registered comparisons or the start allowance are exhausted. No new work will start. "
                 "Should the next registration prioritize more paired seeds, a different task, or finish here?",
-    "window": "There is no longer room for a full comparison before the January 5 cutoff. "
+    "window": "There is no longer room for a full comparison before the registered cutoff. "
               "The window does not renew. Leave any proposed new scope and budget here.",
     "timing": "The validation pilots exceeded the registered time projection. Confirmation was not started. "
               "Should a new registration use smaller budgets or a cheaper comparison?",
@@ -83,14 +83,19 @@ def synced_main(root: Path) -> str:
 def publish(root: Path, through: int) -> None:
     """Publish only replayed receipts and the generated review, never an unrelated local commit."""
     scale = (root / "results" / "campaign" / "scale.json").is_file()
+    law = (root / "results" / "campaign" / "looplaw.json").is_file()
     first = frontier.AFTER + 1 if scale else campaign.REVIEWED_ROUNDS + 1
-    limit = frontier.AFTER + campaign.MAX_ROUNDS if scale else campaign.MAX_ROUNDS
+    limit = (looplaw.AFTER + looplaw.MAX_STARTS if law else
+             frontier.AFTER + campaign.MAX_ROUNDS if scale else campaign.MAX_ROUNDS)
     if not first <= through <= limit:
         raise ValueError("No registered factory results to publish")
 
     git = partial(command, "git", "--no-pager", cwd=root)
     parent = synced_main(root)
-    if through > coverage.AFTER and (root / "results" / "campaign" / "coverage.json").is_file():
+    if through > looplaw.AFTER and law:
+        first = looplaw.AFTER + 1
+        files = ["results/campaign/loop-law.md"]
+    elif through > coverage.AFTER and (root / "results" / "campaign" / "coverage.json").is_file():
         first = coverage.AFTER + 1
         files = ["results/campaign/coverage.md"]
     else:
@@ -114,9 +119,10 @@ def publish(root: Path, through: int) -> None:
 def published_scale(root: Path) -> tuple[str, int]:
     """Follow successful pushes only, not the working copy or an unpushed result."""
     release = command("git", "--no-pager", "log", "-1", "--format=%H %s", "refs/remotes/origin/main",
-                      "--", "results/campaign/scale.md", "results/campaign/coverage.md", cwd=root)
+                      "--", "results/campaign/scale.md", "results/campaign/coverage.md",
+                      "results/campaign/loop-law.md", cwd=root)
     match = re.fullmatch(r"([0-9a-f]{40}) Publish verified factory results through round (\d+)", release)
-    if not match or not frontier.AFTER < int(match[2]) <= frontier.AFTER + campaign.MAX_ROUNDS:
+    if not match or not frontier.AFTER < int(match[2]) <= looplaw.AFTER + looplaw.MAX_STARTS:
         raise ValueError("Expected a published placement and scale report")
     return match[1], int(match[2])
 

@@ -1,5 +1,6 @@
 from datetime import timedelta
 import json
+import math
 from pathlib import Path
 import tempfile
 import time
@@ -8,7 +9,7 @@ from unittest.mock import patch
 
 import torch
 
-from loopbudget import campaign, compute95, coverage, dashboard, frontier
+from loopbudget import campaign, compute95, coverage, dashboard, frontier, looplaw
 from loopbudget.data import evaluation_set
 from scripts import run_campaign as runner
 
@@ -864,3 +865,297 @@ class CampaignTests(unittest.TestCase):
             path.write_text(json.dumps(outcome), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "do not reproduce"):
                 runner.replay(root, origin(), smoke=True)
+
+
+class LoopLawTests(unittest.TestCase):
+    """H22: IsoFLOP slices after the closed Round 80."""
+
+    SETTINGS = dict(agenda=True, scale=True, c95=True, transfer=True, law=True)
+
+    @classmethod
+    def setUpClass(cls):
+        torch.set_num_threads(1)
+
+    @staticmethod
+    def scored(q, optimal, verdict="interior"):
+        flops = looplaw.training_flops(looplaw.TrainConfig(digits=q["digits"], width=q["width"], budget=q["budget"]))
+        return {"question": q, "outcome": {"verdict": verdict, "optimal_loops": optimal, "flops": flops,
+                                           "seed_optima": [optimal] * 3}}
+
+    def test_ladder_starts_after_the_limit_shifts_windows_and_honors_stops(self):
+        with self.assertRaisesRegex(ValueError, "coverage registration"):
+            campaign.next_question(origin(), [{}] * 80, scale=True, c95=True, law=True)
+        with self.assertRaisesRegex(ValueError, "Round 80"):
+            looplaw.next_question([{}] * 79)
+        recent = []
+        seen = []
+        while True:
+            q, why = campaign.next_question(origin(), [{}] * 80 + recent, **self.SETTINGS)
+            if q is None:
+                break
+            seen.append((q["line"], q["target"]))
+            if q["line"] == "E" and q["target"] == 2:
+                recent.append({"question": q, "outcome": {"verdict": "cost-limited"}})
+                continue
+            if q["line"] == "A" and q["target"] == 2:
+                self.assertEqual(q["loops"], [2, 4, 8, 16])
+                self.assertIn("window shifts up", why)
+            recent.append(self.scored(q, 5.0 if q["line"] == "A" else 2.0))
+        self.assertEqual(seen[:5], [("A", 1), ("B", 1), ("C", 1), ("D", 1), ("E", 1)])
+        self.assertNotIn(("E", 4), seen)
+        self.assertEqual(len(seen), len(looplaw.LADDER) - 1)
+        self.assertEqual(seen[-6:], list(looplaw.HELD))
+        self.assertIn("All registered", why)
+        stalled = recent[:3] + [{"question": recent[3]["question"], "outcome": {"verdict": "cost-limited"}}] * 2
+        self.assertIn("Two projected", looplaw.next_question([{}] * 80 + stalled)[1])
+        full = [{"question": recent[0]["question"], "outcome": {"verdict": "interior"}}] * looplaw.MAX_STARTS
+        self.assertIn("start limit", looplaw.next_question([{}] * 80 + full)[1])
+        full = full[:-1]
+        full[0] = {**full[0], "extra_starts": 1}
+        self.assertIsNone(looplaw.next_question([{}] * 80 + full)[0])
+
+    def test_designs_match_compute_and_pair_seeds_by_task_length(self):
+        designs = {}
+        plan = runner.register(origin(), [{}] * 80, {}, campaign.START, "parent", timed=True, continuous=True, **self.SETTINGS)
+        for line, target in (("A", 1), ("D", 16), ("E", 4), ("B", 2), ("F", 2)):
+            q = looplaw._question(line, target, [])
+            design = looplaw.design(q, 81)
+            designs[line] = design
+            arms = list(design["arms"].values())
+            self.assertEqual(set(design["arms"]), {f"loops-{n}" for n in (1, 2, 4, 8)})
+            self.assertLessEqual(max(a["flops"] for a in arms) / min(a["flops"] for a in arms), 1.025)
+            self.assertAlmostEqual(arms[0]["flops"] / (target * 1e14), 1, delta=0.03)
+            self.assertEqual(len({a["parameters"] for a in arms}), 1)
+            for a in arms:
+                self.assertEqual(a["steps"] * 2 * a["config"]["loops"], q["budget"])
+            self.assertFalse(set(design["pilot_seeds"]) & set(design["confirmation_seeds"]))
+            looplaw.design(q, 81, smoke=True)
+        self.assertEqual((plan["policy"], plan["start"], plan["prediction"]), (looplaw.POLICY, 1, None))
+        for key in ("confirmation_seeds", "test_seed"):
+            self.assertEqual(designs["A"][key], designs["D"][key])
+            self.assertEqual(designs["A"][key], designs["E"][key])
+            self.assertNotEqual(designs["A"][key], designs["B"][key])
+        q = looplaw._question("A", 1, [])
+        with self.assertRaisesRegex(ValueError, "Unregistered"):
+            looplaw.design({**q, "budget": q["budget"] + looplaw.QUANTUM}, 81)
+
+    def test_outcome_locates_the_vertex_and_reports_edges(self):
+        q = looplaw._question("A", 1, [])
+        seeds = [1, 2, 3]
+
+        def rows(loss):
+            return [{"arm": f"loops-{n}", "seed": s, "test_loss": loss(n) * (1 + s / 100), "test_hard": 80.0,
+                     "wall_seconds": 10.0, "estimated_flops": 1e14, "validation_c0": 100.0}
+                    for n in q["loops"] for s in seeds]
+
+        result = runner.outcome(q, rows(lambda n: 0.1 * math.exp(0.2 * (math.log2(n) - 1.5) ** 2)), seeds)
+        self.assertEqual(result["verdict"], "interior")
+        self.assertAlmostEqual(result["optimal_loops"], 2 ** 1.5, places=6)
+        self.assertEqual(result["learned"], [3, 3, 3, 3])
+        edge = runner.outcome(q, rows(lambda n: 0.1 / n), seeds)
+        self.assertEqual((edge["verdict"], edge["optimal_loops"]), ("upper edge", 8.0))
+        # A concave fit falls back to the best measured count, which can be a middle one.
+        middle = runner.outcome(q, rows(lambda n: {1: 0.004, 2: 0.001, 4: 0.129, 8: 0.226}[n]), seeds)
+        self.assertEqual((middle["verdict"], middle["optimal_loops"], middle["interior"]),
+                         ("no interior fit", 2.0, False))
+        broken = rows(lambda n: 0.1)
+        broken[1]["seed"] = 1
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            looplaw.outcome(q, broken, seeds)
+
+    def test_decisions_wait_for_finished_lines_and_score_held_out_forecasts(self):
+        n128 = looplaw.parameters(128)
+
+        def law(q):
+            c = math.log2(looplaw.training_flops(looplaw.TrainConfig(
+                digits=q["digits"], width=q["width"], budget=q["budget"])) / 1e15)
+            return 2 ** (1.8 + 0.5 * c + math.log2(q["digits"] / 8)
+                         - 0.3 * math.log2(looplaw.parameters(q["width"]) / n128))
+
+        recent = []
+        while (q := looplaw.next_question([{}] * 80 + recent)[0]) is not None:
+            if q["line"] in looplaw.HOLDOUT:
+                self.assertAlmostEqual(q["forecast"]["joint"], law(q), places=6)
+            if len(recent) == 10:
+                interim = looplaw.forecast(recent)
+                self.assertIn("pending (2 of 3", interim[0])
+                self.assertIn("**pending**", interim[1])
+            recent.append(self.scored(q, law(q)))
+        text = "\n".join(looplaw.forecast(recent))
+        self.assertIn("H22.1 replication (8 digits, width 128): **supported**. Exponent +0.500", text)
+        self.assertIn("**supported: longer additions need more loops**. Mean +1.00", text)
+        self.assertIn("**supported: parameters substitute for loops**", text)
+        self.assertIn("+0.500 log2(C/1 PF) +1.000 log2(digits/8) -0.300 log2(N/N128)", text)
+        self.assertIn("H22.4 held-out prediction: **supported**. Joint law closer on 6/6", text)
+        missed = [dict(r) for r in recent]
+        for r in missed[-6:]:
+            r["outcome"] = {**r["outcome"], "optimal_loops": r["question"]["forecast"]["compute"]}
+        self.assertIn("H22.4 held-out prediction: **not supported**", "\n".join(looplaw.forecast(missed)))
+
+    def test_selection_excludes_diverged_pilots_and_projects_the_phase_window(self):
+        q = looplaw._question("A", 1, [])
+        plan = looplaw.design(q, 81)
+        pilots = [{"arm": name, "lr": rate, "seed": seed, "validation_loss": rate, "validation_hard": 100.0,
+                   "validation_c0": 100.0, "wall_seconds": 100.0}
+                  for name, arm in plan["arms"].items() for rate in arm["rates"] for seed in plan["pilot_seeds"]]
+        self.assertEqual(campaign.select(plan, pilots), {"rates": {n: 0.001 for n in plan["arms"]}, "skip": None})
+        lowest = next(r for r in pilots if r["arm"] == "loops-1" and r["lr"] == 0.001)
+        lowest.pop("validation_loss")
+        lowest["diverged"] = True
+        self.assertEqual(campaign.select(plan, pilots)["rates"]["loops-1"], 0.003)
+        for r in pilots:
+            if r["arm"] == "loops-8":
+                r["diverged"] = True
+        self.assertEqual(campaign.select(plan, pilots), {"rates": {"loops-1": 0.003, "loops-2": 0.001,
+                                                                    "loops-4": 0.001, "loops-8": None},
+                                                         "skip": "diverged"})
+        healthy = [{**r, "wall_seconds": 1500.0, "diverged": False, "validation_loss": r["lr"]} for r in pilots]
+        self.assertEqual(campaign.select(plan, healthy)["skip"], "cost-limited")
+
+    def test_diverged_pilots_are_kept_as_evidence_but_confirmations_still_stop(self):
+        q = looplaw._question("A", 1, [])
+        plan = looplaw.design(q, 81)
+        source = {"git_commit": "f" * 40, "git_dirty": False, "device": "cuda"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = runner.run_config(plan["arms"]["loops-8"], 0.006, plan["pilot_seeds"][0])
+            for pilot in (True, False):
+                run = runner.trial_directory(root, "campaign-81-loops-8", plan, config, pilot)
+                run.mkdir(parents=True)
+                runner.freeze(run / "failed.json", {"config": config.as_dict(), "error": "Non-finite training loss",
+                                                    "environment": source})
+                runner.freeze(run / "wall.json", {"seconds": 12.5})
+            row = runner.recorded(root, "campaign-81-loops-8", plan, config, source, True)
+            self.assertEqual((row["diverged"], row["wall_seconds"], row["updates"]), (True, 12.5, config.steps))
+            with self.assertRaisesRegex(ValueError, "Divergence"):
+                runner.recorded(root, "campaign-81-loops-8", plan, config, source, False)
+            with self.assertRaisesRegex(ValueError, "Divergence"):
+                runner.recorded(root, "campaign-81-loops-8", {**plan, "diverged_pilots": None}, config, source, True)
+
+    def test_handoff_requires_the_closed_limit_stop_and_the_registered_allowance(self):
+        source = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "results" / "campaign"
+            for name in ("cadence.json", "factory.json", "timing.json", "scale.json", "c95.json", "coverage.json",
+                         "round-02/complete.json", "round-05/complete.json", "round-34/recovery.json",
+                         "round-34/complete.json", "round-38/complete.json", "round-46/plan.json",
+                         "round-46/complete.json", "round-72/complete.json", "round-80/complete.json"):
+                target = folder / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text((source / name).read_text(encoding="utf-8"), encoding="utf-8", newline="\r\n")
+            self.assertEqual(runner.controller(runner.continuation(root)), runner.COVERAGE_CONTROLLER)
+            handoff = {"policy": looplaw.POLICY, "order": 177, "after_round": 80,
+                       "parent_sha256": runner.LIMIT_STOP_SHA256, "previous_revision": runner.COVERAGE_CONTROLLER,
+                       "controller_revision": "f" * 40, "max_starts": 60, "end": looplaw.END.isoformat()}
+            path = folder / "looplaw.json"
+            runner.freeze(path, handoff)
+            self.assertEqual(runner.controller(runner.continuation(root)), "f" * 40)
+            for changed in ({"parent_sha256": "0" * 64}, {"max_starts": 61}, {"end": "2027-03-01T00:00:00+00:00"},
+                            {"controller_revision": runner.COVERAGE_CONTROLLER}):
+                path.write_text(json.dumps({**handoff, **changed}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Invalid loop-law handoff"):
+                    runner.continuation(root)
+            (folder / "coverage.json").unlink()
+            with self.assertRaisesRegex(ValueError, "Missing coverage policy"):
+                runner.continuation(root)
+
+    def test_scheduler_opens_only_the_registered_boundary_and_orders_rounds_numerically(self):
+        start = campaign.START.isoformat()
+        with (tempfile.TemporaryDirectory() as temp,
+              patch.object(runner.factory, "local_hold", return_value=None),
+              patch.object(runner.factory, "published_hold", return_value=None)):
+            root = Path(temp)
+            runs = root / "runs"
+            runs.mkdir()
+            (root / "results" / "experiment-13").mkdir(parents=True)
+            runner.freeze(root / "results" / "experiment-13" / "complete.json", {})
+            folder = root / "results" / "campaign"
+            for name, value in (("cadence.json", {"cadence": "continuous"}),
+                                ("factory.json", {"policy": "rate-controls-v1"}),
+                                ("timing.json", {"policy": "reserved-windows-v1", "after_round": 34}),
+                                ("scale.json", {"policy": frontier.POLICY, "after_round": frontier.AFTER}),
+                                ("coverage.json", {"policy": coverage.POLICY, "after_round": coverage.AFTER})):
+                folder.mkdir(parents=True, exist_ok=True)
+                runner.freeze(folder / name, value)
+            for number in range(1, 81):
+                current = folder / f"round-{number:02}"
+                current.mkdir()
+                runner.freeze(current / "plan.json", {"slot": start, "round": number,
+                                                       "question": {"axis": "layers", "digits": 8}})
+                runner.freeze(current / "complete.json", {"next": None, "lesson": "limit",
+                                                           "outcome": {"verdict": "inconclusive"}})
+            now = looplaw.END - timedelta(days=21)
+            change = {"controller_revision": "a" * 40, "scale_revision": "b" * 40, "coverage_revision": "c" * 40}
+            with patch.object(runner, "continuation", return_value=change):
+                self.assertEqual(runner.disposition(root, now), ("done", "Campaign window closed"))
+                runner.freeze(folder / "looplaw.json", {"policy": looplaw.POLICY, "after_round": looplaw.AFTER})
+                self.assertEqual(runner.disposition(root, now), ("done", "limit"))
+                change["law_revision"] = "d" * 40
+                self.assertEqual(runner.disposition(root, now), ("ready", now.isoformat()))
+                self.assertEqual(runner.disposition(root, looplaw.END - timedelta(hours=7))[0], "done")
+                (runs / "campaign-controller.lock").touch()
+                pipeline = {"name": "campaign", "status": "waiting", "event": "Waiting: ready",
+                            "quiet_minutes": 0, "active": []}
+                state = dashboard.campaign_summary(root, [pipeline], [], now)
+                self.assertEqual((state["status"], state["starts"], state["limit"], state["law"]),
+                                 ("waiting", 0, 60, True))
+                self.assertEqual((state["next"]["line"], state["next"]["target"]), ("A", 1))
+                self.assertEqual(state["end"], looplaw.END.isoformat())
+                for number in range(81, 102):
+                    current = folder / f"round-{number}"
+                    current.mkdir()
+                    runner.freeze(current / "plan.json", {"slot": start, "round": number})
+                    runner.freeze(current / "complete.json", {"next": None if number == 99 else {"line": "A"},
+                                                               "lesson": "out of order"})
+                self.assertEqual(campaign.round_folders(folder)[-1].name, "round-101")
+                self.assertEqual(runner.disposition(root, now), ("ready", now.isoformat()))
+
+    def test_readme_and_report_replay_each_slice_in_registered_order(self):
+        source = {"git_commit": "f" * 40, "git_dirty": False, "device": "cuda"}
+        plan = runner.register(origin(), [{}] * 80, source, campaign.START, "parent", timed=True, continuous=True, **self.SETTINGS)
+        design, q = plan["design"], plan["question"]
+        pilots = [{"arm": name, "lr": rate, "seed": seed, "validation_loss": rate, "wall_seconds": 100.0,
+                   "validation_c0": 100.0, "validation_hard": 90.0}
+                  for name, arm in design["arms"].items() for rate in arm["rates"] for seed in design["pilot_seeds"]]
+        selection = campaign.select(design, pilots)
+        tests = [{"arm": name, "lr": selection["rates"][name], "seed": seed, "wall_seconds": 100.0,
+                  "test_loss": 0.1 * math.exp(0.2 * (math.log2(arm["config"]["loops"]) - 1.5) ** 2),
+                  "test_hard": 90.0, "estimated_flops": arm["flops"], "validation_c0": 100.0}
+                 for seed in design["confirmation_seeds"] for name, arm in design["arms"].items()]
+        result = runner.outcome(q, tests, design["confirmation_seeds"])
+        upcoming, lesson = looplaw.next_question([{}] * 80 + [{"question": q, "outcome": result}])
+        records = {"scale.json": {"controller_revision": "s" * 40},
+                   "looplaw.json": {"policy": looplaw.POLICY, "after_round": 80, "controller_revision": "f" * 40,
+                                    "previous_revision": runner.COVERAGE_CONTROLLER,
+                                    "parent_sha256": runner.LIMIT_STOP_SHA256},
+                   "round-81/plan.json": plan, "round-81/selection.json": {"pilots": pilots, "selection": selection},
+                   "round-81/complete.json": {"tests": tests, "outcome": result, "next": upcoming, "lesson": lesson}}
+        records = json.loads(json.dumps(records))
+
+        def show(*args, **kwargs):
+            return json.dumps(records[args[-1].split(":results/campaign/")[1]])
+
+        with patch.object(runner.factory_review, "command", side_effect=show):
+            text = runner.readme_summary(Path("."), "revision", 81)
+            self.assertIn("**interior, L\\* = 2.83 loops**", text)
+            self.assertIn("H22.1 replication: pending (1 of 3", text)
+            self.assertIn(looplaw.title(upcoming), text)
+            records["round-81/complete.json"]["outcome"]["optimal_loops"] = 4.0
+            with self.assertRaisesRegex(ValueError, "does not reproduce"):
+                runner.readme_summary(Path("."), "revision", 81)
+            records["round-81/plan.json"]["question"] = looplaw._question("B", 1, [])
+            with self.assertRaisesRegex(ValueError, "registered order"):
+                runner.readme_summary(Path("."), "revision", 81)
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "round-81").mkdir()
+            complete = {"tests": tests, "outcome": result, "next": upcoming, "lesson": lesson}
+            runner.freeze(folder / "round-81" / "plan.json", plan)
+            runner.freeze(folder / "round-81" / "selection.json", {"pilots": pilots, "selection": selection})
+            runner.freeze(folder / "round-81" / "complete.json", complete)
+            report = "\n".join(runner.law_report(folder, [{}] * 80 + [runner.summary(plan, complete)]))
+            self.assertIn("1 of 60 starts used", report)
+            self.assertIn("| 81 | A | 8 | 128 | 0.1 | 1/2/4/8 | 2.83 | interior |", report)
+            self.assertIn("| 8 | 0.001 |", report)
+            self.assertIn(lesson, report)

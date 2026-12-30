@@ -260,7 +260,7 @@ function renderCampaign() {
   const status = {training: "Training", checking: "Checking", waiting: "Waiting", paused: "Paused",
     stopped: "Stopped", done: "Complete", unverified: "Check supervisor"}[c.status];
   const tone = {checking: "running", paused: "waiting", stopped: "failed", unverified: "failed"}[c.status] || c.status;
-  const title = c.coverage ? "Factory · Coverage and transfer" : c.scale ? "Factory · Placement and scale" : c.factory ? "Factory · Lower-rate controls"
+  const title = c.law ? "Factory · Loop-law study" : c.coverage ? "Factory · Coverage and transfer" : c.scale ? "Factory · Placement and scale" : c.factory ? "Factory · Lower-rate controls"
     : `Scaling campaign${c.continuous ? " · Continuous" : ""}`;
   let html = `<div class="campaign-head"><strong>${title}</strong>`
     + `<span class="badge ${esc(tone)}">${esc(status)}</span></div>`;
@@ -274,7 +274,7 @@ function renderCampaign() {
     const job = S.pipelines.find(p => p.name === "campaign")?.active[0];
     const models = Object.keys(round.arms).map((key) => {
       const a = round.arms[key], active = round.active_arm === key;
-      const label = {reference: "Reference", candidate: "Candidate", control: "Control"}[key];
+      const label = {reference: "Reference", candidate: "Candidate", control: "Control"}[key] || key.replace("-", " ");
       const data = a.format === "trace" ? "Written path" : trainingData(a);
       return `<div class="model${active ? " active" : ""}"><span class="small muted">${esc(label)}</span>`
         + (active ? ' <span class="small training">· training now</span>' : "")
@@ -302,6 +302,7 @@ function renderCampaign() {
       "learning-limited": "Learning limited", ceiling: "Accuracy ceiling", "time limit": "Time limit",
       "cost-limited": "Cost limit"}[o.verdict];
     html += `<div><b>Round ${esc(last.number)} · ${esc(last.title || axes[last.axis] || last.axis)}</b> — ${esc(verdict || o.verdict)}`
+      + (o.optimal_loops != null ? ` · L* = ${esc(o.optimal_loops.toFixed(2))} loops` : "")
       + (o.c95 ? ` · C95: ${esc(o.c95.eligible)}/5 eligible pairs, ${esc(o.c95.candidate)} favor more passes, ${esc(o.c95.reference)} favor fewer`
         : o.loss_gap != null ? ` · ${o.means.map(m => esc(m.test_loss.toFixed(4))).join(" vs. ")} hard loss` : "")
       + (o.means ? ` · ${o.means.map(m => esc(m.test_hard.toFixed(1)) + "%").join(" vs. ")} hard test accuracy` : " · pilots only")
@@ -332,9 +333,10 @@ function renderCampaign() {
   $("campaign-runs").textContent = available ? `Round ${available} runs` : "Round runs";
   const reviewed = c.factory && S.files.results.includes("results/campaign/factory.md");
   const scaled = c.scale && S.files.results.includes("results/campaign/scale.md");
+  const law = c.law && S.files.results.includes("results/campaign/loop-law.md");
   const report = $("campaign-report");
-  report.dataset.open = scaled ? "results/campaign/scale.md" : reviewed ? "results/campaign/factory.md" : "results/campaign/analysis.md";
-  report.textContent = scaled ? "Scale review" : c.scale ? "Prior report" : reviewed ? "Factory review" : c.factory ? "Prior report" : "Campaign report";
+  report.dataset.open = law ? "results/campaign/loop-law.md" : scaled ? "results/campaign/scale.md" : reviewed ? "results/campaign/factory.md" : "results/campaign/analysis.md";
+  report.textContent = law ? "Loop-law report" : scaled ? "Scale review" : c.scale ? "Prior report" : reviewed ? "Factory review" : c.factory ? "Prior report" : "Campaign report";
   report.hidden = !S.files.results.includes(report.dataset.open);
 }
 

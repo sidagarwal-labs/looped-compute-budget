@@ -142,8 +142,21 @@ def measure(root: Path, plan: dict, config: TrainConfig, source: dict, device: t
     verify_source(source, device)
     record = read_record(run, config, source)
     if record["failed"]:
+        if pilot and plan.get("diverged_pilots") == "exclude":
+            log(f"Diverged pilot {run.name}: its rate is excluded from selection")
+            return diverged_row(run, config, record)
         raise RuntimeError(f"Divergence at {run.name}; retained failure, no replacement")
     return measured_row(run, plan, config, record, pilot=pilot, score_on=device)
+
+
+def diverged_row(run: Path, config: TrainConfig, record: dict) -> dict:
+    """A registered pilot that diverged: kept as evidence, never selectable."""
+    wall = json.loads((run / "wall.json").read_text(encoding="utf-8"))["seconds"]
+    if not record["failed"] or not math.isfinite(wall) or wall <= 0:
+        raise ValueError(f"Invalid diverged pilot record for {run.name}")
+    return {"batch": config.batch_size, "seed": config.init_seed, "updates": config.steps,
+            "estimated_flops": training_flops(config), "wall_seconds": wall, "diverged": True,
+            "record_sha256": sha256(record["record_path"])}
 
 
 def measured_row(run: Path, plan: dict, config: TrainConfig, record: dict, *, pilot: bool,

@@ -18,6 +18,14 @@ parameters and fixed training compute, changes with carry-cascade length at fixe
 operand and answer length. That claim depends on this search; recheck it before
 publishing results.
 
+**Loop-law phase (H22).** Parcae and Schwethelm et al. fit looped language models
+at scale; Experiment 11 borrowed the IsoFLOP-slice method of Hoffmann et al. 2022,
+*Training Compute-Optimal Large Language Models* ([2203.15556](https://arxiv.org/abs/2203.15556)),
+checked 2026-12-30. The [registered study](loop-law.md) asks something narrower: does the
+IsoFLOP-optimal loop count follow one power law across compute, task length and
+width, and does that law predict held-out length/width pairs better than compute
+alone? We found no prior test of that held-out prediction on a controlled task.
+
 ## Looped and recurrent-depth models
 
 - Dehghani et al. 2018, *Universal Transformers* ([1807.03819](https://arxiv.org/abs/1807.03819)), ICLR 2019: weight-shared depth recurrence with per-position halting.

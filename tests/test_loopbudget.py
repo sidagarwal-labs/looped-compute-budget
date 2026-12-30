@@ -124,6 +124,22 @@ class DataTests(unittest.TestCase):
         self.assertEqual(targets[targets != IGNORE].tolist(), walk.path())
         self.assertTrue((targets[0, :pointer.PROMPT - 1] == IGNORE).all())
 
+    def test_pointer_version_two_restricts_hops_without_changing_the_graph_stream(self) -> None:
+        self.assertIs(pointer.task(), pointer.V1)
+        spec = pointer.task(16, 8)
+        self.assertEqual((spec.hops, spec.vocab_size, spec.prompt), (tuple(range(1, 9)), 24, 18))
+        for nodes, max_hop in ((16, 9), (3, 1), (63, 2), (16, 1)):
+            with self.assertRaises(ValueError):
+                pointer.task(nodes, max_hop)
+        free, limited = random.Random(5), random.Random(5)
+        for _ in range(20):
+            a, b = pointer.sample(free, spec=spec), pointer.sample(limited, spec=spec, max_hop=2)
+            self.assertEqual((a.successors, a.start), (b.successors, b.start))
+            self.assertIn(b.hops, (1, 2))
+        probe = pointer.probe(spec, 3)
+        self.assertEqual(len(probe), pointer.PROBE_SIZE)
+        self.assertTrue(all(w.hops == 3 and pointer.split_of(w.successors) == "train" for w in probe))
+
     def test_trace_scores_its_own_predicted_prefix_not_the_teacher_path(self) -> None:
         walk = pointer.Walk(tuple(range(1, 32)) + (0,), 0, 2)
         model = mock.Mock()
@@ -241,6 +257,31 @@ class DataTests(unittest.TestCase):
 
 
 class ModelAndTrainingTests(unittest.TestCase):
+    def test_hop_frontier_adds_one_hop_per_passed_probe(self) -> None:
+        config = TrainConfig(digits=0, answer_format="pointer", pointer_nodes=8, pointer_max_hop=4,
+                             hop_frontier=2, width=16, heads=2, blocks=1, budget=10, batch_size=4,
+                             evaluations=2, eval_per_bucket=4)
+        batches = []
+
+        def capture(walks, *args):
+            batches.append([w.hops for w in walks])
+            return tensors(walks, *args)
+
+        tensors = pointer.tensors
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(pointer, "FRONTIER_TARGET", 0.0), \
+                mock.patch.object(pointer, "tensors", side_effect=capture):
+            result = training.train(config, Path(temp) / training.run_name(config), torch.device("cpu"),
+                                    lambda _: None)
+        self.assertEqual([(x["step"], x["hop"]) for x in result["frontier"]], [(0, 1), (2, 2), (4, 3), (6, 4)])
+        for step, hops in enumerate(batches, 1):
+            self.assertLessEqual(max(hops), min(4, 1 + (step - 1) // 2))
+        self.assertEqual(result["config"]["hop_frontier"], 2)
+        self.assertNotIn("hop_frontier", replace(config, hop_frontier=0).as_dict())
+        for args in ({"pointer_max_hop": 0}, {"hop_frontier": -1}):
+            with self.assertRaises(ValueError):
+                replace(config, **args)
+        with self.assertRaises(ValueError):
+            TrainConfig(hop_frontier=5)
     def test_targeted_percentages_preserve_batch_stream_and_report_measured_exposure(self) -> None:
         base = TrainConfig(width=16, heads=2, blocks=2, budget=50, batch_size=8, evaluations=2,
                            eval_per_bucket=4)

@@ -8,7 +8,7 @@ import statistics
 
 import torch
 
-from loopbudget import coverage, frontier
+from loopbudget import coverage, frontier, looplaw
 from loopbudget.model import LoopedTransformer
 from loopbudget.train import TrainConfig, training_flops
 
@@ -25,11 +25,22 @@ REVIEWED_ROUNDS = 5
 FACTORY_LINES = tuple((axis, digits) for digits in (8, 12) for axis in ("width", "layers", "loops"))
 
 
-def slot(now: datetime) -> datetime | None:
+def limits(law: bool = False) -> tuple[datetime, timedelta, int]:
+    """End, job window and start allowance; the loop-law phase has its own registered values."""
+    return (looplaw.END, looplaw.WINDOW, looplaw.MAX_STARTS) if law else (END, WINDOW, MAX_ROUNDS)
+
+
+def slot(now: datetime, *, law: bool = False) -> datetime | None:
     """Latest midnight or noon Eastern slot, allowing the full runtime before expiry."""
-    if now < START or now + WINDOW > END:
+    end, window, _ = limits(law)
+    if now < START or now + window > end:
         return None
     return START + ((now - START) // SLOT) * SLOT
+
+
+def round_folders(folder: Path) -> list[Path]:
+    """Numeric order, so round-100 follows round-99."""
+    return sorted(folder.glob("round-*"), key=lambda path: (len(path.name), path.name))
 
 
 def starts(history: list[dict]) -> int:
@@ -94,8 +105,13 @@ def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
 
 
 def next_question(origin: dict, history: list[dict], *, agenda: bool = False,
-                  scale: bool = False, c95: bool = False, transfer: bool = False) -> tuple[dict | None, str]:
+                  scale: bool = False, c95: bool = False, transfer: bool = False,
+                  law: bool = False) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
+    if law:
+        if not (scale and c95 and transfer):
+            raise ValueError("The loop-law study requires the coverage registration")
+        return looplaw.next_question(history)
     if scale and len(history) < frontier.AFTER:
         raise ValueError("Scale policy requires the closed 38-round study")
     current = history[frontier.AFTER:] if scale else history
@@ -204,6 +220,8 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
     """Freeze both arms, including the actual layer order for placement studies."""
     if question.get("grid") == "coverage":
         return coverage.design(question, number, smoke=smoke)
+    if question.get("grid") == "loop-law":
+        return looplaw.design(question, number, smoke=smoke)
     base, candidate = _models(question)
     axis = question["axis"]
     scale = question.get("grid") == "scale"
@@ -253,6 +271,7 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
 
 def select(plan: dict, pilots: list[dict]) -> dict:
     """Tune on validation only; stop before confirmation for obvious floors or ceilings."""
+    law = plan.get("policy") == looplaw.POLICY
     selected = {}
     winners = []
     for name, arm in plan["arms"].items():
@@ -262,12 +281,25 @@ def select(plan: dict, pilots: list[dict]) -> dict:
             if sorted(r["seed"] for r in rows) != plan["pilot_seeds"]:
                 raise ValueError("Incomplete or duplicate pilot evidence")
             grid[rate] = rows
+        if law:
+            # Loss is the measurement, so floors and ceilings never skip; a diverged pilot loses its rate.
+            grid = {lr: rows for lr, rows in grid.items() if not any(r.get("diverged") for r in rows)}
+            if not grid:
+                selected[name] = None
+                continue
         if plan.get("selection_metric") == "validation_loss":
             rate = min(grid, key=lambda lr: (statistics.mean(r["validation_loss"] for r in grid[lr]), lr))
         else:
             rate = min(grid, key=lambda lr: (-statistics.mean(r["validation_hard"] for r in grid[lr]), lr))
         selected[name] = rate
         winners.append(grid[rate])
+    if law:
+        if None in selected.values():
+            return {"rates": selected, "skip": "diverged"}
+        projected = sum(r["wall_seconds"] for r in pilots) + len(plan["confirmation_seeds"]) * sum(
+            statistics.mean(r["wall_seconds"] for r in arm) for arm in winners)
+        skip = "cost-limited" if projected > 0.75 * looplaw.WINDOW.total_seconds() else None
+        return {"rates": selected, "skip": None if plan["smoke"] else skip}
     skip = None
     easy = "validation_one_hop" if plan.get("task") == "pointer" else "validation_c0"
     if any(all(r[easy] < 90 for r in arm) for arm in winners):

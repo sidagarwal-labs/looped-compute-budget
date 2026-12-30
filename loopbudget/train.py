@@ -53,14 +53,22 @@ class TrainConfig:
     hard_mix: bool = False
     record_validation_outcomes: bool = False
     hard_percent: int | None = None
+    pointer_nodes: int = pointer.NODES
+    pointer_max_hop: int = 0
+    hop_frontier: int = 0
 
     def __post_init__(self) -> None:
         if self.is_pointer:
             if (self.digits != 0 or self.train_pool_size or self.train_max_cascade != 20
                     or self.stop_accuracy is not None or self.record_validation_outcomes):
                 raise ValueError("Pointer tasks require digits=0 and no arithmetic data controls")
+            pointer.task(self.pointer_nodes, self.pointer_max_hop)
+            if self.hop_frontier < 0 or (self.hop_frontier and not self.pointer_max_hop):
+                raise ValueError("A hop frontier needs pointer version 2 and a positive probe interval")
         elif not 1 <= self.digits <= 20:
             raise ValueError("digits must be between 1 and 20")
+        elif self.pointer_nodes != pointer.NODES or self.pointer_max_hop or self.hop_frontier:
+            raise ValueError("Pointer settings apply only to pointer tasks")
         if self.train_max_cascade < 0:
             raise ValueError("train_max_cascade must be non-negative")
         if self.train_pool_size < 0:
@@ -100,6 +108,9 @@ class TrainConfig:
             del result["record_validation_outcomes"]
         if self.hard_percent is None:
             del result["hard_percent"]
+        for key, default in (("pointer_nodes", pointer.NODES), ("pointer_max_hop", 0), ("hop_frontier", 0)):
+            if result[key] == default:
+                del result[key]
         return result
 
     @property
@@ -107,12 +118,16 @@ class TrainConfig:
         return self.answer_format in pointer.FORMATS
 
     @property
+    def task(self) -> pointer.Task:
+        return pointer.task(self.pointer_nodes, self.pointer_max_hop)
+
+    @property
     def vocab_size(self) -> int:
-        return pointer.VOCAB_SIZE if self.is_pointer else len(VOCAB)
+        return self.task.vocab_size if self.is_pointer else len(VOCAB)
 
     @property
     def buckets(self) -> tuple[int, ...]:
-        return pointer.HOPS if self.is_pointer else tuple(range(self.digits + 1))
+        return self.task.hops if self.is_pointer else tuple(range(self.digits + 1))
 
     @property
     def applications(self) -> int:
@@ -122,12 +137,12 @@ class TrainConfig:
     def length(self) -> int:
         """Tokens per training example in this answer format."""
         if self.is_pointer:
-            return pointer.length(self.answer_format == "trace")
+            return pointer.length(self.answer_format == "trace", self.task)
         return input_length(self.digits, self.answer_format)
 
     @property
     def plain_length(self) -> int:
-        return pointer.PROMPT if self.is_pointer else input_length(self.digits, "plain")
+        return self.task.prompt if self.is_pointer else input_length(self.digits, "plain")
 
     @property
     def steps(self) -> int:
@@ -165,6 +180,12 @@ def run_name(config: TrainConfig) -> str:
         name += f"-c{config.max_cascade}"
     if config.answer_format != "plain":
         name += f"-{config.answer_format}"
+    if config.pointer_nodes != pointer.NODES:
+        name += f"-N{config.pointer_nodes}"
+    if config.pointer_max_hop:
+        name += f"-k{config.pointer_max_hop}"
+    if config.hop_frontier:
+        name += f"-f{config.hop_frontier}"
     return name + ("-graph" if config.cuda_graph else "")
 
 
@@ -388,6 +409,8 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
         data_setup_seconds = time.perf_counter() - data_started
         log(f"  training pool ready: pairs={len(pool):,} setup={data_setup_seconds:.3f}s")
     history: list[dict] = []
+    frontier = 1 if config.hop_frontier else None
+    unlocked: list[dict] = [{"step": 0, "hop": 1}] if frontier else []
     scores: dict = {}
     stopped_at = None
     running_loss, losses, train_seconds = torch.zeros((), device=device), 0, 0.0
@@ -410,10 +433,11 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
             for group in optimizer.param_groups:
                 group["lr"] = learning_rate(config, step)
         if config.is_pointer:
-            walks = [pointer.sample(rng) for _ in range(config.batch_size)]
+            spec = config.task
+            walks = [pointer.sample(rng, spec=spec, max_hop=frontier) for _ in range(config.batch_size)]
             for walk in walks:
                 counts[str(walk.hops)] += 1
-            inputs, targets = pointer.tensors(walks, device, config.answer_format == "trace")
+            inputs, targets = pointer.tensors(walks, device, config.answer_format == "trace", spec)
         else:
             if pool is None:
                 problems = [sample_train(rng, config.digits, config.max_cascade)
@@ -447,6 +471,13 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
             optimizer.step()
             running_loss += loss.detach()
         losses += 1
+        if frontier is not None and frontier < max(config.buckets) and step % config.hop_frontier == 0:
+            probed = pointer.score(model, {frontier: pointer.probe(config.task, frontier)}, device,
+                                   config.answer_format == "trace", spec=config.task)
+            if probed["buckets"][str(frontier)]["accuracy"] >= pointer.FRONTIER_TARGET:
+                frontier += 1
+                unlocked.append({"step": step, "hop": frontier})
+                log(f"  step={step:>6} frontier: training hops 1-{frontier}")
         if step in evaluate_at:
             synchronize(device)
             train_seconds += time.perf_counter() - started
@@ -456,8 +487,9 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
             running_loss.zero_()
             losses = 0
             if config.is_pointer:
-                scores = pointer.score(model, pointer.evaluation("validation", config.eval_per_bucket, EVAL_SEED),
-                                       device, config.answer_format == "trace")
+                scores = pointer.score(model, pointer.evaluation("validation", config.eval_per_bucket, EVAL_SEED,
+                                                                 config.task),
+                                       device, config.answer_format == "trace", spec=config.task)
             else:
                 scores = score_buckets(model, validation, device, answer_format=config.answer_format)
             history.append({
@@ -467,6 +499,7 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
                 "lr": learning_rate(config, step), "train_loss": mean_loss,
                 "train_seconds": train_seconds,
                 "validation": {k: s["accuracy"] for k, s in scores["buckets"].items()},
+                **({"frontier": frontier} if frontier else {}),
                 **scores["summary"]})
             if config.record_validation_outcomes:
                 history[-1]["outcomes"] = {k: s["outcomes"] for k, s in scores["buckets"].items()}
@@ -497,6 +530,8 @@ def _train(config: TrainConfig, output: Path | None, device: torch.device,
     }
     if config.stop_accuracy is not None:
         result["stopped_at"] = stopped_at
+    if config.hop_frontier:
+        result["frontier"] = unlocked
     if config.cuda_graph:
         result["cuda_graph_setup_seconds"] = graph_setup_seconds
     if pool is not None:
@@ -541,8 +576,8 @@ def evaluate_run(run: Path, split: str, device: torch.device, per_bucket: int,
     config, model = load_run(run, device)
     counts = loops or [config.loops]
     if config.is_pointer:
-        walks = pointer.evaluation(split, per_bucket, eval_seed)
-        results = {str(n): pointer.score(model, walks, device, config.answer_format == "trace", n)
+        walks = pointer.evaluation(split, per_bucket, eval_seed, config.task)
+        results = {str(n): pointer.score(model, walks, device, config.answer_format == "trace", n, config.task)
                    for n in counts}
     else:
         buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
@@ -564,8 +599,8 @@ def evaluate_losses(run: Path, split: str, device: torch.device, per_bucket: int
         raise FileExistsError(f"{path} exists; delete it deliberately to rescore")
     config, model = load_run(run, device)
     if config.is_pointer:
-        losses = pointer.losses(model, pointer.evaluation(split, per_bucket, eval_seed), device,
-                                config.answer_format == "trace")
+        losses = pointer.losses(model, pointer.evaluation(split, per_bucket, eval_seed, config.task), device,
+                                config.answer_format == "trace", config.task)
     else:
         buckets = evaluation_set(split, config.digits, per_bucket, eval_seed)
         losses = bucket_losses(model, buckets, device, answer_format=config.answer_format)
