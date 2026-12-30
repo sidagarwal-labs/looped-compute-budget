@@ -2,7 +2,7 @@
 
 [Protocol](../../docs/coverage-transfer.md) / [Registration](coverage.json) / [Previous rounds](scale.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-40 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
+41 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
 
 ## Does coverage change the value of looping?
 
@@ -12,7 +12,7 @@ Frozen predictions vs. a mix-blind constant (+0.00262 nats/token):
 - Round 75: +0.00396. Measured +0.01580; absolute errors: coverage 0.01184, constant 0.01318.
 - Round 76: +0.00238. Measured -0.00085; absolute errors: coverage 0.00323, constant 0.00346.
 - Round 78: +0.00396. Unscored.
-- Round 79: +0.00396.
+- Round 79: +0.00396. Unscored.
 - Round 80: +0.00396.
 
 ## Round 73: 8-digit addition: 0% targeted draws, width 128, 1/3/5 passes
@@ -223,6 +223,18 @@ Fixed learning rate 0.0003. Total training 0.151 h; job time 0.157 h, excluding 
 
 [Plan](round-78/plan.json) / [Pilots](round-78/selection.json) / [Per-seed evidence](round-78/complete.json)
 
+## Round 79: 12-digit addition: 1% targeted draws, width 180, 1/3/5 passes
+
+Fixed learning rate 0.0003. Total training 0.248 h; job time 0.256 h, excluding test scoring.
+
+- Three passes: middle `ABCBCBCD`, width 180, 1,569,613 parameters, 16,800 updates, 1,075,200 draws (1% targeted), 0.811 PFLOPs.
+- Five passes: middle `ABCBCBCBCBCD`, width 180, 1,569,613 parameters, 11,200 updates, 716,800 draws (1% targeted), 0.811 PFLOPs.
+- One pass: middle `ABCD`, width 180, 1,569,613 parameters, 33,600 updates, 2,150,400 draws (1% targeted), 0.812 PFLOPs.
+
+**learning-limited**. Validation pilots only; no held-out claim.
+
+[Plan](round-79/plan.json) / [Pilots](round-79/selection.json) / [Per-seed evidence](round-79/complete.json)
+
 ## Next decision
 
-Test the frozen prediction at a new length and compute budget. 12-digit addition: 1% targeted draws, width 180, 1/3/5 passes.
+Test the frozen prediction at a new length and compute budget. 12-digit addition: 1% targeted draws, width 256, 1/3/5 passes.
