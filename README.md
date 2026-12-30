@@ -64,15 +64,15 @@ compute-only law. Admissions: 60. End: January 31, 2027.
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 81](results/campaign/round-81/complete.json) · 8-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops: **interior, L\* = 1.14 loops**.
-Held-out hard loss by loops: 1: 0.2969, 2: 0.4956, 4: 0.4424, 8: 1.5412.
+[Round 82](results/campaign/round-82/complete.json) · 12-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops: **lower edge, L\* = 1.00 loops**.
+Held-out hard loss by loops: 1: 0.5272, 2: 0.8785, 4: 1.7797, 8: 1.8425.
 
 H22.1 replication: pending (1 of 3 required compute levels).
 H22.2 task length (16 vs. 8 digits, width 128): **pending**. No shared compute levels yet.
 H22.3 width (256 vs. 64, 8 digits): **pending**. No shared compute levels yet.
 H22.4 joint law: pending (needs six scored core slices across lengths and widths).
 
-[Next slice](results/campaign/loop-law.md#next-decision): 12-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops.
+[Next slice](results/campaign/loop-law.md#next-decision): 16-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
