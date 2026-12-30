@@ -1,0 +1,132 @@
+{
+  "pilots": [
+    {
+      "arm": "reference",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10730,
+      "updates": 24000,
+      "draws": 1536000,
+      "estimated_flops": 405552365568000.0,
+      "wall_seconds": 209.5066604000167,
+      "train_seconds": 201.12324849999277,
+      "examples_per_second": 7331.509160936812,
+      "peak_allocated_mib": 144.68994140625,
+      "validation_c0": 100.0,
+      "validation_hard": 98.66666666666667,
+      "record_sha256": "7f66139670373dd0ddd186425a22f152f63b3bc6a04edd8f7362c3d219a3d422",
+      "exposure": {
+        "reserved": 76800,
+        "cascades": {
+          "0": 627685,
+          "1": 738803,
+          "2": 97340,
+          "3": 19953,
+          "4": 13590,
+          "5": 12709,
+          "6": 12983,
+          "7": 12937,
+          "8": 0
+        },
+        "traversed": {
+          "2": 41767,
+          "3": 8192,
+          "4": 5306,
+          "5": 4592,
+          "6": 4196,
+          "7": 3211
+        }
+      },
+      "validation_loss": 0.00553906860947609,
+      "validation_loss_sha256": "75a24682a42ef4b231b200069845aa6d6556643056dcf835044bae7005cd58d5"
+    },
+    {
+      "arm": "candidate",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10730,
+      "updates": 16000,
+      "draws": 1024000,
+      "estimated_flops": 405414346752000.0,
+      "wall_seconds": 203.7935043000034,
+      "train_seconds": 195.16992080010823,
+      "examples_per_second": 5024.694008365324,
+      "peak_allocated_mib": 210.1201171875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "826fa844e59ddf99071654aff3ec14ecdf41896007d2529bb914e456e6af6b1a",
+      "exposure": {
+        "reserved": 51200,
+        "cascades": {
+          "0": 418553,
+          "1": 492445,
+          "2": 64998,
+          "3": 13298,
+          "4": 9082,
+          "5": 8439,
+          "6": 8573,
+          "7": 8612,
+          "8": 0
+        },
+        "traversed": {
+          "2": 27907,
+          "3": 5482,
+          "4": 3506,
+          "5": 3058,
+          "6": 2714,
+          "7": 2154
+        }
+      },
+      "validation_loss": 0.0001744317337870598,
+      "validation_loss_sha256": "fc52eeed333ec0d0667952b34eb01683c161757abacf0a17e3ba27e126531803"
+    },
+    {
+      "arm": "control",
+      "lr": 0.001,
+      "batch": 64,
+      "seed": 10730,
+      "updates": 48000,
+      "draws": 3072000,
+      "estimated_flops": 405966422016000.0,
+      "wall_seconds": 229.55020149998018,
+      "train_seconds": 223.37850089994026,
+      "examples_per_second": 13382.693545578375,
+      "peak_allocated_mib": 101.6513671875,
+      "validation_c0": 100.0,
+      "validation_hard": 100.0,
+      "record_sha256": "236fac1584ea96d69fd5007e338fe4e7a25a96a2075f800d7044e0a4198a57c0",
+      "exposure": {
+        "reserved": 153600,
+        "cascades": {
+          "0": 1254989,
+          "1": 1478343,
+          "2": 194576,
+          "3": 40050,
+          "4": 26937,
+          "5": 25456,
+          "6": 25917,
+          "7": 25732,
+          "8": 0
+        },
+        "traversed": {
+          "2": 83206,
+          "3": 16396,
+          "4": 10570,
+          "5": 9384,
+          "6": 8422,
+          "7": 6450
+        }
+      },
+      "validation_loss": 2.286106018194308e-06,
+      "validation_loss_sha256": "8138f02eee204b239ed3f506c4841463e91376181efad19b9bb73c80254d7ebc"
+    }
+  ],
+  "selection": {
+    "rates": {
+      "reference": 0.001,
+      "candidate": 0.001,
+      "control": 0.001
+    },
+    "skip": null
+  }
+}
