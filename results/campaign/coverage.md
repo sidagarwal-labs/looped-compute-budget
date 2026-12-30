@@ -2,14 +2,14 @@
 
 [Protocol](../../docs/coverage-transfer.md) / [Registration](coverage.json) / [Previous rounds](scale.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-36 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
+37 of 42 starts used, including the previous phase and continuations. Results below are from independently replayed jobs.
 
 ## Does coverage change the value of looping?
 
 H21: **inconclusive**. Three-minus-five loss gap: +0.00495 at 0%, +0.00029 at 25%. Change (0% minus 25%): +0.00466 nats/token; 3/5 pairs support the prediction.
 
 Frozen predictions vs. a mix-blind constant (+0.00262 nats/token):
-- Round 75: +0.00396.
+- Round 75: +0.00396. Measured +0.01580; absolute errors: coverage 0.01184, constant 0.01318.
 - Round 76: +0.00238.
 - Round 78: +0.00396.
 - Round 79: +0.00396.
@@ -107,6 +107,52 @@ C95: median estimated training TFLOPs (seeds reaching / 5). Repeat requires two 
 
 [Plan](round-74/plan.json) / [Pilots](round-74/selection.json) / [Per-seed evidence](round-74/complete.json)
 
+## Round 75: 8-digit addition: 1% targeted draws, width 128, 1/3/5 passes
+
+Fixed learning rate 0.001. Total training 1.034 h; job time 1.072 h, excluding test scoring.
+
+- Three passes: middle `ABCBCBCD`, width 128, 796,685 parameters, 24,000 updates, 1,536,000 draws (1% targeted), 0.406 PFLOPs.
+- Five passes: middle `ABCBCBCBCBCD`, width 128, 796,685 parameters, 16,000 updates, 1,024,000 draws (1% targeted), 0.405 PFLOPs.
+- One pass: middle `ABCD`, width 128, 796,685 parameters, 48,000 updates, 3,072,000 draws (1% targeted), 0.406 PFLOPs.
+
+| Model | Hard test accuracy | Token loss | Learned | Mean wall s |
+| --- | ---: | ---: | ---: | ---: |
+| Three passes | 90.72% | 0.023298 | 5/5 | 209.8 |
+| Five passes | 97.18% | 0.007497 | 5/5 | 203.6 |
+| One pass | 99.95% | 0.000359 | 5/5 | 229.7 |
+
+**inconclusive.** Three minus five loss (nats/token): +0.01580; unadjusted paired 95% interval [-0.03319, +0.06480].
+
+Mean training draws per seed (targeted / all hard / fully traversed hard):
+- 3 passes: 15,360 / 111,816.6 / 46,620.4.
+- 5 passes: 10,240 / 74,465.4 / 31,024.4.
+- 1 passes: 30,720 / 223,121.2 / 93,009.8.
+
+C95: median estimated training TFLOPs (seeds reaching / 5). Repeat requires two consecutive checks; `>` means the median was not reached.
+
+| Carry length (active n) | Passes | Active C95 | Active repeat | All possible C95 |
+| --- | --- | --- | --- | --- |
+| 2 (93) | 3 | 172.4 (5/5) | 202.8 (5/5) | 152.1 (5/5) |
+| 2 (93) | 5 | 192.6 (5/5) | 192.6 (5/5) | 192.6 (5/5) |
+| 2 (93) | 1 | 101.5 (5/5) | 101.5 (5/5) | 101.5 (5/5) |
+| 3 (79) | 3 | 273.7 (4/5) | 273.7 (3/5) | 294.0 (4/5) |
+| 3 (79) | 5 | 243.2 (5/5) | 283.8 (5/5) | 253.4 (5/5) |
+| 3 (79) | 1 | 142.1 (5/5) | 172.5 (5/5) | 111.6 (5/5) |
+| 4 (92) | 3 | 354.9 (4/5) | 354.9 (3/5) | 304.2 (3/5) |
+| 4 (92) | 5 | 283.8 (5/5) | 283.8 (4/5) | 283.8 (4/5) |
+| 4 (92) | 1 | 192.8 (5/5) | 213.1 (5/5) | 142.1 (5/5) |
+| 5 (74) | 3 | 354.9 (3/5) | 375.1 (3/5) | 354.9 (3/5) |
+| 5 (74) | 5 | 324.3 (5/5) | 354.7 (5/5) | 314.2 (5/5) |
+| 5 (74) | 1 | 192.8 (5/5) | 192.8 (5/5) | 172.5 (5/5) |
+| 6 (71) | 3 | 334.6 (3/5) | 334.6 (3/5) | 304.2 (3/5) |
+| 6 (71) | 5 | 283.8 (5/5) | 314.2 (4/5) | 283.8 (4/5) |
+| 6 (71) | 1 | 192.8 (5/5) | 192.8 (5/5) | 172.5 (5/5) |
+| 7 (63) | 3 | 253.5 (5/5) | 253.5 (4/5) | 263.6 (4/5) |
+| 7 (63) | 5 | 212.8 (5/5) | 283.8 (5/5) | 263.5 (5/5) |
+| 7 (63) | 1 | 142.1 (5/5) | 172.5 (5/5) | 131.9 (5/5) |
+
+[Plan](round-75/plan.json) / [Pilots](round-75/selection.json) / [Per-seed evidence](round-75/complete.json)
+
 ## Next decision
 
-Measure the loop advantage as hard-example coverage changes. 8-digit addition: 1% targeted draws, width 128, 1/3/5 passes.
+Measure the loop advantage as hard-example coverage changes. 8-digit addition: 5% targeted draws, width 128, 1/3/5 passes.
