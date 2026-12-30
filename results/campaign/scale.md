@@ -4,7 +4,7 @@ Each comparison was chosen from prior evidence. Results are conditional on the r
 
 [Prior results](factory.md) / [Registration](scale.json) / [Policy](../../docs/scaling-campaign.md#placement-and-scale) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-33 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
+34 of 42 new starts used. Primary: lower held-out hard loss in nats per output token. Accuracy is secondary. Paired intervals are unadjusted. Wall time excludes resource waits and separate scoring.
 
 [Compute to 95%](../../docs/scaling-campaign.md#h20-compute-to-95) ([handoff](c95.json)) uses repeated validation crossings for its decisions, not final test loss. All other comparisons retain the original rule.
 
@@ -845,8 +845,23 @@ Selected validation rates: 0.0003 vs 0.001. Training 1.389 h (9.47 estimated PFL
 
 [Plan](round-71/plan.json) / [Selection](round-71/selection.json) / [Evidence](round-71/complete.json)
 
-## Next decision
+## Round 72: Four shared vs. eight distinct blocks at 16 digits, 288,000 reference block-steps
 
 Previous verdict: cost-limited. Move to an unused control. Four shared vs. eight distinct blocks on 16 digits.
 
-Next comparison: storage, 16 digits, 288,000 reference block-steps.
+- Reference: middle `ABCBCBCD`, width 128, 796,685 parameters, 36,000 updates, 2,304,000 draws (online uniform), 1.184 PFLOPs.
+- Candidate: whole `ABCDEFGH`, width 128, 1,589,773 parameters, 36,000 updates, 2,304,000 draws (online uniform), 1.184 PFLOPs.
+- Prior direction: candidate.
+
+Decision: **cost-limited**.
+Validation screen only; no held-out claim.
+
+Selected validation rates: 0.001 vs 0.001. Training 1.413 h (9.47 estimated PFLOPs); pilot / confirmation job time 1.427 / 0.000 h.
+
+**Decision for the next trial:** Two projected time overruns. Stop for resource review.
+
+[Plan](round-72/plan.json) / [Selection](round-72/selection.json) / [Evidence](round-72/complete.json)
+
+## Next decision
+
+Two projected time overruns. Stop for resource review.

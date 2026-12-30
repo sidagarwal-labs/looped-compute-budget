@@ -1,0 +1,10 @@
+{
+  "plan_sha256": "47d7f7d31b21bcf047a263b63bcdc9994f325122698e44a615f36eb62a41c76f",
+  "selection_sha256": "7b0f85a110cfd379aa33b440e09534ce7b63db91cb98d99899551c4966a888f4",
+  "tests": [],
+  "outcome": {
+    "verdict": "cost-limited"
+  },
+  "next": null,
+  "lesson": "Two projected time overruns. Stop for resource review."
+}
