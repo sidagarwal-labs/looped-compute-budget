@@ -2,13 +2,13 @@
 
 [Protocol](../../docs/loop-law.md) / [Registration](looplaw.json) / [Previous phase](coverage.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-4 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
+5 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
 
 ## Pre-registered decisions
 
 H22.1 replication: pending (1 of 3 required compute levels).
 H22.2 task length (16 vs. 8 digits, width 128): **pending**. Mean -0.19 log2 units (0.1: -0.19).
-H22.3 width (256 vs. 64, 8 digits): **pending**. No shared compute levels yet.
+H22.3 width (256 vs. 64, 8 digits): **pending**. Mean -1.40 log2 units (0.1: -1.40).
 H22.4 joint law: pending (needs six scored core slices across lengths and widths).
 
 ## Slices
@@ -19,6 +19,7 @@ H22.4 joint law: pending (needs six scored core slices across lengths and widths
 | 82 | B | 12 | 128 | 0.1 | 1/2/4/8 | 1.00 | lower edge |
 | 83 | C | 16 | 128 | 0.1 | 1/2/4/8 | 1.00 | lower edge |
 | 84 | D | 8 | 256 | 0.1 | 1/2/4/8 | 1.00 | lower edge |
+| 85 | E | 8 | 64 | 0.1 | 1/2/4/8 | 2.65 | interior |
 
 ## Round 81: 8-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops
 
@@ -80,6 +81,21 @@ IsoFLOP slice 4 of 26: 8-digit addition, width 256, 0.1 PFLOPs per run, 1/2/4/8 
 
 [Plan](round-84/plan.json) / [Pilots](round-84/selection.json) / [Per-seed evidence](round-84/complete.json)
 
-## Next decision
+## Round 85: 8-digit addition, width 64, 0.1 PFLOPs per run, 1/2/4/8 loops
 
 IsoFLOP slice 5 of 26: 8-digit addition, width 64, 0.1 PFLOPs per run, 1/2/4/8 loops.
+
+**interior**: L* = 2.65 at 0.100 PFLOPs (per-seed 8.00, 1.58, 2.65).
+
+| Loops | Rate | Updates | Hard loss (geo. mean) | Hard accuracy | Learned | Mean wall s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.006 | 90,880 | 0.19035 | 51.31% | 3/3 | 178.0 |
+| 2 | 0.003 | 45,440 | 0.02373 | 79.01% | 3/3 | 155.7 |
+| 4 | 0.001 | 22,720 | 0.16438 | 52.43% | 2/3 | 133.1 |
+| 8 | 0.006 | 11,360 | 0.13484 | 55.18% | 2/3 | 126.5 |
+
+[Plan](round-85/plan.json) / [Pilots](round-85/selection.json) / [Per-seed evidence](round-85/complete.json)
+
+## Next decision
+
+IsoFLOP slice 6 of 26: 8-digit addition, width 128, 0.2 PFLOPs per run, 1/2/4/8 loops.
