@@ -1,8 +1,9 @@
 """Experiment 14: train same-shaped runs together as one stacked model. Faster, and still faithful?
 
 Read-only by default. --watch admits the study once the loop-law campaign has finished; queue it
-with scripts/after_campaign.py so nothing heavy waits in memory. --smoke exercises every stage in
-an isolated temporary CPU workspace. Protocol: docs/protocol-14.md.
+with scripts/after_campaign.py so nothing heavy waits in memory. --watch --between-rounds instead
+runs it at the campaign's next round boundary. --smoke exercises every stage in an isolated
+temporary CPU workspace. Protocol: docs/protocol-14.md.
 """
 
 import argparse
@@ -28,7 +29,7 @@ sys.path.insert(0, str(CODE_ROOT / "scripts"))
 from loopbudget import campaign, ensemble, factory, looplaw  # noqa: E402
 from loopbudget.train import (WSD_COOLDOWN, DivergedError, TrainConfig, environment,  # noqa: E402
                               resolve_device, run_name, timestamped_log, train)
-from after_campaign import campaign_hold  # noqa: E402
+from after_campaign import boundary_hold, campaign_hold  # noqa: E402
 from run_experiment_10 import freeze, read_record, study_lock, verify_source, write_rows  # noqa: E402
 from run_experiment_11 import sha256  # noqa: E402
 from run_experiment_12 import run_config  # noqa: E402
@@ -63,6 +64,7 @@ MIN_SPEEDUP = 1.5
 WSD_SHIFT_MARGIN = 0.25
 WSD_LOSS_MARGIN = 0.05
 STUDY_HOURS = 16
+BOUNDARY_HOURS = 12  # Longest wait for the running campaign round to end; a round's window is 8 hours.
 COMPILE_PYTHON = Path.home() / ".venvs" / "loopbudget-compile" / "Scripts" / "python.exe"
 COMPILE_CACHE = Path.home() / ".ti"  # Deeper Triton cache paths exceed the Windows path limit.
 ROW_KEYS = ("line", "loops", "mode", "precision", "members", "steps", "ms_per_member_update",
@@ -573,7 +575,7 @@ def run_study(root: Path, plan: dict, source: dict, device: torch.device, deadli
     return results / "analysis.md"
 
 
-def watch(root: Path, log: Log) -> None:
+def watch(root: Path, log: Log, *, between_rounds: bool = False) -> None:
     pin = environment(torch.device("cpu"))
     branch = subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"],
                                      cwd=CODE_ROOT, text=True).strip()
@@ -586,14 +588,29 @@ def watch(root: Path, log: Log) -> None:
             raise ValueError("Changed Experiment 14 results; do not repeat the study")
         log("Done: Experiment 14 already completed; no repeated work")
         return
-    # Hold no lock while waiting: the campaign defers to any study lock.
-    factory.wait_until_ready(lambda: campaign_hold(root) or factory.published_hold() or factory.local_hold(root),
-                             time.monotonic() + 36 * 3600, log)
     runs = root / "runs"
-    with study_lock(runs / "research-factory.lock"), study_lock(runs / "exp14.lock"):
+
+    def start() -> None:
         verify_source(pin, torch.device("cpu"))
         device = resolve_device("cuda")
         run_study(root, study_plan(), environment(device), device, time.monotonic() + STUDY_HOURS * 3600, log)
+
+    if between_rounds:
+        # The campaign checks study locks only before it starts a round, never between trials,
+        # so the running round finishes undisturbed and the next one waits for these locks.
+        with study_lock(runs / "exp14.lock"):
+            log("Stage queue: holding exp14.lock so the loop-law campaign defers after its current round")
+            factory.wait_until_ready(lambda: boundary_hold(root, "exp14.lock") or factory.published_hold()
+                                     or factory.local_hold(root), time.monotonic() + BOUNDARY_HOURS * 3600,
+                                     log, poll=30)
+            with study_lock(runs / "research-factory.lock"):
+                start()
+        return
+    # Hold no lock while waiting: the campaign defers to any study lock.
+    factory.wait_until_ready(lambda: campaign_hold(root) or factory.published_hold() or factory.local_hold(root),
+                             time.monotonic() + 36 * 3600, log)
+    with study_lock(runs / "research-factory.lock"), study_lock(runs / "exp14.lock"):
+        start()
 
 
 def main() -> None:
@@ -604,7 +621,11 @@ def main() -> None:
     action.add_argument("--smoke", action="store_true")
     action.add_argument("--watch", action="store_true")
     action.add_argument("--probe-compile", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--between-rounds", action="store_true",
+                        help="with --watch: run at the loop-law campaign's next round boundary")
     args = parser.parse_args()
+    if args.between_rounds and not args.watch:
+        parser.error("--between-rounds requires --watch")
     root = args.root.resolve()
     torch.set_num_threads(1)
     if args.plan:
@@ -621,7 +642,7 @@ def main() -> None:
     elif args.watch:
         log = timestamped_log(root / "runs" / "exp14-pipeline.log")
         try:
-            watch(root, log)
+            watch(root, log, between_rounds=args.between_rounds)
         except (OSError, RuntimeError, ValueError, KeyError, subprocess.CalledProcessError) as error:
             log(f"Stopped: {error}")
             raise

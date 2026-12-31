@@ -63,7 +63,8 @@ compute-only law. Admissions: 60. End: January 31, 2027.
 
 **Then: faster measurement.** [Experiment 14](docs/protocol-14.md) replays five finished
 slices with several runs trained as one stacked model, in full and half precision. It adopts
-a faster trainer only if the answers do not change.
+a faster trainer only if the answers do not change. It runs in a pause between two loop-law
+rounds, which then resume unchanged.
 
 ## Latest factory comparison
 
@@ -123,7 +124,7 @@ py -3.11 -m venv .venv
 | [Rounds 39–72](results/campaign/scale.md) | Placement, coverage and compute to 95% | Closed after two time projections |
 | [Coverage and transfer](docs/coverage-transfer.md) | Do harder examples change the payoff from loops? | Inconclusive; closed at Round 80 |
 | [Loop law](docs/loop-law.md) | How does the optimal loop count scale with compute, length and width? | Registered after Round 80 |
-| [14. Stacked training](docs/protocol-14.md) | Faster training with the same loop-law answers? | Queued after the loop law |
+| [14. Stacked training](docs/protocol-14.md) | Faster training with the same loop-law answers? | Next, between loop-law rounds |
 | [Synthesis](results/scaling/analysis.md) | Cross-experiment patterns | Descriptive |
 
 ### Fast feedback, not confirmation

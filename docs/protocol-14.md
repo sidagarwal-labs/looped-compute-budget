@@ -1,7 +1,9 @@
 # Experiment 14: train several runs as one stacked model. Faster, and still faithful?
 
-Registered before any Experiment 14 run. It starts only after the [loop-law study](loop-law.md)
-(H22) reports that it is done, and it changes nothing in H22 or earlier results.
+Registered before any Experiment 14 run. It changes nothing in the [loop-law study](loop-law.md)
+(H22) or earlier results. Amended before any data (2026-12-31): it runs **between two H22
+rounds** instead of after H22 ends; see [Admission and stops](#admission-and-stops). The design
+and hypotheses are unchanged.
 
 ## Why
 
@@ -118,6 +120,29 @@ supports these conclusions at these scales only. Never retune on these results.
 
 ## Admission and stops
 
+**Between rounds (amendment, 2026-12-31, before any data).** Waiting for H22 to finish would
+idle this study for about 38 hours. `run_experiment_14.py --watch --between-rounds` instead
+runs it at H22's next round boundary:
+
+1. It takes `exp14.lock` at once. H22 checks study locks only before it starts a round,
+   never between trials, so the running round trains and publishes undisturbed.
+2. At the boundary, H22 logs `Waiting: existing study or controller owns the GPU queue`
+   and does not start the next round.
+3. The study waits, up to 12 hours, for these conditions:
+   - that deferral line, or `Done:`, is the last line of `runs/campaign-pipeline.log`;
+   - no other study or controller lock remains;
+   - the factory snapshot and local checks pass.
+4. It then takes `research-factory.lock` and runs as described below.
+5. When it ends or stops, both locks are released. H22 resumes within 30 seconds, with
+   unchanged code, slices and admissions.
+
+A `runs/research.pause` file is **not** used: H22 checks it before every trial, so it
+would stall the running round instead of waiting for its end.
+
+The original queue remains as a fallback. If the between-rounds attempt stops, the study
+resumes after H22 reports done, reusing every finished group.
+
+**After H22 (original route).**
 [`scripts/after_campaign.py`](../scripts/after_campaign.py) queues the study without importing
 PyTorch and **without holding any lock**, so H22 never defers to it.
 
@@ -127,7 +152,8 @@ PyTorch and **without holding any lock**, so H22 never defers to it.
 - **H22 errors:** if H22 stops with an error, Experiment 14 does not start.
 - **Expiry:** the queue gives up at 2027-02-02 22:00 UTC.
 
-The [runner](../scripts/run_experiment_14.py) then works in this order:
+The [runner](../scripts/run_experiment_14.py) then works in this order (in between-rounds mode,
+steps 1–2 are replaced by the boundary wait above):
 
 1. It waits up to 36 hours for the [factory snapshot and local checks](../loopbudget/factory.py).
 2. It takes `research-factory.lock` and `exp14.lock`; the factory and campaign wait while
@@ -166,6 +192,13 @@ Queue it once, from a clean detached checkout of the registration commit:
 .\.venv\Scripts\python.exe -B -u scripts\after_campaign.py --root C:\path\to\research-checkout `
     --log runs/exp14-pipeline.log --until 2027-02-02T22:00:00+00:00 `
     -- -B -u scripts\run_experiment_14.py --watch --root C:\path\to\research-checkout
+```
+
+Or run it at H22's next round boundary, from the same kind of checkout:
+
+```powershell
+.\.venv\Scripts\python.exe -B -u scripts\run_experiment_14.py --watch --between-rounds `
+    --root C:\path\to\research-checkout
 ```
 
 - **Log:** `runs/exp14-pipeline.log`.

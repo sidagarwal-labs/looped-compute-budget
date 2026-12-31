@@ -1085,3 +1085,17 @@ launched alongside the registered study.
 - It is queued behind H22 without holding a lock, so H22 is unaffected.
 - **Next:** H22 continues. Experiment 14 starts when H22 reports done, and its results
   are reviewed before publication.
+
+## 2026-12-31: Experiment 14 moved between H22 rounds (before any data)
+
+- Waiting for H22 would leave Experiment 14 idle for about 38 hours, and its answer decides
+  how fast the next study can train. It now runs at H22's next round boundary instead.
+- `run_experiment_14.py --watch --between-rounds` takes `exp14.lock` at once. H22 checks
+  study locks only before starting a round, so the running round finishes and publishes.
+  H22 then logs that it is waiting for the study. The study starts only after that line,
+  with no other lock held, then releases both locks when it ends.
+- A `research.pause` file was rejected: H22 checks it before every trial, so it would stop
+  the round partway instead of at its end.
+- The design, hypotheses and budget are unchanged. H22's code, slices and admissions are
+  untouched; it ends about 5 hours later.
+- The original after-H22 queue stays in place as a fallback and reuses any finished groups.

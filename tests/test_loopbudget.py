@@ -1796,6 +1796,61 @@ class StackedTrainingTests(unittest.TestCase):
             start.assert_called_once()
             self.assertEqual(sorted(p.name for p in runs.glob("*.lock")), ["factory-readme.lock"])
 
+    def test_between_rounds_study_defers_the_campaign_only_after_its_current_round(self) -> None:
+        from scripts import after_campaign
+        from scripts import run_experiment_14 as study
+        from scripts import run_campaign
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            log = runs / "campaign-pipeline.log"
+            for name in ("campaign-controller.lock", "factory-readme.lock", "exp14.lock"):
+                (runs / name).touch()
+            self.assertIn("deferred", after_campaign.boundary_hold(root, "exp14.lock"))
+            log.write_text("2026-12-31 05:00:00 Published: verified through round 92\n", encoding="utf-8")
+            self.assertIn("deferred", after_campaign.boundary_hold(root, "exp14.lock"))
+            self.assertIn("exp14.lock", after_campaign.boundary_hold(root, "other.lock"))
+            (runs / "exp14.lock").unlink()
+            # The campaign defers with exactly this message while any study lock exists.
+            (runs / "exp14.lock").touch()
+            end, window, _ = run_campaign.campaign.limits()
+            self.assertEqual(run_campaign.disposition(root, end - window - timedelta(hours=1)),
+                             ("wait", after_campaign.DEFERRED.removeprefix("Waiting: ")))
+            (runs / "exp14.lock").unlink()
+
+            def round_ends(_seconds):
+                # The running round ignores study locks; the next round sees one and defers.
+                self.assertTrue((runs / "exp14.lock").exists())
+                self.assertFalse((runs / "research-factory.lock").exists())
+                if (runs / "exp12.lock").exists():
+                    (runs / "exp12.lock").unlink()
+                else:
+                    with log.open("a", encoding="utf-8") as file:
+                        file.write(f"2026-12-31 05:00:31 {after_campaign.DEFERRED}\n")
+
+            def run_study(*_args):
+                self.assertTrue((runs / "exp14.lock").exists())
+                self.assertTrue((runs / "research-factory.lock").exists())
+
+            (runs / "exp12.lock").touch()
+            with (mock.patch.object(study.subprocess, "check_output", return_value="HEAD"),
+                  mock.patch.object(study, "environment", return_value={"git_commit": "abc", "git_dirty": False}),
+                  mock.patch.object(study, "verify_source"),
+                  mock.patch.object(factory, "published_hold", return_value=None),
+                  mock.patch.object(factory, "local_hold", return_value=None),
+                  mock.patch.object(factory.time, "sleep", side_effect=round_ends) as sleep,
+                  mock.patch.object(study, "resolve_device", return_value=torch.device("cpu")),
+                  mock.patch.object(study, "run_study", side_effect=run_study) as start):
+                messages = []
+                study.watch(root, messages.append, between_rounds=True)
+            self.assertEqual(sleep.call_count, 2)
+            self.assertIn("exp14.lock", messages[0])
+            self.assertIn("exp12.lock", messages[1])
+            start.assert_called_once()
+            self.assertEqual(sorted(p.name for p in runs.glob("*.lock")),
+                             ["campaign-controller.lock", "factory-readme.lock"])
+
     def test_replicas_adopt_the_fastest_faithful_trainer(self) -> None:
         from scripts import run_experiment_14 as study
 

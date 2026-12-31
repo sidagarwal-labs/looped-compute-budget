@@ -6,6 +6,9 @@
 It holds no lock while it waits, so the campaign never defers to it, and it stays small in
 memory. The campaign has finished when the last line of its supervisor log reports "Done:"
 and no controller or study lock remains. The command then runs with this Python, once.
+
+boundary_hold() serves a study that instead runs between two campaign rounds: the study holds
+its own lock, which the campaign checks only before starting a round.
 """
 
 import argparse
@@ -37,6 +40,24 @@ def campaign_hold(root: Path) -> str | None:
     path = runs / "campaign-pipeline.log"
     if not path.is_file() or not last_line(path)[TIMESTAMP:].startswith("Done: "):
         return "the loop-law campaign has not reported Done"
+    return None
+
+
+# What the campaign supervisor logs while a study lock defers its next round.
+DEFERRED = "Waiting: existing study or controller owns the GPU queue"
+
+
+def boundary_hold(root: Path, own: str) -> str | None:
+    """Hold until the current round has ended and the campaign has deferred to the lock `own`."""
+    runs = root / "runs"
+    ignored = (*STANDING_LOCKS, "campaign-controller.lock", own)
+    locks = sorted(p.name for p in runs.glob("*.lock") if p.name not in ignored)
+    if locks:
+        return f"lock(s) held: {', '.join(locks)}"
+    path = runs / "campaign-pipeline.log"
+    line = last_line(path)[TIMESTAMP:] if path.is_file() else ""
+    if line != DEFERRED and not line.startswith("Done: "):
+        return "the loop-law campaign has not yet deferred at a round boundary"
     return None
 
 
