@@ -1050,3 +1050,16 @@ launched alongside the registered study.
   [The loop-law study](loop-law.md) (H22) has its own 60 admissions, an 8-hour window
   and a January 31 end. It measures 26 IsoFLOP slices over compute, 8–16 digits and
   widths 64–256, and freezes forecasts before two held-out length/width lines.
+
+## 2026-12-31: round 90 interrupted and resumed
+
+- At 23:38 local on December 30, an NVIDIA driver error (`nvlddmkm` event 153, also
+  logged at 12:41 and 12:48 that day with no factory training) coincided with an editor
+  restart. The controller, README watcher and dashboard stopped with no Python error.
+  Their shared console closed, and the Intel Fortran runtime loaded with PyTorch aborts
+  on a console close (`forrtl: error (200)`); a controlled test reproduced this.
+- Round 90 had 19 of 24 trials verified. The 20th (one loop, seed 11003) was training
+  and had written no files. The round was deferred at that boundary with the
+  controller's own window receipt and resumes as a continuation (start 11). The
+  interrupted trial reruns from the start; its partial updates are not counted.
+- Factory services now run in their own hidden consoles.
