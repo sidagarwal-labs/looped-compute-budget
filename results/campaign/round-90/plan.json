@@ -1,0 +1,207 @@
+{
+  "round": 90,
+  "slot": "2026-12-31T03:01:01.757246+00:00",
+  "parent_sha256": "d5a67e000091fd75b554df7fa712f023a1e651123f2496b8970b0e6eb4445ee8",
+  "policy": "loop-law-v1",
+  "cadence": "continuous",
+  "start": 10,
+  "origin": {
+    "experiment_12": {
+      "commit": "9c86663950396dac6ff8cbd55e9b9d49123447ce",
+      "test_sha256": "f30892c00aff2402af9e21b3d6a28cc9f073183d36344256c5bd19a9d8dc2709",
+      "rows": 85
+    },
+    "experiment_13_sha256": "fdf65eac976c1d9dd8a4de8e3e13d707bec76b69c0137218936914498b702ef3",
+    "loop_verdict": "inconclusive",
+    "four_minus_two_points": 4.033333333333331,
+    "batch": 64
+  },
+  "source": {
+    "python": "3.11.4",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "git_commit": "6ca2cc3fd3850c4022182d2735c20c80dc154ad4",
+    "git_dirty": false
+  },
+  "question": {
+    "grid": "loop-law",
+    "axis": "isoflop",
+    "line": "E",
+    "digits": 8,
+    "width": 64,
+    "target": 2,
+    "budget": 363520,
+    "loops": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "panel": 100,
+    "batch": 64
+  },
+  "why": "IsoFLOP slice 10 of 26: 8-digit addition, width 64, 0.2 PFLOPs per run, 1/2/4/8 loops.",
+  "prediction": null,
+  "design": {
+    "smoke": false,
+    "arms": {
+      "loops-1": {
+        "config": {
+          "digits": 8,
+          "width": 64,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 1,
+          "budget": 363520,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.001,
+          0.003,
+          0.006
+        ],
+        "steps": 181760,
+        "parameters": 101773,
+        "draws": 11632640,
+        "flops": 199846149488640.0
+      },
+      "loops-2": {
+        "config": {
+          "digits": 8,
+          "width": 64,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 2,
+          "budget": 363520,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.001,
+          0.003,
+          0.006
+        ],
+        "steps": 90880,
+        "parameters": 101773,
+        "draws": 5816320,
+        "flops": 199062202613760.0
+      },
+      "loops-4": {
+        "config": {
+          "digits": 8,
+          "width": 64,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 4,
+          "budget": 363520,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.001,
+          0.003,
+          0.006
+        ],
+        "steps": 45440,
+        "parameters": 101773,
+        "draws": 2908160,
+        "flops": 198670229176320.0
+      },
+      "loops-8": {
+        "config": {
+          "digits": 8,
+          "width": 64,
+          "heads": 4,
+          "blocks": 2,
+          "loops": 8,
+          "budget": 363520,
+          "batch_size": 64,
+          "lr": 0.001,
+          "warmup": 0.05,
+          "final_lr": 0.1,
+          "weight_decay": 0.01,
+          "init_seed": 0,
+          "data_seed": 0,
+          "evaluations": 10,
+          "eval_per_bucket": 200,
+          "train_max_cascade": 20,
+          "answer_format": "plain",
+          "stop_accuracy": null,
+          "cuda_graph": true,
+          "train_pool_size": 0
+        },
+        "rates": [
+          0.001,
+          0.003,
+          0.006
+        ],
+        "steps": 22720,
+        "parameters": 101773,
+        "draws": 1454080,
+        "flops": 198474242457600.0
+      }
+    },
+    "pilot_seeds": [
+      11000
+    ],
+    "confirmation_seeds": [
+      11002,
+      11003,
+      11004
+    ],
+    "test_seed": 30000100,
+    "test_per_bucket": 400,
+    "selection_metric": "validation_loss",
+    "matched_flops": true,
+    "policy": "loop-law-v1",
+    "task": "addition",
+    "diverged_pilots": "exclude",
+    "primary_cascades": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  }
+}
