@@ -19,6 +19,7 @@ import urllib.request
 import torch
 
 from loopbudget import dashboard
+from loopbudget import ensemble
 from loopbudget import factory
 from loopbudget import isoflop
 from loopbudget import pointer
@@ -1625,6 +1626,216 @@ class IsoflopTests(unittest.TestCase):
         self.assertEqual(study.pick_rate({6e-3: [0.2], 1e-3: [0.2]}), 1e-3)
         plan = study.study_plan()
         self.assertEqual(sorted(c["updates"] for c in plan["cells"])[::19], [1500, 192_000])
+
+
+class StackedTrainingTests(unittest.TestCase):
+    BASE = TrainConfig(digits=3, width=16, heads=2, blocks=1, loops=2, budget=96, batch_size=4,
+                       evaluations=2, eval_per_bucket=4)
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        torch.set_num_threads(1)
+
+    def test_batch_encoding_matches_the_reference_tensors(self) -> None:
+        rng = random.Random(3)
+        for digits, answer_format in ((4, "plain"), (12, "reversed"), (6, "carries")):
+            problems = [sample_train(rng, digits, None) for _ in range(9)]
+            inputs, targets = to_tensors(problems, torch.device("cpu"), answer_format)
+            sequences = ensemble.encode_batch(problems, answer_format)
+            scored = torch.arange(targets.shape[1]) >= len(problems[0].prompt) - 1
+            self.assertTrue(torch.equal(sequences[:, :-1], inputs))
+            self.assertTrue(torch.equal(sequences[:, 1:].masked_fill(~scored, IGNORE), targets))
+
+    def test_stacked_adamw_matches_each_clipped_member_and_freezes_inactive_ones(self) -> None:
+        default = torch.get_default_dtype()
+        torch.set_default_dtype(torch.float64)
+        try:
+            rng, rates = random.Random(4), [1e-3, 3e-3, 1e-2]
+            models = []
+            for seed in range(len(rates)):
+                torch.manual_seed(seed)
+                models.append(LoopedTransformer(16, 2, 1, 2))
+            stacked = ensemble.StackedTransformer([LoopedTransformer(16, 2, 1, 2) for _ in rates])
+            with torch.no_grad():
+                for k, model in enumerate(models):
+                    for name, p in model.named_parameters():
+                        stacked.weight(name)[k].copy_(p)
+            optimizers = [torch.optim.AdamW(m.parameters(), lr=lr, weight_decay=0.01) for m, lr in zip(models, rates)]
+            optimizer = ensemble.StackedAdamW(list(stacked.parameters()), len(rates), 0.01)
+            optimizer.lr.copy_(torch.tensor(rates))
+            for _ in range(4):
+                batches = [to_tensors([sample_train(rng, 3, None) for _ in range(4)], torch.device("cpu"))
+                           for _ in rates]
+                for model, opt, (inputs, targets) in zip(models, optimizers, batches):
+                    opt.zero_grad()
+                    loss_for(model, inputs, targets).backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), ensemble.MAX_NORM)
+                    opt.step()
+                losses = ensemble.member_losses(stacked(torch.stack([b[0] for b in batches])),
+                                                torch.stack([b[1] for b in batches]))
+                for p in stacked.parameters():
+                    p.grad = None
+                losses.sum().backward()
+                grads = [p.grad for p in stacked.parameters()]
+                with torch.no_grad():
+                    norm = torch.stack([g.pow(2).flatten(1).sum(1) for g in grads]).sum(0).sqrt()
+                    for g in grads:
+                        g.mul_(ensemble._per_member((ensemble.MAX_NORM / (norm + 1e-6)).clamp(max=1.0), g))
+                optimizer.step(grads)
+            for k, model in enumerate(models):
+                for name, p in model.named_parameters():
+                    torch.testing.assert_close(stacked.weight(name)[k], p.detach(), rtol=0, atol=1e-10)
+            before = [p.detach().clone() for p in stacked.parameters()]
+            optimizer.step([torch.ones_like(p) for p in stacked.parameters()], torch.tensor([True, False, True]))
+            self.assertEqual(optimizer.steps.tolist(), [5, 4, 5])
+            for p, old in zip(stacked.parameters(), before):
+                self.assertTrue(torch.equal(p[1], old[1]))
+                self.assertFalse(torch.equal(p[0], old[0]))
+        finally:
+            torch.set_default_dtype(default)
+
+    def test_group_members_write_the_records_train_writes(self) -> None:
+        from scripts.run_experiment_10 import read_record
+        cpu = torch.device("cpu")
+        configs = [replace(self.BASE, lr=1e-3, init_seed=1, data_seed=1),
+                   replace(self.BASE, lr=3e-3, init_seed=1, data_seed=1),
+                   replace(self.BASE, lr=1e-3, init_seed=2, data_seed=2)]
+        source = training.environment(cpu)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            group = [root / "group" / training.run_name(c) for c in configs]
+            results = ensemble.train_group(configs, group, cpu, log=lambda _: None)
+            for config, run, result in zip(configs, group, results):
+                reference = training.train(config, root / "single" / training.run_name(config), cpu,
+                                           log=lambda _: None)
+                self.assertEqual(set(result) - {"ensemble"}, set(reference))
+                self.assertEqual(result["config"], reference["config"])
+                self.assertEqual([h["step"] for h in result["history"]], [h["step"] for h in reference["history"]])
+                for mine, theirs in zip(result["history"], reference["history"]):
+                    self.assertAlmostEqual(mine["train_loss"], theirs["train_loss"], places=4)
+                self.assertFalse(read_record(run, config, source)["failed"])
+            with self.assertRaises(FileExistsError):
+                ensemble.train_group(configs, group, cpu, log=lambda _: None)
+
+    def test_a_diverged_member_fails_alone(self) -> None:
+        from scripts.run_experiment_10 import read_record
+        cpu = torch.device("cpu")
+        configs = [replace(self.BASE, init_seed=seed, data_seed=seed) for seed in (1, 2, 3)]
+        real = ensemble.initial_state
+
+        def poisoned(config, device):
+            model, rng = real(config, device)
+            if config.init_seed == 2:
+                with torch.no_grad():
+                    model.head.weight.fill_(math.nan)
+            return model, rng
+
+        with tempfile.TemporaryDirectory() as directory:
+            runs = [Path(directory) / training.run_name(c) for c in configs]
+            with mock.patch.object(ensemble, "initial_state", side_effect=poisoned):
+                results = ensemble.train_group(configs, runs, cpu, log=lambda _: None)
+            self.assertIsNone(results[1])
+            self.assertTrue(read_record(runs[1], configs[1], training.environment(cpu))["failed"])
+            for k in (0, 2):
+                self.assertTrue(all(math.isfinite(h["train_loss"]) for h in results[k]["history"]))
+                self.assertFalse(read_record(runs[k], configs[k], training.environment(cpu))["failed"])
+
+    def test_wsd_holds_the_peak_then_decays_linearly_to_the_cosine_floor(self) -> None:
+        config = replace(self.BASE, budget=2000, schedule="wsd")
+        start = config.steps - round(training.WSD_COOLDOWN * config.steps)
+        warmup = max(1, round(config.warmup * config.steps))
+        cosine = replace(config, schedule="cosine")
+        self.assertEqual([learning_rate(config, s) for s in range(1, warmup + 1)],
+                         [learning_rate(cosine, s) for s in range(1, warmup + 1)])
+        self.assertEqual({learning_rate(config, s) for s in range(warmup, start + 1)}, {config.lr})
+        decay = [learning_rate(config, s) for s in range(start, config.steps + 1)]
+        self.assertTrue(all(a > b for a, b in zip(decay, decay[1:])))
+        self.assertAlmostEqual(decay[-1], config.final_lr * config.lr)
+        self.assertAlmostEqual(learning_rate(config, (start + config.steps) / 2), (decay[0] + decay[-1]) / 2)
+        self.assertTrue(training.run_name(config).endswith("-wsd"))
+        self.assertNotIn("schedule", cosine.as_dict())
+        self.assertEqual(TrainConfig(**config.as_dict()), config)
+        with self.assertRaises(ValueError):
+            replace(config, schedule="linear")
+
+    def test_queued_study_waits_for_the_campaigns_final_done_and_holds_no_lock(self) -> None:
+        from scripts import after_campaign
+        from scripts import run_experiment_14 as study
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runs = root / "runs"
+            runs.mkdir()
+            log = runs / "campaign-pipeline.log"
+            self.assertIn("Done", after_campaign.campaign_hold(root))
+            log.write_text("2026-12-30 12:00:03 Done: Registered campaign limit reached.\n"
+                           "2026-12-31 02:23:15 Stage research: verifying prior evidence\n", encoding="utf-8")
+            self.assertIn("Done", after_campaign.campaign_hold(root))
+            with log.open("a", encoding="utf-8") as file:
+                file.write("2027-01-02 09:00:00 Done: Campaign window closed\n\n")
+            (runs / "factory-readme.lock").touch()
+            self.assertIsNone(after_campaign.campaign_hold(root))
+            (runs / "exp12.lock").touch()
+            self.assertIn("exp12.lock", after_campaign.campaign_hold(root))
+
+            def release(_seconds):
+                self.assertFalse((runs / "exp14.lock").exists())
+                self.assertFalse((runs / "research-factory.lock").exists())
+                (runs / "exp12.lock").unlink()
+
+            with (mock.patch.object(study.subprocess, "check_output", return_value="HEAD"),
+                  mock.patch.object(study, "environment", return_value={"git_commit": "abc", "git_dirty": False}),
+                  mock.patch.object(study, "verify_source"),
+                  mock.patch.object(factory, "published_hold", return_value=None),
+                  mock.patch.object(factory, "local_hold", return_value=None),
+                  mock.patch.object(factory.time, "sleep", side_effect=release),
+                  mock.patch.object(study, "resolve_device", return_value=torch.device("cpu")),
+                  mock.patch.object(study, "run_study") as start):
+                messages = []
+                study.watch(root, messages.append)
+            self.assertIn("exp12.lock", messages[0])
+            start.assert_called_once()
+            self.assertEqual(sorted(p.name for p in runs.glob("*.lock")), ["factory-readme.lock"])
+
+    def test_replicas_adopt_the_fastest_faithful_trainer(self) -> None:
+        from scripts import run_experiment_14 as study
+
+        def summary(shift, bias, speed, verdicts=5):
+            return {"median_shift": shift, "mean_log_loss_ratio": bias, "speedup": speed, "verdict_matches": verdicts}
+
+        faithful = summary(0.1, 0.01, 2.0)
+        self.assertEqual(study.decide({"fp32": faithful, "fp16": summary(0.3, 0.03, 3.5)})["adopted"], "fp16")
+        self.assertEqual(study.decide({"fp32": faithful, "fp16": summary(0.4, 0.03, 3.5)})["adopted"], "fp32")
+        self.assertEqual(study.decide({"fp32": faithful, "fp16": summary(0.1, 0.07, 3.5)})["adopted"], "fp32")
+        self.assertEqual(study.decide({"fp32": faithful, "fp16": summary(0.1, 0.01, 3.5, 3)})["adopted"], "fp32")
+        slow = study.decide({"fp32": summary(0.1, 0.01, 1.2), "fp16": summary(0.1, 0.01, 1.4)})
+        self.assertEqual((slow["adopted"], slow["wsd_precision"]), ("production", "fp32"))
+        drifted = study.decide({"fp32": summary(None, 0.01, 2.0), "fp16": summary(0.1, 0.01, 3.5)})
+        self.assertEqual((drifted["h23a_fp32_faithful"], drifted["h23b_fp16_faithful"], drifted["adopted"],
+                          drifted["wsd_precision"]), (False, False, "production", None))
+        self.assertTrue(study.decide_wsd(summary(0.3, -0.2, 1), 0.1)["h24_wsd_equivalent"])
+        for case, floor in ((summary(0.4, 0.0, 1), 0.1), (summary(0.1, 0.06, 1), 0.1), (summary(0.1, 0.0, 1), None)):
+            self.assertFalse(study.decide_wsd(case, floor)["h24_wsd_equivalent"])
+
+    def test_replica_contrast_pairs_tests_by_arm_and_seed(self) -> None:
+        from scripts import run_experiment_14 as study
+        reference = {"round": 81, "outcome": {"verdict": "interior", "optimal_loops": 2.0},
+                     "selection": {"rates": {"loops-1": 3e-3, "loops-2": 1e-3}}, "pilots": [{"wall_seconds": 30}],
+                     "tests": [{"arm": "loops-1", "seed": 1, "test_loss": 0.5, "wall_seconds": 10},
+                               {"arm": "loops-2", "seed": 1, "test_loss": 0.4, "wall_seconds": 10}]}
+        replica = {"round": 81, "label": "fp16", "outcome": {"verdict": "interior", "optimal_loops": 4.0},
+                   "selection": {"rates": {"loops-1": 3e-3, "loops-2": 3e-3}}, "pilots": [{"wall_seconds": 6}],
+                   "tests": [{"arm": "loops-1", "seed": 1, "test_loss": 0.5 * math.exp(0.1), "wall_seconds": 4},
+                             {"arm": "loops-2", "seed": 1, "diverged": True, "wall_seconds": 2}]}
+        result = study.contrast(reference, replica)
+        self.assertEqual((result["shift"], result["rate_matches"], result["pairs"]), (1.0, 1, 1))
+        self.assertAlmostEqual(result["mean_log_loss_ratio"], 0.1)
+        missing = study.contrast(reference, {**replica, "outcome": {"verdict": "diverged"}})
+        self.assertIsNone(missing["shift"])
+        self.assertFalse(missing["verdict_match"])
+        summary = study.summarize([result, result, missing])
+        self.assertEqual(summary["median_shift"], 1.0)
+        self.assertAlmostEqual(summary["speedup"], 50 / 12)
+        self.assertIsNone(study.summarize([result, missing])["median_shift"])
 
 
 if __name__ == "__main__":

@@ -26,6 +26,13 @@ IsoFLOP-optimal loop count follow one power law across compute, task length and
 width, and does that law predict held-out length/width pairs better than compute
 alone? We found no prior test of that held-out prediction on a controlled task.
 
+**Faster measurement (Experiment 14).** Hägele et al. 2024, *Scaling Laws and
+Compute-Optimal Training Beyond Fixed Training Durations* ([2405.18392](https://arxiv.org/abs/2405.18392)),
+NeurIPS 2024 spotlight per the abstract page, checked 2026-12-31: a constant learning rate with a short
+cooldown scales like cosine and lets fewer, reusable runs measure scaling. The
+[registered check](protocol-14.md) first asks whether this schedule, and training
+several runs as one stacked model, leave our loop-law answers unchanged.
+
 ## Looped and recurrent-depth models
 
 - Dehghani et al. 2018, *Universal Transformers* ([1807.03819](https://arxiv.org/abs/1807.03819)), ICLR 2019: weight-shared depth recurrence with per-position halting.

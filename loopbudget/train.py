@@ -27,6 +27,10 @@ from loopbudget.data import (ANSWER_FORMATS, EVAL_SEED, IGNORE, VOCAB, Problem,
 from loopbudget.model import LoopedTransformer, block_order, exact_match, loss_for
 
 
+SCHEDULES = ("cosine", "wsd")
+WSD_COOLDOWN = 0.2
+
+
 @dataclass(frozen=True)
 class TrainConfig:
     digits: int = 4
@@ -56,6 +60,7 @@ class TrainConfig:
     pointer_nodes: int = pointer.NODES
     pointer_max_hop: int = 0
     hop_frontier: int = 0
+    schedule: str = "cosine"
 
     def __post_init__(self) -> None:
         if self.is_pointer:
@@ -96,6 +101,10 @@ class TrainConfig:
             raise ValueError("Use lr > 0, 0 <= warmup < 1, 0 < final_lr <= 1, weight_decay >= 0")
         if self.stop_accuracy is not None and not 0 <= self.stop_accuracy <= 1:
             raise ValueError("stop_accuracy must be between 0 and 1, or None")
+        if self.schedule not in SCHEDULES:
+            raise ValueError(f"schedule must be one of {SCHEDULES}")
+        if self.schedule == "wsd" and max(1, round(self.warmup * self.steps)) >= wsd_decay_start(self.steps):
+            raise ValueError("Warmup must end before the WSD cooldown starts")
 
     def as_dict(self) -> dict:
         """Keep the original representation for frozen whole-stack, uniform-data studies."""
@@ -108,7 +117,8 @@ class TrainConfig:
             del result["record_validation_outcomes"]
         if self.hard_percent is None:
             del result["hard_percent"]
-        for key, default in (("pointer_nodes", pointer.NODES), ("pointer_max_hop", 0), ("hop_frontier", 0)):
+        for key, default in (("pointer_nodes", pointer.NODES), ("pointer_max_hop", 0), ("hop_frontier", 0),
+                             ("schedule", "cosine")):
             if result[key] == default:
                 del result[key]
         return result
@@ -186,14 +196,29 @@ def run_name(config: TrainConfig) -> str:
         name += f"-k{config.pointer_max_hop}"
     if config.hop_frontier:
         name += f"-f{config.hop_frontier}"
+    if config.schedule != "cosine":
+        name += f"-{config.schedule}"
     return name + ("-graph" if config.cuda_graph else "")
 
 
+def wsd_decay_start(steps: int) -> int:
+    """Last step at the peak rate of a warmup-stable-decay schedule."""
+    return steps - round(WSD_COOLDOWN * steps)
+
+
 def learning_rate(config: TrainConfig, step: int) -> float:
-    """Linear warmup, then cosine decay to final_lr x lr at the last step."""
+    """Linear warmup, then cosine decay to final_lr x lr at the last step.
+
+    The "wsd" schedule holds the peak rate after warmup and decays linearly to the same
+    final rate over the last WSD_COOLDOWN of steps (Hägele et al., 2024)."""
     warmup = max(1, round(config.warmup * config.steps))
     if step <= warmup:
         return config.lr * step / warmup
+    if config.schedule == "wsd":
+        start = wsd_decay_start(config.steps)
+        if step <= start:
+            return config.lr
+        return config.lr * (1 - (1 - config.final_lr) * (step - start) / (config.steps - start))
     progress = (step - warmup) / max(1, config.steps - warmup)
     return config.lr * (config.final_lr + (1 - config.final_lr) * 0.5 * (1 + math.cos(math.pi * progress)))
 

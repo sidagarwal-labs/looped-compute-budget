@@ -1063,3 +1063,25 @@ launched alongside the registered study.
   controller's own window receipt and resumes as a continuation (start 11). The
   interrupted trial reruns from the start; its partial updates are not counted.
 - Factory services now run in their own hidden consoles.
+
+## 2026-12-31: Experiment 14 registered (stacked training)
+
+- One small model at a time leaves most of the GPU idle: H22's 0.1 PFLOP slices took
+  21–67 minutes each, and larger slices take hours.
+- Added an opt-in [stacked trainer](../loopbudget/ensemble.py) that trains same-shaped
+  runs together. Each member keeps its own initial weights, batches, clipping, AdamW
+  state and schedule, and writes the record `train()` writes. Also added an opt-in
+  warmup-stable-decay schedule. Defaults, run names and records are unchanged.
+- CPU checks before registration:
+  - in float64, stacked AdamW with clipping matches separate runs to 1e-10;
+  - stacked members match `train()` in loss to 4 decimal places;
+  - a diverged member fails alone.
+- [Experiment 14](protocol-14.md) runs in three stages:
+  - **Stage 1:** measures throughput.
+  - **Stage 2 (H23):** replays H22's five 0.1 PFLOP slices with stacked groups in `fp32`
+    and `fp16`. It adopts the fastest faithful mode, if at least 1.5× faster end to end,
+    for the next registered study.
+  - **Stage 3 (H24):** checks whether WSD keeps each slice's answer.
+- It is queued behind H22 without holding a lock, so H22 is unaffected.
+- **Next:** H22 continues. Experiment 14 starts when H22 reports done, and its results
+  are reviewed before publication.
