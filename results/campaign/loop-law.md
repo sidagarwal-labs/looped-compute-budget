@@ -2,14 +2,14 @@
 
 [Protocol](../../docs/loop-law.md) / [Registration](looplaw.json) / [Previous phase](coverage.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-16 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
+17 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
 
 ## Pre-registered decisions
 
-H22.1 replication (8 digits, width 128): **not supported** (interim: line A has more slices). Exponent +1.003 (Experiment 11: +0.483); seed exponents +0.000, +0.428, +1.039. Mean absolute log2 error of the frozen Experiment 11 law: 0.57.
+H22.1 replication (8 digits, width 128): **supported**. Exponent +1.114 (Experiment 11: +0.483); seed exponents +0.984, +1.075, +0.570. Mean absolute log2 error of the frozen Experiment 11 law: 0.78.
 H22.2 task length (16 vs. 8 digits, width 128): **pending**. Mean -0.84 log2 units (0.1: -0.19, 0.2: -0.16, 0.4: -2.18).
 H22.3 width (256 vs. 64, 8 digits): **pending**. Mean -1.63 log2 units (0.1: -1.40, 0.2: -1.74, 0.4: -1.75).
-H22.4 joint law on 15 core slices: log2 L* = +1.34 +0.235 log2(C/1 PF) -0.935 log2(digits/8) -0.412 log2(N/N128). Compute only: exponent +0.231.
+H22.4 joint law on 16 core slices: log2 L* = +2.08 +0.495 log2(C/1 PF) -1.098 log2(digits/8) -0.413 log2(N/N128). Compute only: exponent +0.540.
 
 ## Slices
 
@@ -30,6 +30,7 @@ H22.4 joint law on 15 core slices: log2 L* = +1.34 +0.235 log2(C/1 PF) -0.935 lo
 | 93 | C | 16 | 128 | 0.4 | 1/2/4/8 | 1.00 | lower edge |
 | 94 | D | 8 | 256 | 0.4 | 1/2/4/8 | 1.00 | lower edge |
 | 95 | E | 8 | 64 | 0.4 | 1/2/4/8 | 3.36 | interior |
+| 96 | A | 8 | 128 | 0.8 | 2/4/8/16 | 9.29 | interior |
 
 ## Round 81: 8-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops
 
@@ -256,6 +257,21 @@ IsoFLOP slice 15 of 26: 8-digit addition, width 64, 0.4 PFLOPs per run, 1/2/4/8 
 
 [Plan](round-95/plan.json) / [Pilots](round-95/selection.json) / [Per-seed evidence](round-95/complete.json)
 
-## Next decision
+## Round 96: 8-digit addition, width 128, 0.8 PFLOPs per run, 2/4/8/16 loops
 
 IsoFLOP slice 16 of 26: 8-digit addition, width 128, 0.8 PFLOPs per run, 2/4/8/16 loops. The previous slice on this line chose at least 4 loops, so the window shifts up.
+
+**interior**: L* = 9.29 at 0.798 PFLOPs (per-seed 9.67, 16.00, 4.56).
+
+| Loops | Rate | Updates | Hard loss (geo. mean) | Hard accuracy | Learned | Mean wall s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 0.006 | 94,400 | 0.05070 | 77.33% | 3/3 | 526.4 |
+| 4 | 0.006 | 47,200 | 0.00641 | 98.32% | 3/3 | 457.4 |
+| 8 | 0.001 | 23,600 | 0.02988 | 87.18% | 3/3 | 406.0 |
+| 16 | 0.001 | 11,800 | 0.00977 | 96.71% | 3/3 | 474.5 |
+
+[Plan](round-96/plan.json) / [Pilots](round-96/selection.json) / [Per-seed evidence](round-96/complete.json)
+
+## Next decision
+
+IsoFLOP slice 17 of 26: 12-digit addition, width 128, 0.8 PFLOPs per run, 1/2/4/8 loops.
