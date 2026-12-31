@@ -69,15 +69,15 @@ rounds, which then resume unchanged.
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 92](results/campaign/round-92/complete.json) · 12-digit addition, width 128, 0.4 PFLOPs per run, 1/2/4/8 loops: **lower edge, L\* = 1.00 loops**.
-Held-out hard loss by loops: 1: 0.2210, 2: 0.3453, 4: 0.4324, 8: 1.0233.
+[Round 93](results/campaign/round-93/complete.json) · 16-digit addition, width 128, 0.4 PFLOPs per run, 1/2/4/8 loops: **lower edge, L\* = 1.00 loops**.
+Held-out hard loss by loops: 1: 0.3758, 2: 0.6962, 4: 1.7428, 8: 1.9045.
 
 H22.1 replication (8 digits, width 128): **not supported** (interim: line A has more slices). Exponent +1.003 (Experiment 11: +0.483); seed exponents +0.000, +0.428, +1.039. Mean absolute log2 error of the frozen Experiment 11 law: 0.57.
-H22.2 task length (16 vs. 8 digits, width 128): **pending**. Mean -0.17 log2 units (0.1: -0.19, 0.2: -0.16).
+H22.2 task length (16 vs. 8 digits, width 128): **pending**. Mean -0.84 log2 units (0.1: -0.19, 0.2: -0.16, 0.4: -2.18).
 H22.3 width (256 vs. 64, 8 digits): **pending**. Mean -1.57 log2 units (0.1: -1.40, 0.2: -1.74).
-H22.4 joint law on 12 core slices: log2 L* = +1.58 +0.313 log2(C/1 PF) -0.949 log2(digits/8) -0.398 log2(N/N128). Compute only: exponent +0.318.
+H22.4 joint law on 13 core slices: log2 L* = +1.51 +0.286 log2(C/1 PF) -0.999 log2(digits/8) -0.398 log2(N/N128). Compute only: exponent +0.187.
 
-[Next slice](results/campaign/loop-law.md#next-decision): 16-digit addition, width 128, 0.4 PFLOPs per run, 1/2/4/8 loops.
+[Next slice](results/campaign/loop-law.md#next-decision): 8-digit addition, width 256, 0.4 PFLOPs per run, 1/2/4/8 loops.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
