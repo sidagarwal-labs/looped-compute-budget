@@ -1892,6 +1892,32 @@ class StackedTrainingTests(unittest.TestCase):
         self.assertAlmostEqual(summary["speedup"], 50 / 12)
         self.assertIsNone(study.summarize([result, missing])["median_shift"])
 
+    def test_update_gate_fits_a_threshold_and_scores_by_the_registered_rules(self) -> None:
+        from scripts import update_gate as gate
+        runs = [{"updates": u, "flops": 1e14, "digits": 8, "width": 128, "loops": 1, "learned": u >= 8_000}
+                for u in (1_000, 2_000, 4_000, 6_000, 7_000, 9_000, 11_000, 16_000, 32_000) for _ in range(3)]
+        beta = gate.fit(runs, "gate")
+        self.assertLess(abs(math.log2(gate.threshold(beta, 8, 128) / 8_000)), 0.5)
+        self.assertEqual(gate.gate_class({1: 0.9, 2: 0.4, 4: 0.1, 8: 0.0}, [1, 2, 4, 8]), "closed")
+        self.assertEqual(gate.gate_class({1: 0.9, 2: 0.8, 4: 0.3, 8: 0.1}, [1, 2, 4, 8]), "partial")
+        self.assertEqual(gate.gate_class({2: 0.9, 4: 0.8, 8: 0.7, 16: 0.6}, [2, 4, 8, 16]), "open")
+
+        def called(kind, right, runs=12, better=True):
+            low, high = (0.1, 0.9) if better else (0.9, 0.1)
+            return {"gate_class": kind, "class_correct": right, "gate_log_loss": low, "compute_log_loss": high,
+                    "run_losses": {"gate": [low] * runs, "compute": [high] * runs, "free": [0.5] * runs},
+                    "run_hits": [True] * runs}
+
+        five = [called("closed", True)] * 3 + [called("open", True), called("open", False)]
+        result = gate.verdicts(five)
+        self.assertEqual((result["h25_1"], result["h25_2"], result["h25_2_correct"]), ("supported", "supported", 4))
+        self.assertEqual(gate.verdicts(five[2:])["h25_2"], "not supported")
+        self.assertTrue(gate.verdicts(five[:3])["h25_2"].startswith("inconclusive"))
+        self.assertTrue(gate.verdicts(five[:3])["h25_1"].startswith("inconclusive"))
+        self.assertEqual(gate.verdicts([called("closed", True, better=False)] * 4)["h25_1"], "not supported")
+        partial = {**called("partial", None), "class_correct": None}
+        self.assertTrue(gate.verdicts([partial] * 4)["h25_2"].startswith("inconclusive"))
+
 
 if __name__ == "__main__":
     unittest.main()

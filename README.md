@@ -66,6 +66,12 @@ slices with several runs trained as one stacked model, in full and half precisio
 a faster trainer only if the answers do not change. It runs in a pause between two loop-law
 rounds, which then resume unchanged.
 
+**Registered during the loop law: an update gate ([H25](docs/update-gate.md)).** In 9 of
+the first 15 slices, one loop won only because deeper arms never learned. At fixed FLOPs,
+L loops get 1/L of the updates. H25 says a run learns only above a threshold of about
+8,870 · (digits / 8)<sup>0.88</sup> · (N / N128)<sup>0.22</sup> optimizer updates. It has
+frozen per-arm forecasts for the last eight slices, including all six held-out ones.
+
 ## Latest factory comparison
 
 <!-- factory:latest -->
@@ -124,6 +130,7 @@ py -3.11 -m venv .venv
 | [Rounds 39–72](results/campaign/scale.md) | Placement, coverage and compute to 95% | Closed after two time projections |
 | [Coverage and transfer](docs/coverage-transfer.md) | Do harder examples change the payoff from loops? | Inconclusive; closed at Round 80 |
 | [Loop law](docs/loop-law.md) | How does the optimal loop count scale with compute, length and width? | Registered after Round 80 |
+| [Update gate (H25)](docs/update-gate.md) | Do optimizer updates decide when loops can learn? | Forecasts frozen; scored from Round 99 |
 | [14. Stacked training](docs/protocol-14.md) | Faster training with the same loop-law answers? | Next, between loop-law rounds |
 | [Synthesis](results/scaling/analysis.md) | Cross-experiment patterns | Descriptive |
 

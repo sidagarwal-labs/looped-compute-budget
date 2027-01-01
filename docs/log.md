@@ -1099,3 +1099,20 @@ launched alongside the registered study.
 - The design, hypotheses and budget are unchanged. H22's code, slices and admissions are
   untouched; it ends about 5 hours later.
 - The original after-H22 queue stays in place as a fallback and reuses any finished groups.
+
+## 2027-01-01: H25 registered, the update gate (during Round 98)
+
+- In H22's first 15 slices, one loop won at the grid edge in 9, mostly because the deeper
+  arms never learned: at fixed FLOPs, L loops get 1/L of the updates. Across lengths and
+  widths, learning tracked optimizer updates, not compute (leave-one-slice-out log loss
+  0.290 against 0.438 for a compute-only fit, 88.9% against 77.2% correct).
+- [H25](update-gate.md) says a run learns above U\* ≈ 8,870 · (digits / 8)^0.88 ·
+  (N / N128)^0.22 updates. It freezes learning probabilities for every arm of slices
+  17–26 and calls each slice open, closed or partial.
+- The forecast was first frozen locally at 23:17 UTC on December 31, before Round 97
+  started, but was committed only during Round 98. Scoring therefore starts at Round 99
+  (slice 19). It covers eight slices, including all six held-out slices.
+- H22 is untouched: the script reads published results only, and the study keeps its
+  slices, admissions and rules.
+- **Next:** score H25 with `scripts/update_gate.py score` after Round 106. If it holds,
+  the next study measures loops against compute relative to the gate.
