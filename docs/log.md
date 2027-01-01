@@ -1116,3 +1116,16 @@ launched alongside the registered study.
   slices, admissions and rules.
 - **Next:** score H25 with `scripts/update_gate.py score` after Round 106. If it holds,
   the next study measures loops against compute relative to the gate.
+
+## 2027-01-01: Round 99 interrupted and resumed
+
+- At 02:15:43 local the PC was powered off from the Start menu (System event 1074, a
+  clean shutdown). Round 99 (slice 19, D at 0.8 PF) had 15 of 24 trials verified: all 12
+  pilots and the seed-11002 confirmations at one, two and four loops. The 16th trial
+  (eight loops, seed 11002) had written no files.
+- After the 12:46 boot, the stale locks were cleared once their owners were confirmed
+  gone, and the round was deferred at that boundary with the controller's own window
+  receipt (start 21). The interrupted trial reruns from the start; no partial updates
+  count. Services restarted in their own hidden consoles at 13:42.
+- H25 eligibility is unchanged: it depends on the round's original slot, which follows
+  the registration.
