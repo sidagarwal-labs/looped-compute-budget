@@ -67,10 +67,10 @@ a faster trainer only if the answers do not change. It runs in a pause between t
 rounds, which then resume unchanged.
 
 **Registered during the loop law: an update gate ([H25](docs/update-gate.md)).** In 9 of
-the first 15 slices, one loop won only because deeper arms never learned. At fixed FLOPs,
-L loops get 1/L of the updates. H25 says a run learns only above a threshold of about
-8,870 · (digits / 8)<sup>0.88</sup> · (N / N128)<sup>0.22</sup> optimizer updates. It has
-frozen per-arm forecasts for the last eight slices, including all six held-out ones.
+the first 15 slices, one loop won and deeper arms often failed to learn. At fixed
+block-steps, L loops get 1/L of the updates. H25 predicts a 50% chance of learning at
+about 8,870 · (digits / 8)<sup>0.88</sup> · (N / N128)<sup>0.22</sup> optimizer updates.
+The last eight slices, including all six held-out ones, test the frozen forecasts.
 
 ## Latest factory comparison
 

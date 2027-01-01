@@ -205,6 +205,11 @@ def score(record: dict) -> dict:
         s = forecasts.get((q["line"], q["target"]))
         if plan.get("policy") != looplaw.POLICY or s is None:
             continue
+        verdict = done["outcome"]["verdict"]
+        if not rows and verdict in ("cost-limited", "diverged"):
+            unscored.append({"round": number, "slice": s["slice"], "line": q["line"],
+                             "target": q["target"], "verdict": verdict})
+            continue
         entry = {"round": number, **judge(rows, q["loops"], s, done["outcome"])}
         fresh = number >= record["first_scored_round"] and datetime.fromisoformat(plan["slot"]) > registered
         (scored if fresh else unscored).append(entry)

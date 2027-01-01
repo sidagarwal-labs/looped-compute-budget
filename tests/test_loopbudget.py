@@ -1918,6 +1918,23 @@ class StackedTrainingTests(unittest.TestCase):
         partial = {**called("partial", None), "class_correct": None}
         self.assertTrue(gate.verdicts([partial] * 4)["h25_2"].startswith("inconclusive"))
 
+    def test_update_gate_reports_pilot_only_slices_without_scoring_them(self) -> None:
+        from scripts import update_gate as gate
+        record = json.loads((gate.OUT / "forecast.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(gate, "CAMPAIGN", Path(temp)):
+            for number, line, target, verdict in ((99, "D", 8, "cost-limited"), (100, "F", 2, "diverged")):
+                folder = gate.CAMPAIGN / f"round-{number}"
+                folder.mkdir()
+                plan = {"policy": gate.looplaw.POLICY, "slot": "2027-01-02T00:00:00+00:00",
+                        "question": gate.looplaw._question(line, target, [])}
+                done = {"tests": [], "outcome": {"verdict": verdict}}
+                (folder / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+                (folder / "complete.json").write_text(json.dumps(done), encoding="utf-8")
+            result = gate.score(record)
+        self.assertEqual((result["runs"], result["slices"]), (0, []))
+        self.assertEqual([(s["slice"], s["verdict"]) for s in result["unscored"]],
+                         [(19, "cost-limited"), (21, "diverged")])
+
 
 if __name__ == "__main__":
     unittest.main()

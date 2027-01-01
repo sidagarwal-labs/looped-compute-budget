@@ -78,7 +78,9 @@ training. Rounds 97 and 98 are reported separately and do not count.
 
 ## Decision rules
 
-Each scored round must also have started after the registration time.
+Each scored round must also have started after the registration time. H22 rounds
+that stop after pilots (`cost-limited` or `diverged`) have no confirmation runs or
+measured optimum. The scorer lists them as unscored for both decisions.
 
 - **H25.1 (the gate predicts learning):** over all scored confirmation runs (at least 48;
   probabilities clipped to [0.02, 0.98]), supported if the gate has lower mean log loss
