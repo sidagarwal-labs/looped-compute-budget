@@ -71,16 +71,13 @@ Sixteen comparisons, five fresh confirmation seeds per arm. No new quota.
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 106](results/campaign/round-106/complete.json) · 12-digit addition, width 64, 0.4 PFLOPs per run, 1/2/4/8 loops, held-out prediction: **interior, L\* = 7.24 loops**.
-Held-out hard loss by loops: 1: 0.3023, 2: 0.1028, 4: 0.0964, 8: 0.0653.
+[Round 107](results/campaign/round-107/complete.json) · 10-digit addition, width 64, 0.1 PFLOPs per run, 1/2/4/8 loops, held-out prediction: **interior, L\* = 2.01 loops**.
+Held-out hard loss by loops: 1: 0.4263, 2: 0.2938, 4: 0.4158, 8: 1.3844.
 
-H22.1 replication (8 digits, width 128): **supported**. Exponent +1.114 (Experiment 11: +0.483); seed exponents +0.984, +1.075, +0.570. Mean absolute log2 error of the frozen Experiment 11 law: 0.78.
-H22.2 task length (16 vs. 8 digits, width 128): **opposite: longer additions need fewer loops**. Mean -1.21 log2 units (0.1: -0.19, 0.2: -0.16, 0.4: -2.18, 0.8: -2.30).
-H22.3 width (256 vs. 64, 8 digits): **supported: parameters substitute for loops**. Mean -1.63 log2 units (0.1: -1.40, 0.2: -1.74, 0.4: -1.75).
-H22.4 joint law on 20 core slices: log2 L* = +1.75 +0.375 log2(C/1 PF) -0.939 log2(digits/8) -0.485 log2(N/N128). Compute only: exponent +0.254.
-H22.4 held-out prediction: **not supported**. Joint law closer on 3/6 scored slices; mean absolute log2 error 0.80 vs. 0.70.
+H26 bounded law: **pending**. Closer on 1/1; mean absolute log2 error 0.148 vs. compute 0.716 (raw joint 0.148).
+H27 fourfold update reserve: **pending**. 1/1 slices have at least two learnable arms; 0 choices differ from width alone. Lower log loss ratio is better.
 
-[Final report](results/campaign/loop-law.md). All registered loop-law slices complete. Stop for review.
+[Next slice](results/campaign/transfer-law.md#next-decision): 14-digit addition, width 64, 0.1 PFLOPs per run, 1/2/4/8 loops, held-out prediction.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
