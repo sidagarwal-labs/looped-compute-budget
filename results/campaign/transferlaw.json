@@ -1,0 +1,428 @@
+{
+  "policy": "loop-transfer-v1",
+  "order": 177,
+  "after_round": 106,
+  "parent_sha256": "44fc6441b5d74bd136852fe2747c9e9d9172d451b9a89204b79957be1447421f",
+  "previous_revision": "6ca2cc3fd3850c4022182d2735c20c80dc154ad4",
+  "controller_revision": "1c14a0e6d1128b134607f47a15d812612d526097",
+  "max_starts": 60,
+  "end": "2027-01-31T22:00:00+00:00",
+  "questions": [
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "H",
+      "digits": 10,
+      "width": 64,
+      "target": 1,
+      "budget": 146560,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 200,
+      "batch": 64,
+      "forecast": {
+        "raw": 2.227034817526635,
+        "bounded": 2.227034817526635,
+        "compute": 1.2239752113130329,
+        "threshold": 8027.8104706504,
+        "reserve": 2,
+        "width": 2
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "I",
+      "digits": 14,
+      "width": 64,
+      "target": 1,
+      "budget": 104320,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 201,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.6229542868593805,
+        "bounded": 1.6229542868593805,
+        "compute": 1.22345765088855,
+        "threshold": 10798.430325300966,
+        "reserve": 1,
+        "width": 2
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "J",
+      "digits": 18,
+      "width": 64,
+      "target": 2,
+      "budget": 160640,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 202,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.6642600228611717,
+        "bounded": 1.6642600228611717,
+        "compute": 1.4602505813027846,
+        "threshold": 13475.204720456624,
+        "reserve": 1,
+        "width": 2
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "K",
+      "digits": 10,
+      "width": 128,
+      "target": 2,
+      "budget": 76800,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 203,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.4883742927617172,
+        "bounded": 1.4883742927617172,
+        "compute": 1.4610550573037093,
+        "threshold": 10791.84888724132,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "L",
+      "digits": 14,
+      "width": 128,
+      "target": 2,
+      "budget": 55680,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 204,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.086709848652536,
+        "bounded": 1.086709848652536,
+        "compute": 1.4623125821006175,
+        "threshold": 14516.414994611918,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "M",
+      "digits": 18,
+      "width": 128,
+      "target": 2,
+      "budget": 42880,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 205,
+      "batch": 64,
+      "forecast": {
+        "raw": 0.8550812067098903,
+        "bounded": 1.0,
+        "compute": 1.4585110054305161,
+        "threshold": 18114.823911136373,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "N",
+      "digits": 10,
+      "width": 256,
+      "target": 4,
+      "budget": 39040,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 206,
+      "batch": 64,
+      "forecast": {
+        "raw": 0.9872318719379422,
+        "bounded": 1.0,
+        "compute": 1.740025745970207,
+        "threshold": 14534.315067411118,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "O",
+      "digits": 14,
+      "width": 256,
+      "target": 4,
+      "budget": 28800,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 207,
+      "batch": 64,
+      "forecast": {
+        "raw": 0.7235647398062437,
+        "bounded": 1.0,
+        "compute": 1.7460327588310551,
+        "threshold": 19550.5099622382,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "H",
+      "digits": 10,
+      "width": 64,
+      "target": 2,
+      "budget": 293120,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 208,
+      "batch": 64,
+      "forecast": {
+        "raw": 2.888690535544516,
+        "bounded": 2.888690535544516,
+        "compute": 1.4600035072874777,
+        "threshold": 8027.8104706504,
+        "reserve": 4,
+        "width": 2
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "I",
+      "digits": 14,
+      "width": 64,
+      "target": 3,
+      "budget": 313600,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 209,
+      "batch": 64,
+      "forecast": {
+        "raw": 2.4530072168395827,
+        "bounded": 2.4530072168395827,
+        "compute": 1.618799642687067,
+        "threshold": 10798.430325300966,
+        "reserve": 2,
+        "width": 2
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "J",
+      "digits": 18,
+      "width": 64,
+      "target": 3,
+      "budget": 241280,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 210,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.9387555236919218,
+        "bounded": 1.9387555236919218,
+        "compute": 1.6194635961207042,
+        "threshold": 13475.204720456624,
+        "reserve": 2,
+        "width": 2
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "K",
+      "digits": 10,
+      "width": 128,
+      "target": 6,
+      "budget": 229760,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 211,
+      "batch": 64,
+      "forecast": {
+        "raw": 2.2455274094020923,
+        "bounded": 2.2455274094020923,
+        "compute": 1.9308018592544376,
+        "threshold": 10791.84888724132,
+        "reserve": 2,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "L",
+      "digits": 14,
+      "width": 128,
+      "target": 6,
+      "budget": 166400,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 212,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.638881316447518,
+        "bounded": 1.638881316447518,
+        "compute": 1.931944061828199,
+        "threshold": 14516.414994611918,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "M",
+      "digits": 18,
+      "width": 128,
+      "target": 4,
+      "budget": 86400,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 213,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.1122263460620616,
+        "bounded": 1.1122263460620616,
+        "compute": 1.7430603709980437,
+        "threshold": 18114.823911136373,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "N",
+      "digits": 10,
+      "width": 256,
+      "target": 8,
+      "budget": 78720,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 214,
+      "batch": 64,
+      "forecast": {
+        "raw": 1.2844691952916116,
+        "bounded": 1.2844691952916116,
+        "compute": 2.079882791129319,
+        "threshold": 14534.315067411118,
+        "reserve": 1,
+        "width": 1
+      }
+    },
+    {
+      "grid": "loop-law",
+      "study": "loop-transfer-v1",
+      "axis": "isoflop",
+      "line": "O",
+      "digits": 14,
+      "width": 256,
+      "target": 8,
+      "budget": 56960,
+      "loops": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "panel": 215,
+      "batch": 64,
+      "forecast": {
+        "raw": 0.9346097415022792,
+        "bounded": 1.0,
+        "compute": 2.0768216373137767,
+        "threshold": 19550.5099622382,
+        "reserve": 1,
+        "width": 1
+      }
+    }
+  ]
+}
