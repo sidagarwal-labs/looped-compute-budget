@@ -75,16 +75,16 @@ The last eight slices, including all six held-out ones, test the frozen forecast
 ## Latest factory comparison
 
 <!-- factory:latest -->
-[Round 102](results/campaign/round-102/complete.json) · 12-digit addition, width 64, 0.1 PFLOPs per run, 1/2/4/8 loops, held-out prediction: **interior, L\* = 1.35 loops**.
-Held-out hard loss by loops: 1: 0.3278, 2: 0.2300, 4: 0.6862, 8: 1.2477.
+[Round 103](results/campaign/round-103/complete.json) · 16-digit addition, width 256, 0.4 PFLOPs per run, 1/2/4/8 loops, held-out prediction: **lower edge, L\* = 1.00 loops**.
+Held-out hard loss by loops: 1: 1.0510, 2: 1.8280, 4: 1.9376, 8: 1.9475.
 
 H22.1 replication (8 digits, width 128): **supported**. Exponent +1.114 (Experiment 11: +0.483); seed exponents +0.984, +1.075, +0.570. Mean absolute log2 error of the frozen Experiment 11 law: 0.78.
 H22.2 task length (16 vs. 8 digits, width 128): **opposite: longer additions need fewer loops**. Mean -1.21 log2 units (0.1: -0.19, 0.2: -0.16, 0.4: -2.18, 0.8: -2.30).
 H22.3 width (256 vs. 64, 8 digits): **supported: parameters substitute for loops**. Mean -1.63 log2 units (0.1: -1.40, 0.2: -1.74, 0.4: -1.75).
 H22.4 joint law on 20 core slices: log2 L* = +1.75 +0.375 log2(C/1 PF) -0.939 log2(digits/8) -0.485 log2(N/N128). Compute only: exponent +0.254.
-H22.4 held-out prediction: **pending**. Joint law closer on 0/2 scored slices; mean absolute log2 error 0.75 vs. 0.35.
+H22.4 held-out prediction: **pending**. Joint law closer on 1/3 scored slices; mean absolute log2 error 0.72 vs. 0.50.
 
-[Next slice](results/campaign/loop-law.md#next-decision): 16-digit addition, width 256, 0.4 PFLOPs per run, 1/2/4/8 loops, held-out prediction.
+[Next slice](results/campaign/loop-law.md#next-decision): 12-digit addition, width 64, 0.2 PFLOPs per run, 1/2/4/8 loops, held-out prediction.
 <!-- /factory:latest -->
 
 The [factory](https://agarwal-labs.com/factory) checks completed results against the original
