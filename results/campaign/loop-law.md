@@ -2,7 +2,7 @@
 
 [Protocol](../../docs/loop-law.md) / [Registration](looplaw.json) / [Previous phase](coverage.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)
 
-26 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
+27 of 60 starts used, including continuations. Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a quadratic through mean log held-out hard loss against log2 loops; edges count at the best measured loop count.
 
 ## Pre-registered decisions
 
@@ -14,7 +14,8 @@ H22.4 joint law on 20 core slices: log2 L* = +1.75 +0.375 log2(C/1 PF) -0.939 lo
 - 12 digits, width 64, 0.1 PF: measured 1.35; joint 1.88 (error 0.48), compute-only 1.22 (error 0.14).
 - 16 digits, width 256, 0.4 PF: measured 1.00; joint 0.63 (error 0.66), compute-only 1.74 (error 0.80).
 - 12 digits, width 64, 0.2 PF: measured 2.18; joint 2.43 (error 0.16), compute-only 1.46 (error 0.58).
-H22.4 held-out prediction: **pending**. Joint law closer on 2/4 scored slices; mean absolute log2 error 0.58 vs. 0.52.
+- 16 digits, width 256, 0.8 PF: measured 2.00; joint 0.82 (error 1.28), compute-only 2.08 (error 0.05).
+H22.4 held-out prediction: **pending**. Joint law closer on 2/5 scored slices; mean absolute log2 error 0.72 vs. 0.42.
 
 ## Slices
 
@@ -44,6 +45,7 @@ H22.4 held-out prediction: **pending**. Joint law closer on 2/4 scored slices; m
 | 102 | G | 12 | 64 | 0.1 | 1/2/4/8 | 1.35 | interior |
 | 103 | F | 16 | 256 | 0.4 | 1/2/4/8 | 1.00 | lower edge |
 | 104 | G | 12 | 64 | 0.2 | 1/2/4/8 | 2.18 | interior |
+| 105 | F | 16 | 256 | 0.8 | 1/2/4/8 | 2.00 | no interior fit |
 
 ## Round 81: 8-digit addition, width 128, 0.1 PFLOPs per run, 1/2/4/8 loops
 
@@ -405,6 +407,21 @@ IsoFLOP slice 24 of 26: 12-digit addition, width 64, 0.2 PFLOPs per run, 1/2/4/8
 
 [Plan](round-104/plan.json) / [Pilots](round-104/selection.json) / [Per-seed evidence](round-104/complete.json)
 
-## Next decision
+## Round 105: 16-digit addition, width 256, 0.8 PFLOPs per run, 1/2/4/8 loops, held-out prediction
 
 IsoFLOP slice 25 of 26: 16-digit addition, width 256, 0.8 PFLOPs per run, 1/2/4/8 loops, held-out prediction. Frozen forecasts: joint law 0.82 loops, compute-only 2.08.
+
+**no interior fit**: L* = 2.00 at 0.795 PFLOPs (per-seed 2.39, 1.00, 1.00).
+
+| Loops | Rate | Updates | Hard loss (geo. mean) | Hard accuracy | Learned | Mean wall s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.0015 | 24,960 | 1.10756 | 2.71% | 1/3 | 224.6 |
+| 2 | 0.0005 | 12,480 | 1.02098 | 9.18% | 1/3 | 213.1 |
+| 4 | 0.0005 | 6,240 | 1.84901 | 0.04% | 0/3 | 212.1 |
+| 8 | 0.0015 | 3,120 | 1.94213 | 0.01% | 0/3 | 214.6 |
+
+[Plan](round-105/plan.json) / [Pilots](round-105/selection.json) / [Per-seed evidence](round-105/complete.json)
+
+## Next decision
+
+IsoFLOP slice 26 of 26: 12-digit addition, width 64, 0.4 PFLOPs per run, 1/2/4/8 loops, held-out prediction. Frozen forecasts: joint law 3.16 loops, compute-only 1.74.
