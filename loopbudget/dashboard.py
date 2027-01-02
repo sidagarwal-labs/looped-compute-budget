@@ -413,7 +413,7 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
     pipeline = next((p for p in pipelines if p["name"] == "campaign"), None)
     if pipeline is None and not folder.is_dir():
         return None
-    from loopbudget import campaign, coverage, frontier, looplaw
+    from loopbudget import campaign, coverage, frontier, looplaw, transferlaw
 
     def record(path: Path) -> dict:
         value = CACHE.get(path, json.loads)
@@ -521,6 +521,12 @@ def campaign_summary(root: Path, pipelines: list[dict], runs: list[dict], now: d
             starts = 0
             upcoming = looplaw.next_question([{}] * looplaw.AFTER)[0]
             last["lesson"] = "Loop-law study registered after the start limit."
+        if (folder / "transferlaw.json").is_file():
+            handoff = record(folder / "transferlaw.json")
+            if not law or handoff["policy"] != transferlaw.POLICY or handoff["after_round"] != transferlaw.AFTER:
+                raise ValueError("Unknown loop-transfer handoff")
+            if not current and last and last["number"] == transferlaw.AFTER:
+                upcoming, last["lesson"] = transferlaw.next_question([])
         question = current["question"] if current else upcoming
         if question and question.get("grid") == "coverage":
             title = coverage.title(question)

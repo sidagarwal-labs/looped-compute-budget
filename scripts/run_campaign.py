@@ -25,7 +25,7 @@ CODE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_ROOT / "scripts"))
 
-from loopbudget import campaign, compute95, coverage, factory, frontier, looplaw  # noqa: E402
+from loopbudget import campaign, compute95, coverage, factory, frontier, looplaw, transferlaw  # noqa: E402
 from loopbudget.train import TrainConfig, environment, resolve_device, run_name, timestamped_log  # noqa: E402
 import factory_review  # noqa: E402
 from run_experiment_6 import interval  # noqa: E402
@@ -51,6 +51,8 @@ C95_CONTROLLER = "eedb3ce6dd25fb655290202e98562cf1d81d94d5"
 COST_STOP_SHA256 = "8260ceb48f9a5441e01f43686079ee3880bdffb3da0a987027f5ee9820953885"
 COVERAGE_CONTROLLER = "4a26fc10bdeed7809816a10809cfccd02ee6ad2f"
 LIMIT_STOP_SHA256 = "3cd1f5a6df0b737a2dd364bd655e9a99dfd3d0d1c7c9395f92094e08986a7fc7"
+LAW_CONTROLLER = "6ca2cc3fd3850c4022182d2735c20c80dc154ad4"
+LAW_STOP_SHA256 = "44fc6441b5d74bd136852fe2747c9e9d9172d451b9a89204b79957be1447421f"
 RECHECK_SECONDS = 30
 H19_AFTER = 41
 H19_DIGITS = (12, 16)
@@ -58,6 +60,15 @@ H19_DIGITS = (12, 16)
 
 def read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def transfer_receipt(revision: str) -> dict:
+    if not re.fullmatch("[0-9a-f]{40}", revision) or revision == LAW_CONTROLLER:
+        raise ValueError("Expected a new loop-transfer revision")
+    return {"policy": transferlaw.POLICY, "order": factory.ORDER["ticket"], "after_round": transferlaw.AFTER,
+            "parent_sha256": LAW_STOP_SHA256, "previous_revision": LAW_CONTROLLER, "controller_revision": revision,
+            "max_starts": looplaw.MAX_STARTS, "end": looplaw.END.isoformat(),
+            "questions": [transferlaw.question(i) for i in range(len(transferlaw.LADDER))]}
 
 
 def continuation(root: Path) -> dict | None:
@@ -70,6 +81,9 @@ def continuation(root: Path) -> dict | None:
     target = folder / "c95.json"
     transfer = folder / "coverage.json"
     law = folder / "looplaw.json"
+    followup = folder / "transferlaw.json"
+    if followup.exists() and not law.exists():
+        raise ValueError("Missing loop-law policy for the transfer tests")
     if law.exists() and not transfer.exists():
         raise ValueError("Missing coverage policy for the loop-law handoff")
     if transfer.exists() and not target.exists():
@@ -174,11 +188,21 @@ def continuation(root: Path) -> dict | None:
                                "max_starts": looplaw.MAX_STARTS, "end": looplaw.END.isoformat()}):
             raise ValueError("Invalid loop-law handoff after the start limit")
         change["law_revision"] = revision
+    if followup.exists():
+        receipt = read(followup)
+        revision = receipt["controller_revision"]
+        stop = folder / f"round-{transferlaw.AFTER:02}" / "complete.json"
+        if (change["law_revision"] != LAW_CONTROLLER or revision in change.values()
+                or sha256(stop) != LAW_STOP_SHA256 or read(stop)["next"] is not None
+                or receipt != transfer_receipt(revision)):
+            raise ValueError("Invalid loop-transfer handoff after the reviewed H22 stop")
+        change["followup_revision"] = revision
     return change
 
 
 def controller(change: dict) -> str:
-    return (change.get("law_revision") or change.get("coverage_revision") or change.get("c95_revision")
+    return (change.get("followup_revision") or change.get("law_revision")
+            or change.get("coverage_revision") or change.get("c95_revision")
             or change.get("scale_revision") or change.get("timing_revision")
             or change.get("factory_revision") or change["controller_revision"])
 
@@ -416,9 +440,9 @@ def compare_round(root: Path, folder: Path, registration: dict, device: torch.de
 def register(origin: dict, history: list[dict], source: dict, slot: datetime, parent: str | None,
              *, smoke: bool = False, continuous: bool = False, agenda: bool = False,
              timed: bool = False, scale: bool = False, c95: bool = False, transfer: bool = False,
-             law: bool = False) -> dict:
+             law: bool = False, followup: bool = False) -> dict:
     question, reason = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95,
-                                              transfer=transfer, law=law)
+                                              transfer=transfer, law=law, followup=followup)
     if question is None:
         raise ValueError(reason)
     number = len(history) + 1
@@ -481,6 +505,7 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         c95 = bool(change and "c95_revision" in change and len(history) >= frontier.C95_AFTER)
         transfer = bool(change and "coverage_revision" in change and len(history) >= coverage.AFTER)
         law = bool(change and "law_revision" in change and len(history) >= looplaw.AFTER)
+        followup = bool(change and "followup_revision" in change and len(history) >= transferlaw.AFTER)
         complete = (folder / "complete.json").is_file()
         if folder.name != f"round-{len(history) + 1:02}" or (
                 not complete and not (allow_deferred and timed and folder == folders[-1])):
@@ -506,6 +531,8 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
             source = {**source, "git_commit": change["coverage_revision"]}
         if law and len(history) == looplaw.AFTER:
             source = {**source, "git_commit": change["law_revision"]}
+        if followup and len(history) == transferlaw.AFTER:
+            source = {**source, "git_commit": change["followup_revision"]}
         if not smoke and (not source["git_commit"] or source["git_dirty"] is not False or source["device"] != "cuda"):
             raise ValueError("Unregistered campaign source")
         slot = datetime.fromisoformat(plan["slot"])
@@ -514,7 +541,7 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
                 or (history and slot <= datetime.fromisoformat(history[-1]["slot"]))
                 or plan != register(origin, history, source, slot, parent, smoke=smoke,
                                     continuous=continuous, agenda=agenda, timed=timed, scale=scale, c95=c95,
-                                    transfer=transfer, law=law)):
+                                    transfer=transfer, law=law, followup=followup)):
             raise ValueError("Campaign order, predecessor or question changed")
         if not complete:
             require_deferred(root, folder, change)
@@ -524,7 +551,7 @@ def replay(root: Path, origin: dict, *, smoke: bool = False,
         if change and "timing_revision" in change and len(history) == RECOVERED_ROUND:
             history[-1]["extra_starts"] = 1
         question, lesson = campaign.next_question(origin, history, agenda=agenda, scale=scale, c95=c95,
-                                                  transfer=transfer, law=law)
+                                                  transfer=transfer, law=law, followup=followup)
         if read(folder / "complete.json") != {**result, "next": question, "lesson": lesson}:
             raise ValueError("Campaign evidence or conclusions do not reproduce")
         parent = sha256(folder / "complete.json")
@@ -599,14 +626,19 @@ def coverage_report(folder: Path, history: list[dict]) -> list[str]:
 
 
 def law_report(folder: Path, history: list[dict]) -> list[str]:
-    recent = history[looplaw.AFTER:]
-    lines = ["# Loop-law study (H22)", "",
-             "[Protocol](../../docs/loop-law.md) / [Registration](looplaw.json) / "
-             "[Previous phase](coverage.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)",
-             "", f"{campaign.starts(recent)} of {looplaw.MAX_STARTS} starts used, including continuations. "
+    followup = history[-1]["question"].get("study") == transferlaw.POLICY
+    recent = history[transferlaw.AFTER if followup else looplaw.AFTER:]
+    heading, page, receipt, previous = (
+        ("Loop transfer (H26/H27)", "transfer-law", "transferlaw", "loop-law") if followup else
+        ("Loop-law study (H22)", "loop-law", "looplaw", "coverage"))
+    decisions = transferlaw.forecast(recent) if followup else looplaw.forecast(recent)
+    lines = [f"# {heading}", "",
+             f"[Protocol](../../docs/{page}.md) / [Registration]({receipt}.json) / "
+             f"[Previous phase]({previous}.md) / [Feedback](https://github.com/sidagarwal-labs/portfolio/issues/177)",
+             "", f"{campaign.starts(history[looplaw.AFTER:])} of {looplaw.MAX_STARTS} starts used, including continuations. "
              "Each round is one IsoFLOP slice: loop counts at matched training FLOPs. L* is the vertex of a "
              "quadratic through mean log held-out hard loss against log2 loops; edges count at the best "
-             "measured loop count.", "", "## Pre-registered decisions", "", *looplaw.forecast(recent), "",
+             "measured loop count.", "", "## Pre-registered decisions", "", *decisions, "",
              "## Slices", "", "| Round | Line | Digits | Width | PFLOPs | Loops | L* | Verdict |",
              "| ---: | :---: | ---: | ---: | ---: | :--- | ---: | :--- |"]
     for entry in recent:
@@ -623,6 +655,12 @@ def law_report(folder: Path, history: list[dict]) -> list[str]:
         selection = read(folder / label / "selection.json")["selection"]
         lines += [f"## Round {n}: {looplaw.title(q)}", "", entry["why"], ""]
         if done["tests"]:
+            if followup:
+                scores = transferlaw.scores(entry)
+                lines += [f"Measured winner: {scores['winner']}; learnable panel: {scores['learnable']}. "
+                          f"Absolute log2 errors: bounded {scores['errors']['bounded']:.3f}, "
+                          f"compute {scores['errors']['compute']:.3f}. "
+                          f"Reserve log loss ratio: {scores['regret']['reserve']:.3f}.", ""]
             seeds = ", ".join(f"{v:.2f}" for v in result["seed_optima"])
             lines += [f"**{result['verdict']}**: L* = {result['optimal_loops']:.2f} at "
                       f"{result['flops'] / 1e15:.3f} PFLOPs (per-seed {seeds}).", "",
@@ -639,6 +677,8 @@ def report(folder: Path, origin: dict, history: list[dict]) -> None:
     grid = history[-1]["question"].get("grid")
     if grid in ("coverage", "loop-law"):
         name, build = ("coverage.md", coverage_report) if grid == "coverage" else ("loop-law.md", law_report)
+        if history[-1]["question"].get("study") == transferlaw.POLICY:
+            name = "transfer-law.md"
         path = folder / name
         path.with_suffix(".tmp").write_text("\n".join(build(folder, history)), encoding="utf-8")
         path.with_suffix(".tmp").replace(path)
@@ -809,11 +849,21 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
         return f"{frontier.TITLES[q['axis']]} on {q['digits']:d} digits"
 
     scale_pin = receipt("scale.json")["controller_revision"]
+    followup = number > transferlaw.AFTER
+    if followup:
+        registration = receipt("transferlaw.json")
+        if (registration != transfer_receipt(registration["controller_revision"])
+                or receipt("looplaw.json")["controller_revision"] != LAW_CONTROLLER):
+            raise ValueError("Invalid published loop-transfer handoff")
 
     def verified(n: int, plan: dict) -> dict:
         q, design = plan["question"], plan["design"]
         pin = scale_pin
-        if n > looplaw.AFTER:
+        if n > transferlaw.AFTER:
+            if plan.get("policy") != looplaw.POLICY or q.get("study") != transferlaw.POLICY:
+                raise ValueError("Unexpected published transfer policy")
+            pin = registration["controller_revision"]
+        elif n > looplaw.AFTER:
             handoff = receipt("looplaw.json")
             if (handoff["policy"] != looplaw.POLICY or plan.get("policy") != looplaw.POLICY
                     or handoff["previous_revision"] != COVERAGE_CONTROLLER or handoff["after_round"] != looplaw.AFTER
@@ -854,15 +904,21 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
     folder = f"round-{number:02}"
     plan = receipt(f"{folder}/plan.json")
     if number > looplaw.AFTER:
+        def next_slice(entries: list[dict]) -> tuple[dict | None, str]:
+            if followup:
+                return transferlaw.next_question(entries)
+            return looplaw.next_question([{}] * looplaw.AFTER + entries)
+
         recent = []
-        for n in range(looplaw.AFTER + 1, number + 1):
+        after = transferlaw.AFTER if followup else looplaw.AFTER
+        for n in range(after + 1, number + 1):
             study = plan if n == number else receipt(f"round-{n:02}/plan.json")
             # Each published slice must be exactly the one its verified predecessors selected.
-            if study["question"] != looplaw.next_question([{}] * looplaw.AFTER + recent)[0]:
+            if study["question"] != next_slice(recent)[0]:
                 raise ValueError("Published loop-law slice is out of registered order")
             complete = verified(n, study)
             recent.append({"question": study["question"], "outcome": complete["outcome"]})
-        successor, lesson = looplaw.next_question([{}] * looplaw.AFTER + recent)
+        successor, lesson = next_slice(recent)
         if complete["next"] != successor:
             raise ValueError("Unexpected loop-law successor")
         q, finding = plan["question"], complete["outcome"]
@@ -875,12 +931,14 @@ def readme_summary(root: Path, revision: str, number: int) -> str:
                 f"{m['loops']}: {m['test_loss_geomean']:.4f}" for m in finding["means"]) + ".")
         else:
             lines.append("Validation pilots only; no held-out result.")
-        lines += ["", *[line for line in looplaw.forecast(recent) if not line.startswith("- ")], ""]
+        page = "transfer-law" if followup else "loop-law"
+        decisions = transferlaw.forecast(recent) if followup else looplaw.forecast(recent)
+        lines += ["", *[line for line in decisions if not line.startswith("- ")], ""]
         if complete["next"] is not None:
-            lines.append(f"[Next slice](results/campaign/loop-law.md#next-decision): "
+            lines.append(f"[Next slice](results/campaign/{page}.md#next-decision): "
                          f"{looplaw.title(complete['next'])}.")
         else:
-            lines.append(f"[Final report](results/campaign/loop-law.md). {lesson}")
+            lines.append(f"[Final report](results/campaign/{page}.md). {lesson}")
         return "\n".join(lines)
     complete = verified(number, plan)
     q, finding = plan["question"], complete["outcome"]
@@ -1014,7 +1072,8 @@ def execute(root: Path, registration: dict, history: list[dict], device: torch.d
     agenda = registration["question"].get("grid") == "lower" or scale
     question, lesson = campaign.next_question(registration["origin"], history, agenda=agenda, scale=scale,
                                               c95=registration.get("policy") == frontier.C95_POLICY or transfer,
-                                              transfer=transfer, law=law)
+                                              transfer=transfer, law=law,
+                                              followup=registration["question"].get("study") == transferlaw.POLICY)
     freeze(folder / "complete.json", {**result, "next": question, "lesson": lesson})
     if not agenda:
         report(folder.parent, registration["origin"], history)
@@ -1063,7 +1122,8 @@ def disposition(root: Path, now: datetime) -> tuple[str, str]:
             handoff = change and (("factory_revision" in change and len(rounds) == campaign.REVIEWED_ROUNDS)
                                   or ("scale_revision" in change and len(rounds) == frontier.AFTER)
                                   or ("coverage_revision" in change and len(rounds) == coverage.AFTER)
-                                  or ("law_revision" in change and len(rounds) == looplaw.AFTER))
+                                  or ("law_revision" in change and len(rounds) == looplaw.AFTER)
+                                  or ("followup_revision" in change and len(rounds) == transferlaw.AFTER))
             if complete["next"] is None and not handoff:
                 return "done", complete["lesson"]
         offset = (looplaw.AFTER if change and "law_revision" in change
@@ -1126,7 +1186,8 @@ def advance(root: Path, log: efficiency.Log) -> None:
                                 timed=bool(change and "timing_revision" in change),
                                 scale=bool(change and "scale_revision" in change),
                                 c95=bool(change and "c95_revision" in change),
-                                transfer=bool(change and "coverage_revision" in change), law=law)
+                                transfer=bool(change and "coverage_revision" in change), law=law,
+                                followup=bool(change and "followup_revision" in change))
         if datetime.now(timezone.utc) + window > end:
             return
         execute(root, registration, history, device, deadline, log, resume=resume)
@@ -1222,7 +1283,8 @@ def main() -> None:
                                                          scale=bool(change and "scale_revision" in change),
                                                          c95=bool(change and "c95_revision" in change),
                                                          transfer=bool(change and "coverage_revision" in change),
-                                                         law=bool(change and "law_revision" in change))},
+                                                         law=bool(change and "law_revision" in change),
+                                                         followup=bool(change and "followup_revision" in change))},
                          indent=2))
         return
     if not (args.watch or args.advance):

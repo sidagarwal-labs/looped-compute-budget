@@ -9,7 +9,7 @@ import re
 import subprocess
 import tempfile
 
-from loopbudget import campaign, coverage, factory, frontier, looplaw
+from loopbudget import campaign, coverage, factory, frontier, looplaw, transferlaw
 
 
 REPO = f"https://github.com/{factory.ORDER['repository']}"
@@ -92,7 +92,12 @@ def publish(root: Path, through: int) -> None:
 
     git = partial(command, "git", "--no-pager", cwd=root)
     parent = synced_main(root)
-    if through > looplaw.AFTER and law:
+    if through > transferlaw.AFTER and law:
+        if not (root / "results" / "campaign" / "transferlaw.json").is_file():
+            raise ValueError("Missing loop-transfer registration")
+        first = transferlaw.AFTER + 1
+        files = ["results/campaign/transfer-law.md"]
+    elif through > looplaw.AFTER and law:
         first = looplaw.AFTER + 1
         files = ["results/campaign/loop-law.md"]
     elif through > coverage.AFTER and (root / "results" / "campaign" / "coverage.json").is_file():
@@ -120,7 +125,7 @@ def published_scale(root: Path) -> tuple[str, int]:
     """Follow successful pushes only, not the working copy or an unpushed result."""
     release = command("git", "--no-pager", "log", "-1", "--format=%H %s", "refs/remotes/origin/main",
                       "--", "results/campaign/scale.md", "results/campaign/coverage.md",
-                      "results/campaign/loop-law.md", cwd=root)
+                      "results/campaign/loop-law.md", "results/campaign/transfer-law.md", cwd=root)
     match = re.fullmatch(r"([0-9a-f]{40}) Publish verified factory results through round (\d+)", release)
     if not match or not frontier.AFTER < int(match[2]) <= looplaw.AFTER + looplaw.MAX_STARTS:
         raise ValueError("Expected a published placement and scale report")

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import torch
 
-from loopbudget import campaign, compute95, coverage, dashboard, frontier, looplaw
+from loopbudget import campaign, compute95, coverage, dashboard, frontier, looplaw, transferlaw
 from loopbudget.data import evaluation_set
 from scripts import run_campaign as runner
 
@@ -1159,3 +1159,121 @@ class LoopLawTests(unittest.TestCase):
             self.assertIn("| 81 | A | 8 | 128 | 0.1 | 1/2/4/8 | 2.83 | interior |", report)
             self.assertIn("| 8 | 0.001 |", report)
             self.assertIn(lesson, report)
+
+
+class TransferLawTests(unittest.TestCase):
+    def test_frozen_forecasts_use_only_the_old_core_and_gate_and_respect_the_original_stop(self):
+        folder = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        history = []
+        for n in range(81, 107):
+            path = folder / f"round-{n}"
+            history.append(runner.summary(runner.read(path / "plan.json"), runner.read(path / "complete.json")))
+        fits = looplaw.laws(history[:20])
+        gate = runner.read(folder.parent / "update-gate" / "forecast.json")["coefficients"]["gate"]
+        for frozen, old in ((transferlaw.GATE, gate), (transferlaw.JOINT, fits["joint"]),
+                            (transferlaw.COMPUTE, fits["compute"])):
+            for actual, expected in zip(frozen, old, strict=True):
+                self.assertAlmostEqual(actual, expected, places=12)
+        history = [{}] * 80 + history
+        self.assertIsNone(campaign.next_question(origin(), history, **LoopLawTests.SETTINGS)[0])
+        seen = set()
+        for i in range(16):
+            plan = runner.register(origin(), history, {}, campaign.START, "parent", timed=True, followup=True,
+                                   **LoopLawTests.SETTINGS)
+            q, design = plan["question"], plan["design"]
+            self.assertEqual(plan["start"], 29 + i)
+            self.assertNotIn(q["digits"], (8, 12, 16))
+            self.assertEqual(q["forecast"]["bounded"], max(1, q["forecast"]["raw"]))
+            seeds = design["pilot_seeds"] + design["confirmation_seeds"]
+            self.assertEqual(len(set(seeds)), 7)
+            self.assertFalse(seen.intersection(seeds))
+            seen.update(seeds)
+            feasible = [a["config"]["loops"] for a in design["arms"].values()
+                        if a["steps"] >= 4 * q["forecast"]["threshold"]]
+            self.assertEqual(q["forecast"]["reserve"], max(feasible, default=1))
+            history.append({"question": q, "outcome": {"verdict": "lower edge"}})
+        self.assertIsNone(campaign.next_question(origin(), history, followup=True, **LoopLawTests.SETTINGS)[0])
+
+    def test_transfer_handoff_binds_controller_and_all_predictions(self):
+        source = Path(__file__).resolve().parents[1] / "results" / "campaign"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "results" / "campaign"
+            for name in ("cadence.json", "factory.json", "timing.json", "scale.json", "c95.json", "coverage.json",
+                         "looplaw.json", "round-02/complete.json", "round-05/complete.json", "round-34/recovery.json",
+                         "round-34/complete.json", "round-38/complete.json", "round-46/plan.json",
+                         "round-46/complete.json", "round-72/complete.json", "round-80/complete.json",
+                         "round-106/complete.json"):
+                path = folder / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text((source / name).read_text(encoding="utf-8"), encoding="utf-8", newline="\r\n")
+            handoff = runner.transfer_receipt("b" * 40)
+            target = folder / "transferlaw.json"
+            runner.freeze(target, handoff)
+            self.assertEqual(runner.controller(runner.continuation(root)), "b" * 40)
+            handoff["questions"][-1]["forecast"]["reserve"] = 8
+            target.write_text(json.dumps(handoff), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid loop-transfer"):
+                runner.continuation(root)
+
+    def test_transfer_verdicts_separate_interpolation_choice_and_learning_floor(self):
+        recent = []
+        for i in range(16):
+            q = transferlaw.question(i)
+            means = [{"loops": k, "test_loss_geomean": 0.1 if k == q["forecast"]["reserve"] else 1.0}
+                     for k in q["loops"]]
+            recent.append({"question": q, "outcome": {"verdict": "interior", "means": means,
+                           "optimal_loops": q["forecast"]["bounded"], "learned": [5, 3, 0, 0]}})
+        self.assertIn("pending", transferlaw.forecast(recent[:-1])[0])
+        text = transferlaw.forecast(recent)
+        self.assertIn("**supported**", text[0])
+        self.assertIn("**supported**", text[1])
+        for row in recent:
+            row["outcome"]["optimal_loops"] = row["question"]["forecast"]["compute"]
+            row["outcome"]["learned"] = [5, 2, 0, 0]
+        text = transferlaw.forecast(recent)
+        self.assertIn("not supported", text[0])
+        self.assertIn("inconclusive", text[1])
+        recent[0]["outcome"] = {"verdict": "cost-limited"}
+        self.assertEqual(transferlaw.next_question(recent[:8])[0]["line"], "I")
+        del recent[8]  # The first line's larger budget was retired, so no H result is available.
+        self.assertIn("inconclusive", transferlaw.forecast(recent)[0])
+        recent[1]["outcome"] = {"verdict": "cost-limited"}
+        self.assertIn("Two projected", transferlaw.next_question(recent[:2])[1])
+
+    def test_transfer_report_and_readme_verify_the_new_phase_only(self):
+        source = {"git_commit": "b" * 40, "git_dirty": False, "device": "cuda"}
+        history = [{}] * 80 + [{"question": {"axis": "isoflop"}, "outcome": {"verdict": "interior"}}] * 26
+        plan = runner.register(origin(), history, source, campaign.START, runner.LAW_STOP_SHA256,
+                               followup=True, timed=True, **LoopLawTests.SETTINGS)
+        design = plan["design"]
+        pilots = [{"arm": name, "lr": rate, "seed": seed, "validation_loss": rate, "wall_seconds": 70.0}
+                  for name, arm in design["arms"].items() for rate in arm["rates"] for seed in design["pilot_seeds"]]
+        selection = campaign.select(design, pilots)
+        tests = [{"arm": name, "lr": selection["rates"][name], "seed": seed, "wall_seconds": 70.0,
+                  "test_loss": 0.1 * (1 + (arm["config"]["loops"] - 2)**2), "test_hard": 90.0,
+                  "estimated_flops": arm["flops"], "validation_c0": 100.0}
+                 for seed in design["confirmation_seeds"] for name, arm in design["arms"].items()]
+        outcome = runner.outcome(plan["question"], tests, design["confirmation_seeds"])
+        done = {"outcome": outcome, "tests": tests}
+        history.append(runner.summary(plan, done))
+        done["next"], done["lesson"] = transferlaw.next_question(history[106:])
+        records = {"scale.json": {"controller_revision": "s" * 40},
+                   "looplaw.json": {"controller_revision": runner.LAW_CONTROLLER},
+                   "transferlaw.json": runner.transfer_receipt(source["git_commit"]), "round-107/plan.json": plan,
+                   "round-107/selection.json": {"pilots": pilots, "selection": selection},
+                   "round-107/complete.json": done}
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "round-107").mkdir()
+            for name, value in records.items():
+                runner.freeze(folder / name, value)
+            runner.report(folder, origin(), history)
+            self.assertFalse((folder / "loop-law.md").exists())
+            self.assertIn("Measured winner: 2", (folder / "transfer-law.md").read_text(encoding="utf-8"))
+            with patch.object(runner.factory_review, "command",
+                              side_effect=lambda *args, **kw: json.dumps(records[args[-1].split("campaign/")[1]])):
+                self.assertIn("H27", runner.readme_summary(folder, "revision", 107))
+                plan["question"]["forecast"]["bounded"] = 5
+                with self.assertRaisesRegex(ValueError, "registered order"):
+                    runner.readme_summary(folder, "revision", 107)

@@ -115,3 +115,17 @@ B / (2U\*) learn. Compute below that point pins L\* at one loop. Above it, the p
 in compute can apply. A loop law would then be written in compute relative to a
 length- and width-dependent gate, not in raw compute. That is a candidate for the next
 registered study, not a claim of this one.
+
+## Final prospective results, January 2, 2027
+
+[Score](../results/update-gate/score.json) on 96 confirmations from Rounds 99-106.
+Rounds 97 and 98 were excluded. No refitting.
+
+- **H25.1 supported:** 82/96 correct (85.4%), log loss 0.355 vs. 0.450 and
+  lower loss on 7/8 slices. The unrestricted diagnostic scored 0.343.
+- **H25.2 not supported:** 4/6 correct vs. five required. Round 100 was called
+  open but one loop won. Round 105 was called closed but two loops won.
+  Rounds 99 and 102 made no call.
+
+The model predicts learning better than the registered comparator, not a hard
+ceiling on depth. The [follow-up](transfer-law.md) tests a decision rule instead.

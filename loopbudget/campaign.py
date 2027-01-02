@@ -8,7 +8,7 @@ import statistics
 
 import torch
 
-from loopbudget import coverage, frontier, looplaw
+from loopbudget import coverage, frontier, looplaw, transferlaw
 from loopbudget.model import LoopedTransformer
 from loopbudget.train import TrainConfig, training_flops
 
@@ -106,8 +106,14 @@ def factory_question(rounds: list[dict]) -> tuple[dict | None, str]:
 
 def next_question(origin: dict, history: list[dict], *, agenda: bool = False,
                   scale: bool = False, c95: bool = False, transfer: bool = False,
-                  law: bool = False) -> tuple[dict | None, str]:
+                  law: bool = False, followup: bool = False) -> tuple[dict | None, str]:
     """Choose exactly one comparison from verified outcomes, never from interim leaders."""
+    if followup:
+        if not (law and scale and c95 and transfer) or len(history) < transferlaw.AFTER:
+            raise ValueError("Transfer tests require the closed loop-law study")
+        if starts(history[looplaw.AFTER:]) >= looplaw.MAX_STARTS:
+            return None, "Registered loop-law start limit reached. Stop for review."
+        return transferlaw.next_question(history[transferlaw.AFTER:])
     if law:
         if not (scale and c95 and transfer):
             raise ValueError("The loop-law study requires the coverage registration")
@@ -221,6 +227,8 @@ def design(question: dict, number: int, *, smoke: bool = False) -> dict:
     if question.get("grid") == "coverage":
         return coverage.design(question, number, smoke=smoke)
     if question.get("grid") == "loop-law":
+        if question.get("study") == transferlaw.POLICY:
+            return transferlaw.design(question, number, smoke=smoke)
         return looplaw.design(question, number, smoke=smoke)
     base, candidate = _models(question)
     axis = question["axis"]

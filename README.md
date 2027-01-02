@@ -4,7 +4,7 @@
 I train small causal Transformers from scratch on one RTX 2070. The goal is a rule
 that predicts which choice wins on a new problem, not just a curve that fits old runs.
 
-[Next study](docs/loop-law.md) · [Latest comparison](#latest-factory-comparison) · [Research log](docs/log.md) · [Run a model](#quick-start)
+[Next study](docs/transfer-law.md) · [Latest comparison](#latest-factory-comparison) · [Research log](docs/log.md) · [Run a model](#quick-start)
 
 ## Our strongest finding: which examples the model sees matters
 
@@ -48,29 +48,25 @@ With targeted training, one pass used the least median compute to sustain 95% va
 accuracy at each measured carry length on 12 and 16 digits. Our [registered test](docs/scaling-campaign.md#h20-compute-to-95)
 did not establish a special advantage for extra passes on longer carries.
 
-**Coverage did not change the payoff from loops.** Five passes beat three by
+**Does coverage change the payoff from loops?** Five passes beat three by
 [20.9 points with random training](results/campaign/round-56/complete.json) but
 [tied near 100% with targeted training](results/campaign/round-48/complete.json).
 The [registered test](docs/coverage-transfer.md) of that interaction (H21) was
 inconclusive. On pointer chasing, direct prediction stayed at chance (3–5%) while
 [writing the path](results/campaign/coverage.md#round-77-32-node-pointer-chasing-untied-looped-and-written-paths) reached 100% in pilots.
 
-**Next: a loop law across compute, data and parameters.** The [loop-law study](docs/loop-law.md)
-(H22) measures the IsoFLOP-optimal loop count (1–16) at 0.1–1.6 PFLOPs on 8-, 12- and
-16-digit addition and at widths 64, 128 and 256 (0.10M–1.59M parameters). It then
-fits one law and must predict two **held-out** length/width pairs better than a
-compute-only law. Admissions: 60. End: January 31, 2027.
+**The joint law missed.** [H22](results/campaign/loop-law.md) replicated the rising
+optimum at one width, but adding task length and size beat compute alone on only
+3/6 unseen configurations. Mean absolute log2 error was 0.80 vs. 0.70.
 
-**Then: faster measurement.** [Experiment 14](docs/protocol-14.md) replays five finished
-slices with several runs trained as one stacked model, in full and half precision. It adopts
-a faster trainer only if the answers do not change. It runs in a pause between two loop-law
-rounds, which then resume unchanged.
+**Learning is easier to predict than optimal depth.** [H25](docs/update-gate.md)
+predicted basic learning on [82/96 prospective runs](results/update-gate/score.json)
+and beat the compute baseline on 7/8 comparisons, but got only 4/6 boundary calls right.
 
-**Registered during the loop law: an update gate ([H25](docs/update-gate.md)).** In 9 of
-the first 15 slices, one loop won and deeper arms often failed to learn. At fixed
-block-steps, L loops get 1/L of the updates. H25 predicts a 50% chance of learning at
-about 8,870 · (digits / 8)<sup>0.88</sup> · (N / N128)<sup>0.22</sup> optimizer updates.
-The last eight slices, including all six held-out ones, test the frozen forecasts.
+**Next: [two frozen tests on 10-, 14- and 18-digit addition](docs/transfer-law.md).**
+Does enforcing a one-pass minimum improve the forecast? Does reserving enough
+optimizer updates pick a lower-loss depth than a fixed count, width or compute alone?
+Sixteen comparisons, five fresh confirmation seeds per arm. No new quota.
 
 ## Latest factory comparison
 
@@ -130,9 +126,10 @@ py -3.11 -m venv .venv
 | [Rounds 6–38](results/campaign/factory.md) | Shared or untied depth? | Mixed |
 | [Rounds 39–72](results/campaign/scale.md) | Placement, coverage and compute to 95% | Closed after two time projections |
 | [Coverage and transfer](docs/coverage-transfer.md) | Do harder examples change the payoff from loops? | Inconclusive; closed at Round 80 |
-| [Loop law](docs/loop-law.md) | How does the optimal loop count scale with compute, length and width? | Registered after Round 80 |
-| [Update gate (H25)](docs/update-gate.md) | Do optimizer updates decide when loops can learn? | Forecasts frozen; scored from Round 99 |
-| [14. Stacked training](docs/protocol-14.md) | Faster training with the same loop-law answers? | Next, between loop-law rounds |
+| [Loop law](results/campaign/loop-law.md) | How does the optimal loop count scale with compute, length and width? | Joint prediction not supported |
+| [Update gate (H25)](docs/update-gate.md) | Do optimizer updates decide when loops can learn? | Learning supported; boundary not supported |
+| [14. Stacked training](docs/protocol-14.md) | Faster training with the same loop-law answers? | Local fidelity check did not pass; production retained |
+| [Transfer tests (H26/H27)](docs/transfer-law.md) | Predict fitted depth or directly choose a good model? | Frozen after Round 106 |
 | [Synthesis](results/scaling/analysis.md) | Cross-experiment patterns | Descriptive |
 
 ### Fast feedback, not confirmation

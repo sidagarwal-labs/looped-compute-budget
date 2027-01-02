@@ -1129,3 +1129,23 @@ launched alongside the registered study.
   count. Services restarted in their own hidden consoles at 13:42.
 - H25 eligibility is unchanged: it depends on the round's original slot, which follows
   the registration.
+
+## 2027-01-02: H22 and H25 reviewed; transfer tests H26/H27
+
+- Round 106 closed H22. CPU replay verified the 106-round chain, including
+  624 H22 jobs. [Joint prediction failed](../results/campaign/loop-law.md):
+  3/6 held-out wins. Flooring the estimate at one changes that to 4/6
+  retrospectively, but changes no rounded choice. Do not rescore H22.
+- Verified all 15 H25 input digests, three fits and 150 frozen probabilities.
+  [Final score](../results/update-gate/score.json): learning prediction passed
+  (82/96), predicting a lower-edge optimum failed (4/6). Batch size was fixed,
+  so updates and draws cannot be separated.
+- [Review, primary sources and registration](transfer-law.md): a fourfold
+  update reserve picked the best measured loop count 19/26 times in historical
+  data, with width a serious alternative explanation. Test both actual loss
+  and fitted-depth forecasts on eight fresh length/width pairs at two budgets.
+  Keep the production trainer and cosine schedule; the local Experiment 14
+  fidelity criterion failed. No WSD result.
+- Use only the remaining 32 admissions and original deadline. The separate
+  handoff binds the Round 106 terminal record, controller and 16 predictions.
+  First: ten digits, width 64, 0.1 PF per run. No automatic renewal.
