@@ -1,7 +1,7 @@
 # Related work
 
-Every entry was checked against its arXiv abstract page on 2026-12-08. A venue is
-listed only if it could be verified.
+The initial entries were checked against their arXiv abstract pages on 2026-12-08.
+Later checks are dated below. A venue is listed only if it could be verified.
 
 ## Closest work and how this project differs
 
@@ -25,6 +25,18 @@ checked 2026-12-30. The [registered study](loop-law.md) asks something narrower:
 IsoFLOP-optimal loop count follow one power law across compute, task length and
 width, and does that law predict held-out length/width pairs better than compute
 alone? We found no prior test of that held-out prediction on a controlled task.
+
+**Transfer tests (H26/H27), checked 2027-01-02.** The [original forecast](../results/campaign/loop-law.md)
+did not beat compute alone. The [follow-up review](transfer-law.md) separates
+predicting a fitted optimum from choosing a low-loss depth before training.
+Parcae already links loops and data; the iso-depth exponent of Schwethelm et al.
+measures a different trade-off. We test whether a reserve of optimizer updates
+beats even a width-only choice on new lengths. Fu et al. 2026, *Simply Stabilizing
+the Loop via Fully Looped Transformer* ([2605.18797](https://arxiv.org/abs/2605.18797v6)),
+report stable training through 12 loops in their configurations by exposing
+recurrent state to every layer and injecting it through attention. This gives
+an alternative explanation for failed deep runs: our estimates may depend on
+the architecture and training recipe, not only on the task.
 
 **Faster measurement (Experiment 14).** Hägele et al. 2024, *Scaling Laws and
 Compute-Optimal Training Beyond Fixed Training Durations* ([2405.18392](https://arxiv.org/abs/2405.18392)),
